@@ -17,6 +17,7 @@ from labels import labels, scanned_id
 from members import eligibility_error, members
 from portal import portal
 from reminders import reminders
+from reservations import holds, refresh_title
 from staff import register_staff
 
 app = Flask(__name__)
@@ -38,6 +39,7 @@ app.register_blueprint(labels)
 app.register_blueprint(members)
 app.register_blueprint(portal)
 app.register_blueprint(reminders)
+app.register_blueprint(holds)
 
 
 def get_db_connection():
@@ -112,9 +114,10 @@ def get_books():
     with closing(get_db_connection()) as conn:
         books = conn.execute("""
             SELECT b.book_id AS id, b.title, b.author,
-                   COUNT(CASE WHEN c.status = 'available' THEN 1 END) AS availableCopies,
+                   COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL THEN 1 END) AS availableCopies,
                    COUNT(CASE WHEN c.status <> 'withdrawn' THEN 1 END) AS totalCopies
             FROM books b LEFT JOIN book_copies c ON c.book_id = b.book_id
+            LEFT JOIN reservations r ON r.copy_id = c.copy_id AND r.status = 'ready' AND r.expires_at > CURRENT_TIMESTAMP
             GROUP BY b.book_id ORDER BY b.title, b.author
         """).fetchall()
     return jsonify([dict(book) for book in books])
@@ -127,6 +130,7 @@ def remove_book(book_id):
         if conn.execute("SELECT 1 FROM book_copies WHERE book_id = ? AND status = 'loaned'", (book_id,)).fetchone():
             return jsonify(error="Return the loaned copies before withdrawing this title."), 409
         conn.execute("UPDATE book_copies SET status = 'withdrawn' WHERE book_id = ?", (book_id,))
+        refresh_title(conn, book_id)
     return jsonify(message="Copies withdrawn.")
 
 
@@ -178,14 +182,23 @@ def borrow_book():
                 "SELECT * FROM book_copies WHERE accession = ?", (accession.strip(),)
             ).fetchone()
         elif str(book_id).isdigit():
-            copy = conn.execute(
-                "SELECT * FROM book_copies WHERE book_id = ? AND status = 'available' ORDER BY copy_id LIMIT 1",
-                (str(book_id),),
-            ).fetchone()
+            refresh_title(conn, str(book_id))
+            copy = conn.execute("""
+                SELECT c.* FROM book_copies c LEFT JOIN reservations r
+                    ON r.copy_id = c.copy_id AND r.status = 'ready'
+                WHERE c.book_id = ? AND c.status = 'available' AND (r.member_id = ? OR r.member_id IS NULL)
+                ORDER BY r.member_id IS NULL, c.copy_id LIMIT 1
+            """, (str(book_id), member_id)).fetchone()
         else:
             return jsonify(message="Enter a copy accession number."), 400
         if copy is None or copy["status"] != "available":
             return jsonify(message="This copy is unavailable."), 409
+        refresh_title(conn, copy["book_id"])
+        held_by = conn.execute(
+            "SELECT member_id FROM reservations WHERE copy_id = ? AND status = 'ready'", (copy["copy_id"],)
+        ).fetchone()
+        if held_by is not None and held_by["member_id"] != member_id:
+            return jsonify(message="This copy is held for another member."), 409
         now = datetime.now()
         due_date = (now.date() + timedelta(days=policy["loan_days"])).isoformat()
         if member["expires_on"]:
@@ -199,6 +212,11 @@ def borrow_book():
             due_date, policy["loan_days"], policy["renewal_limit"], policy["daily_fee_cents"],
         ))
         conn.execute("UPDATE book_copies SET status = 'loaned' WHERE copy_id = ?", (copy["copy_id"],))
+        conn.execute("""
+            UPDATE reservations SET status = 'fulfilled'
+            WHERE book_id = ? AND member_id = ? AND status = 'ready'
+        """, (copy["book_id"], member_id))
+        refresh_title(conn, copy["book_id"])
         record_event(conn, loan.lastrowid, "Checked out")
     return jsonify(message="Book borrowed successfully.", borrow_id=loan.lastrowid, accession=copy["accession"], due_date=due_date), 201
 
@@ -234,6 +252,7 @@ def return_book():
             conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ? AND status = 'loaned'", (loan["copy_id"],))
         if late_fee:
             conn.execute("INSERT INTO latefee (borrow_id, date, fees) VALUES (?, ?, ?)", (borrow_id, return_date, late_fee))
+        refresh_title(conn, loan["book_id"])
         record_event(conn, borrow_id, "Returned")
     return jsonify(message="Book returned successfully.", borrow_date=loan["borrow_date"], return_date=return_date, late_fee=late_fee)
 

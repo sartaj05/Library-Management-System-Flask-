@@ -1,3 +1,4 @@
+import sqlite3
 from contextlib import closing
 from datetime import date
 
@@ -7,6 +8,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from circulation import extend_loan
 from database import connect_db
 from members import eligibility_error
+from reservations import refresh_title, refresh_waitlists
 
 portal = Blueprint("portal", __name__)
 
@@ -36,6 +38,9 @@ def sign_in():
     session.permanent = True
     session["member_id"] = member["member_id"]
     session["member_version"] = member["session_version"]
+    reserve_book = request.args.get("reserve", type=int)
+    if reserve_book and 0 < reserve_book < 10**18:
+        return redirect(url_for("portal.reserve", book_id=reserve_book))
     return redirect(url_for("portal.dashboard"))
 
 
@@ -100,3 +105,64 @@ def password():
 def sign_out():
     session.clear()
     return redirect(url_for("portal.sign_in"))
+
+
+@portal.get("/member/reservations")
+def reservations():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        refresh_waitlists(conn)
+        rows = conn.execute("""
+            SELECT r.*, b.title FROM reservations r JOIN books b USING (book_id)
+            WHERE r.member_id = ? ORDER BY r.reservation_id DESC
+        """, (g.member["member_id"],)).fetchall()
+    return render_template("member-reservations.html", reservations=rows)
+
+
+@portal.route("/member/reserve/<int:book_id>", methods=("GET", "POST"))
+def reserve(book_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        if request.method == "POST":
+            conn.execute("BEGIN IMMEDIATE")
+        book = conn.execute("""
+            SELECT b.book_id, b.title FROM books b WHERE b.book_id = ? AND EXISTS (
+                SELECT 1 FROM book_copies c WHERE c.book_id = b.book_id AND c.status <> 'withdrawn'
+            )
+        """, (book_id,)).fetchone()
+        if book is None:
+            abort(404)
+        if request.method == "GET":
+            return render_template("member-reserve.html", book=book)
+
+        member_id = g.member["member_id"]
+        member = conn.execute("SELECT * FROM members WHERE member_id = ?", (member_id,)).fetchone()
+        if message := eligibility_error(member):
+            abort(409, message)
+        if conn.execute("""
+            SELECT 1 FROM borrowing WHERE book_id = ? AND member_id = ?
+            AND return_date IS NULL AND voided_at IS NULL
+        """, (book_id, member_id)).fetchone():
+            abort(409, "You already have an open loan for this title.")
+        refresh_title(conn, book_id)
+        try:
+            conn.execute("INSERT INTO reservations (book_id, member_id) VALUES (?, ?)", (book_id, member_id))
+        except sqlite3.IntegrityError:
+            abort(409, "You already have a reservation for this title.")
+        refresh_title(conn, book_id)
+    return redirect(url_for("portal.reservations"))
+
+
+@portal.post("/member/reservations/<int:reservation_id>/cancel")
+def cancel_reservation(reservation_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        reservation = conn.execute(
+            "SELECT * FROM reservations WHERE reservation_id = ? AND member_id = ?",
+            (reservation_id, g.member["member_id"]),
+        ).fetchone()
+        if reservation is None:
+            abort(404)
+        if reservation["status"] not in ("waiting", "ready"):
+            abort(409, "This reservation has already closed.")
+        conn.execute("UPDATE reservations SET status = 'cancelled' WHERE reservation_id = ?", (reservation_id,))
+        refresh_title(conn, reservation["book_id"])
+    return redirect(url_for("portal.reservations"))

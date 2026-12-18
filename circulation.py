@@ -7,6 +7,7 @@ from flask import Blueprint, abort, current_app, g, redirect, render_template, r
 from audit import reason_from_form, staff_event
 from database import connect_db
 from members import eligibility_error
+from reservations import refresh_title
 from staff import admin_required
 
 circulation = Blueprint("circulation", __name__)
@@ -54,7 +55,7 @@ def void_checkout(borrow_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         loan = conn.execute(
-            "SELECT copy_id FROM borrowing WHERE borrow_id = ? AND return_date IS NULL AND voided_at IS NULL",
+            "SELECT copy_id, book_id FROM borrowing WHERE borrow_id = ? AND return_date IS NULL AND voided_at IS NULL",
             (borrow_id,),
         ).fetchone()
         if loan is None:
@@ -62,6 +63,7 @@ def void_checkout(borrow_id):
         conn.execute("UPDATE borrowing SET voided_at = CURRENT_TIMESTAMP WHERE borrow_id = ?", (borrow_id,))
         if loan["copy_id"] is not None:
             conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ? AND status = 'loaned'", (loan["copy_id"],))
+        refresh_title(conn, loan["book_id"])
         record_event(conn, borrow_id, "Checkout voided", note)
     return redirect(url_for("circulation.loan_details", borrow_id=borrow_id))
 
@@ -104,6 +106,11 @@ def extend_loan(conn, loan):
     member = conn.execute("SELECT * FROM members WHERE member_id = ?", (loan["member_id"],)).fetchone()
     if member is None or eligibility_error(member):
         raise ValueError("Only active memberships can renew loans.")
+    refresh_title(conn, loan["book_id"])
+    if conn.execute("""
+        SELECT 1 FROM reservations WHERE book_id = ? AND member_id <> ? AND status = 'waiting'
+    """, (loan["book_id"], loan["member_id"])).fetchone():
+        raise ValueError("Another member is waiting for this title.")
     new_due_date = due_date + timedelta(days=loan["loan_days"])
     if member["expires_on"]:
         new_due_date = min(new_due_date, date.fromisoformat(member["expires_on"]))

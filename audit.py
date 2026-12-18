@@ -3,6 +3,7 @@ from contextlib import closing
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
 from database import connect_db
+from reservations import refresh_title
 from staff import admin_required
 
 audit = Blueprint("audit", __name__)
@@ -67,5 +68,6 @@ def mark_lost(copy_id):
             "UPDATE book_copies SET status = 'withdrawn', lost_at = CURRENT_TIMESTAMP WHERE copy_id = ?",
             (copy_id,),
         )
+        refresh_title(conn, copy["book_id"])
         staff_event(conn, "Copy marked lost", "copy", copy_id, reason)
     return redirect(url_for("catalog.copies", book_id=copy["book_id"]))

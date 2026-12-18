@@ -24,6 +24,7 @@
             {% if book.isbn %}<p class="mb-1">ISBN {{ book.isbn }}</p>{% endif %}
             {% if book.subject %}<p class="mb-1">Subject {{ book.subject }}</p>{% endif %}
             <p class="mb-1"><strong>{{ (book.available ~ " available") if book.available else "Currently unavailable" }}</strong></p>
+            <p class="mb-1"><a href="{{ url_for('portal.reserve', book_id=book.book_id) }}">Reserve this title</a></p>
             {% if book.shelves %}<p class="mb-0">Shelf {{ book.shelves }}</p>{% endif %}
         </article>
         {% else %}

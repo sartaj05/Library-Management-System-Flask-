@@ -205,9 +205,37 @@ def add_member_portal(conn):
     """)
 
 
+def add_reservations(conn):
+    conn.execute("""
+        CREATE TABLE reservations (
+            reservation_id INTEGER PRIMARY KEY,
+            book_id INTEGER NOT NULL REFERENCES books(book_id),
+            member_id INTEGER NOT NULL REFERENCES members(member_id),
+            copy_id INTEGER REFERENCES book_copies(copy_id),
+            status TEXT NOT NULL DEFAULT 'waiting'
+                CHECK (status IN ('waiting', 'ready', 'fulfilled', 'expired', 'cancelled')),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            expires_at TEXT,
+            ready_cycle INTEGER NOT NULL DEFAULT 0,
+            notice_status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (notice_status IN ('pending', 'sending', 'sent', 'failed')),
+            notice_attempts INTEGER NOT NULL DEFAULT 0,
+            notice_at TEXT
+        )
+    """)
+    conn.execute("""
+        CREATE UNIQUE INDEX one_live_reservation_per_title ON reservations(book_id, member_id)
+        WHERE status IN ('waiting', 'ready')
+    """)
+    conn.execute("""
+        CREATE UNIQUE INDEX one_ready_hold_per_copy ON reservations(copy_id) WHERE status = 'ready'
+    """)
+    conn.execute("CREATE INDEX reservation_queue ON reservations(book_id, status, reservation_id)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
-    add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
+    add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal, add_reservations,
 )
 
 

@@ -5,6 +5,7 @@ from contextlib import closing
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 
 from database import connect_db
+from reservations import refresh_title
 from staff import admin_required
 
 catalog = Blueprint("catalog", __name__)
@@ -34,6 +35,7 @@ def copies(book_id):
             try:
                 with conn:
                     insert_copy(conn, book_id, request.form.get("accession", ""), request.form.get("shelf", ""))
+                    refresh_title(conn, book_id)
             except ValueError as exc:
                 error = str(exc)
             except sqlite3.IntegrityError:
@@ -71,6 +73,7 @@ def withdraw_copy(copy_id):
         if not copy.rowcount:
             abort(409, "Only available copies can be withdrawn.")
         book_id = conn.execute("SELECT book_id FROM book_copies WHERE copy_id = ?", (copy_id,)).fetchone()[0]
+        refresh_title(conn, book_id)
     return redirect(url_for("catalog.copies", book_id=book_id))
 
 
@@ -95,9 +98,10 @@ def search():
         terms = query.casefold(), re.sub(r"[\s-]+", "", query.casefold())
         books = conn.execute("""
             SELECT b.book_id, b.title, b.author, b.isbn, b.subject,
-                   COUNT(CASE WHEN c.status = 'available' THEN 1 END) AS available,
+                   COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL THEN 1 END) AS available,
                    GROUP_CONCAT(DISTINCT NULLIF(c.shelf, '')) AS shelves
             FROM books b JOIN book_copies c USING (book_id)
+            LEFT JOIN reservations r ON r.copy_id = c.copy_id AND r.status = 'ready' AND r.expires_at > CURRENT_TIMESTAMP
             WHERE c.status <> 'withdrawn' AND (
                 ? = '' OR INSTR(casefold(b.title), ?) > 0 OR INSTR(casefold(b.author), ?) > 0
                 OR INSTR(casefold(b.subject), ?) > 0

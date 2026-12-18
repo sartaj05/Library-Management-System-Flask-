@@ -2,6 +2,7 @@
     <a class="mr-3" href="{{ url_for('catalog.search') }}">Online catalog</a>
     <a class="mr-3" href="{{ url_for('labels.print_labels') }}">Labels</a>
     <a class="mr-3" href="{{ url_for('reminders.queue') }}">Overdue</a>
+    <a class="mr-3" href="{{ url_for('holds.desk') }}">Reservations</a>
     {% if g.staff.role == "admin" %}
     <a class="mr-3" href="{{ url_for('staff.accounts') }}">Staff accounts</a>
     <a class="mr-3" href="{{ url_for('audit.history') }}">Audit log</a>

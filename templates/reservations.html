@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reservation queue</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <a href="{{ url_for('index') }}">Dashboard</a>
+        <h1>Reservation queue</h1>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Title</th><th>Member</th><th>Status</th><th>Accession</th><th>Pickup deadline (UTC)</th><th>Email</th></tr></thead>
+            <tbody>
+                {% for hold in reservations %}
+                <tr><td>{{ hold.title }}</td><td>{{ hold.name }} ? {{ hold.institution_id or hold.member_id }}</td><td>{{ hold.status|capitalize }}</td><td>{{ hold.accession or "?" }}</td><td>{{ hold.expires_at or "?" }}</td><td>{{ hold.notice_status if hold.status == "ready" else "?" }}</td></tr>
+                {% else %}<tr><td colspan="6">No open reservations.</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+    </main>
+</body>
+</html>

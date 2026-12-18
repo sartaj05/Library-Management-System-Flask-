@@ -51,7 +51,7 @@ python maintenance.py restore backups/library-TIMESTAMP.sqlite3 --destination in
 Point a separate test installation at the restored file and verify login, inventory, member records, and open loans. Keep a protected copy of backups outside the deployment host. Restore refuses to replace an existing database. To recover a Compose installation from a snapshot already in its backup volume, stop both services and restore into a new file.
 
 ```sh
-docker compose -p library-school-a stop web backup
+docker compose -p library-school-a stop web backup holds reminders
 docker compose -p library-school-a run --rm web python maintenance.py restore /backup/library-TIMESTAMP.sqlite3 --destination /data/recovered.db
 ```
 
@@ -66,6 +66,10 @@ Previously registered staff start inactive because the old application allowed p
 ## Overdue email
 
 Administrators configure due-soon and overdue reminders from **Overdue**. Both are disabled initially. To enable email, set `LIBRARY_SMTP_HOST`, `LIBRARY_SMTP_FROM`, and any required SMTP credentials in the private deployment environment. Set `LIBRARY_SMTP_MODE=ssl` for implicit TLS or use the default STARTTLS. Run `python reminders.py` to preview eligible loans. Schedule `python reminders.py --send` or enable the Compose `email` profile for hourly delivery. Review delivery status from the overdue screen.
+
+## Member reservations
+
+An admin sets a portal password from the member's record. Readers can sign in through the online catalog, reserve a title, and check or cancel holds in **My reservations**. The next eligible reader gets a two-day pickup window when a copy becomes available. The Compose holds worker expires unclaimed reservations every 15 minutes. On a native installation run `python reservations.py --interval-minutes 15`. The optional email worker also sends pickup notices to members with email addresses.
 
 ## Tests
 

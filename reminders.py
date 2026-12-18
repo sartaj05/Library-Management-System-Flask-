@@ -9,6 +9,7 @@ from flask import Blueprint, current_app, redirect, render_template, request, ur
 
 from database import connect_db
 from mailer import check_mail_settings, send_email
+from reservations import deliver_ready_holds
 from staff import admin_required
 
 reminders = Blueprint("reminders", __name__)
@@ -129,7 +130,8 @@ def main():
         parser.error(str(exc))
     while True:
         sent, failed = deliver_reminders()
-        print(f"Sent {sent} reminder(s); {failed} failed.", flush=True)
+        holds_sent, holds_failed = deliver_ready_holds()
+        print(f"Reminders: {sent} sent, {failed} failed. Holds: {holds_sent} sent, {holds_failed} failed.", flush=True)
         if not args.interval_minutes:
             return
         time.sleep(args.interval_minutes * 60)

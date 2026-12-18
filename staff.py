@@ -54,6 +54,8 @@ def protect_staff_routes():
 
     if request.endpoint not in PUBLIC_ENDPOINTS and (g.member if is_portal else g.staff) is None:
         if request.method == "GET" and request.accept_mimetypes.best == "text/html":
+            if request.endpoint == "portal.reserve":
+                return redirect(url_for("portal.sign_in", reserve=request.view_args["book_id"]))
             return redirect(url_for("portal.sign_in" if is_portal else "staff.login"))
         return jsonify(error="Sign in to access this page."), 401
 

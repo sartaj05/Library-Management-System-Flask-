@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My reservations</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    <main class="container py-4">
+        <a href="{{ url_for('portal.dashboard') }}">My library account</a>
+        <a class="ml-3" href="{{ url_for('catalog.search') }}">Online catalog</a>
+        <h1>My reservations</h1>
+        <ul class="list-group">
+            {% for hold in reservations %}
+            <li class="list-group-item">
+                <strong>{{ hold.title }}</strong> ? {{ "Ready for pickup" if hold.status == "ready" else hold.status|capitalize }}
+                {% if hold.status == "ready" %}<p>Pick up by {{ hold.expires_at }} UTC.</p>{% endif %}
+                {% if hold.status in ("waiting", "ready") %}
+                <form method="post" action="{{ url_for('portal.cancel_reservation', reservation_id=hold.reservation_id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-sm btn-outline-secondary">Cancel reservation</button>
+                </form>
+                {% endif %}
+            </li>
+            {% else %}<li class="list-group-item">No reservations yet.</li>{% endfor %}
+        </ul>
+    </main>
+</body>
+</html>

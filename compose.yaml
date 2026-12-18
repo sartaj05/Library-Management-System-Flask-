@@ -31,6 +31,18 @@ services:
       web:
         condition: service_healthy
 
+  holds:
+    build: .
+    command: ["python", "reservations.py", "--interval-minutes", "15"]
+    environment:
+      LIBRARY_DATABASE: "/data/${LIBRARY_DATABASE_FILE:-library.db}"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+
   reminders:
     build: .
     profiles: ["email"]

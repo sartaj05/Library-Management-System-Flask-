@@ -13,6 +13,7 @@ from app import app
 from database import add_staff_roles, connect_db, create_tables
 from maintenance import write_snapshot
 from reminders import deliver_reminders
+from reservations import deliver_ready_holds
 
 
 class LibraryTest(unittest.TestCase):
@@ -265,3 +266,28 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(reader.post(f"/member/loans/{one}/renew", data={"csrf_token": csrf}).status_code, 302)
         self.assertEqual(reader.post(f"/member/loans/{one}/renew", data={"csrf_token": csrf}).status_code, 409)
         self.assertIn("Member renewed", self.client.get(f"/loans/{one}").text)
+
+    def test_waitlist_promotes_in_order_and_holds_circulation(self):
+        self.add_book_and_members()
+        third = self.post("/addmember", data={"name": "Three", "email": "three@example.test"}).json["member_id"]
+        first_loan = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        self.assertEqual(self.post("/borrow", json={"member_id": 1, "book_id": 1}).status_code, 201)
+        second_reader, second_token = self.member_client(2)
+        third_reader, third_token = self.member_client(third)
+        for reader, token in ((second_reader, second_token), (third_reader, third_token)):
+            self.assertEqual(reader.post("/member/reserve/1", data={"csrf_token": token}).status_code, 302)
+        self.assertIn("Waiting", second_reader.get("/member/reservations").text)
+        self.assertEqual(self.post("/return", json={"borrow_id": first_loan}).status_code, 200)
+        self.assertIn("Ready for pickup", second_reader.get("/member/reservations").text)
+        self.assertIn("Waiting", third_reader.get("/member/reservations").text)
+        self.assertEqual(self.post("/borrow", json={"member_id": third, "accession": "BOOK-1-001"}).status_code, 409)
+        with patch("reservations.send_email") as send:
+            self.assertEqual(deliver_ready_holds(self.database, send), (1, 0))
+            self.assertEqual(deliver_ready_holds(self.database, send), (0, 0))
+            self.assertEqual(send.call_args.args[0], "two@example.test")
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE reservations SET expires_at = '2000-01-01' WHERE status = 'ready'")
+        self.assertIn("Ready for pickup", third_reader.get("/member/reservations").text)
+        self.assertIn("Expired", second_reader.get("/member/reservations").text)
+        self.assertEqual(self.post("/borrow", json={"member_id": third, "accession": "BOOK-1-001"}).status_code, 201)
+        self.assertIn("Fulfilled", third_reader.get("/member/reservations").text)
