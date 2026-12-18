@@ -20,16 +20,23 @@ Open http://127.0.0.1:5000 and sign in. The default local database is `instance/
 The application is packaged under `library_app/`:
 
 ```text
-library_app/
-├── app.py              # Flask application and core API routes
-├── database.py         # SQLite schema and migrations
-├── routes/             # Feature blueprints and route-level logic
-├── services/           # Email and database maintenance services
-├── static/             # CSS and JavaScript assets
-└── templates/          # Jinja templates
+.
+├── library_app/
+│   ├── app.py          # Flask application and core API routes
+│   ├── config.py       # Environment-based application settings
+│   ├── database.py     # SQLite schema and migrations
+│   ├── routes/         # Feature blueprints and route-level logic
+│   ├── services/       # Reusable email and maintenance services
+│   ├── workers/        # Backup, holds, and reminder processes
+│   ├── static/         # CSS and JavaScript assets
+│   └── templates/      # Jinja templates
+├── tests/              # Application test suite
+├── wsgi.py             # Canonical WSGI import target
+├── Dockerfile          # Production image
+└── compose.yaml        # Web and worker services
 ```
 
-The root `app.py` and `serve.py` files are small compatibility entry points. New code should import from `library_app.app`, `library_app.routes`, or `library_app.services`.
+The root `app.py` and `serve.py` files are compatibility entry points. New code should import from `library_app.app`, `library_app.routes`, `library_app.services`, or `library_app.workers`.
 
 ## Staff workflow
 
@@ -57,35 +64,35 @@ The web container runs Waitress. For a native installation, set `LIBRARY_SECRET_
 
 ### Back up and restore
 
-The Compose backup service takes a checked SQLite snapshot at startup and every 24 hours by default, with `LIBRARY_BACKUP_HOURS` controlling the interval. For a native installation, run `python -m library_app.services.maintenance backup --directory backups --interval-hours 24` as a supervised background service, or schedule the same command without the interval for one backup per invocation.
+The Compose backup service takes a checked SQLite snapshot at startup and every 24 hours by default, with `LIBRARY_BACKUP_HOURS` controlling the interval. For a native installation, run `python -m library_app.workers.maintenance backup --directory backups --interval-hours 24` as a supervised background service, or schedule the same command without the interval for one backup per invocation.
 
 ```sh
 docker compose -p library-school-a cp backup:/backup/. ./backups
-python -m library_app.services.maintenance restore backups/library-TIMESTAMP.sqlite3 --destination instance/restore-test.db
+python -m library_app.workers.maintenance restore backups/library-TIMESTAMP.sqlite3 --destination instance/restore-test.db
 ```
 
 Point a separate test installation at the restored file and verify login, inventory, member records, and open loans. Keep a protected copy of backups outside the deployment host. Restore refuses to replace an existing database. To recover a Compose installation from a snapshot already in its backup volume, stop both services and restore into a new file.
 
 ```sh
 docker compose -p library-school-a stop web backup holds reminders
-docker compose -p library-school-a run --rm web python -m library_app.services.maintenance restore /backup/library-TIMESTAMP.sqlite3 --destination /data/recovered.db
+docker compose -p library-school-a run --rm web python -m library_app.workers.maintenance restore /backup/library-TIMESTAMP.sqlite3 --destination /data/recovered.db
 ```
 
 Set `LIBRARY_DATABASE_FILE=recovered.db` in `.env` and start the services again.
 
 ### Upgrade from the old repository database
 
-The previously tracked `library.db` is no longer shipped. If you have existing data, copy it into a new instance with `python -m library_app.services.maintenance restore library.db` before initialization. If your new database already exists, choose a different destination and set `LIBRARY_DATABASE` to that file. Run `init-db` to upgrade the restored database.
+The previously tracked `library.db` is no longer shipped. If you have existing data, copy it into a new instance with `python -m library_app.workers.maintenance restore library.db` before initialization. If your new database already exists, choose a different destination and set `LIBRARY_DATABASE` to that file. Run `init-db` to upgrade the restored database.
 
 Previously registered staff start inactive because the old application allowed public signup. After verifying the account owner, provision a new administrator or use `create-staff --reset` to activate a specific legacy account with a new password. Older open loans get a due date 14 days after checkout and a zero fine rate when upgraded.
 
 ## Overdue email
 
-Administrators configure due-soon and overdue reminders from **Overdue**. Both are disabled initially. To enable email, set `LIBRARY_SMTP_HOST`, `LIBRARY_SMTP_FROM`, and any required SMTP credentials in the private deployment environment. Set `LIBRARY_SMTP_MODE=ssl` for implicit TLS or use the default STARTTLS. Run `python -m library_app.routes.reminders` to preview eligible loans. Schedule `python -m library_app.routes.reminders --send` or enable the Compose `email` profile for hourly delivery. Review delivery status from the overdue screen.
+Administrators configure due-soon and overdue reminders from **Overdue**. Both are disabled initially. To enable email, set `LIBRARY_SMTP_HOST`, `LIBRARY_SMTP_FROM`, and any required SMTP credentials in the private deployment environment. Set `LIBRARY_SMTP_MODE=ssl` for implicit TLS or use the default STARTTLS. Run `python -m library_app.workers.reminders` to preview eligible loans. Schedule `python -m library_app.workers.reminders --send` or enable the Compose `email` profile for hourly delivery. Review delivery status from the overdue screen.
 
 ## Member reservations
 
-An admin sets a portal password from the member's record. Readers can sign in through the online catalog, reserve a title, and check or cancel holds in **My reservations**. The next eligible reader gets a two-day pickup window when a copy becomes available. The Compose holds worker expires unclaimed reservations every 15 minutes. On a native installation run `python -m library_app.routes.reservations --interval-minutes 15`. The optional email worker also sends pickup notices to members with email addresses.
+An admin sets a portal password from the member's record. Readers can sign in through the online catalog, reserve a title, and check or cancel holds in **My reservations**. The next eligible reader gets a two-day pickup window when a copy becomes available. The Compose holds worker expires unclaimed reservations every 15 minutes. On a native installation run `python -m library_app.workers.reservations --interval-minutes 15`. The optional email worker also sends pickup notices to members with email addresses.
 
 ## Desk scanning and reports
 

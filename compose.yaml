@@ -24,7 +24,7 @@ services:
 
   backup:
     build: .
-    command: ["python", "-m", "library_app.services.maintenance", "backup", "--directory", "/backup", "--interval-hours", "${LIBRARY_BACKUP_HOURS:-24}"]
+    command: ["python", "-m", "library_app.workers.maintenance", "backup", "--directory", "/backup", "--interval-hours", "${LIBRARY_BACKUP_HOURS:-24}"]
     environment:
       LIBRARY_DATABASE: "/data/${LIBRARY_DATABASE_FILE:-library.db}"
     volumes:
@@ -37,7 +37,7 @@ services:
 
   holds:
     build: .
-    command: ["python", "-m", "library_app.routes.reservations", "--interval-minutes", "15"]
+    command: ["python", "-m", "library_app.workers.reservations", "--interval-minutes", "15"]
     environment:
       LIBRARY_DATABASE: "/data/${LIBRARY_DATABASE_FILE:-library.db}"
     volumes:
@@ -50,7 +50,7 @@ services:
   reminders:
     build: .
     profiles: ["email"]
-    command: ["python", "-m", "library_app.routes.reminders", "--send", "--interval-minutes", "60"]
+    command: ["python", "-m", "library_app.workers.reminders", "--send", "--interval-minutes", "60"]
     environment:
       LIBRARY_DATABASE: "/data/${LIBRARY_DATABASE_FILE:-library.db}"
       LIBRARY_SMTP_HOST: "${LIBRARY_SMTP_HOST:-}"

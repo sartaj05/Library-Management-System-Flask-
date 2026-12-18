@@ -5,8 +5,8 @@ RUN groupadd --system library && useradd --system --gid library library \
     && install -d -m 0750 -o library -g library /data /backup
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py serve.py ./
+COPY app.py serve.py wsgi.py ./
 COPY library_app ./library_app
 USER library
 EXPOSE 8000
-CMD ["python", "serve.py"]
+CMD ["python", "-m", "library_app.serve"]
