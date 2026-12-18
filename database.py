@@ -233,9 +233,21 @@ def add_reservations(conn):
     conn.execute("CREATE INDEX reservation_queue ON reservations(book_id, status, reservation_id)")
 
 
+def add_report_inventory_dates(conn):
+    conn.execute("ALTER TABLE book_copies ADD COLUMN added_on TEXT")
+    conn.execute("""
+        CREATE TRIGGER set_copy_added_date AFTER INSERT ON book_copies
+        WHEN NEW.added_on IS NULL
+        BEGIN
+            UPDATE book_copies SET added_on = date('now', 'localtime') WHERE copy_id = NEW.copy_id;
+        END
+    """)
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
-    add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal, add_reservations,
+    add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
+    add_reservations, add_report_inventory_dates,
 )
 
 

@@ -71,6 +71,12 @@ Administrators configure due-soon and overdue reminders from **Overdue**. Both a
 
 An admin sets a portal password from the member's record. Readers can sign in through the online catalog, reserve a title, and check or cancel holds in **My reservations**. The next eligible reader gets a two-day pickup window when a copy becomes available. The Compose holds worker expires unclaimed reservations every 15 minutes. On a native installation run `python reservations.py --interval-minutes 15`. The optional email worker also sends pickup notices to members with email addresses.
 
+## Desk scanning and reports
+
+Open **Labels** to print inventory labels and member cards, or print a single card from the member's record. On checkout, select the scanner options and scan the member card followed by the book copy. A keyboard-wedge scanner can submit each scan with Enter. On return, scan the copy label.
+
+**Reports** exports overdue loans, circulation, and inventory to CSV or Excel. Filter by date, class, or department. Inventory group filters match the current borrower. Older copies have no recorded added date. **Audit log** shows staff checkout, return, renewal, correction, waiver, and lost-copy actions.
+
 ## Tests
 
 ```sh

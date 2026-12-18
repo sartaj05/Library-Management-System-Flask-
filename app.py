@@ -17,6 +17,7 @@ from labels import labels, scanned_id
 from members import eligibility_error, members
 from portal import portal
 from reminders import reminders
+from reports import reports
 from reservations import holds, refresh_title
 from staff import register_staff
 
@@ -39,6 +40,7 @@ app.register_blueprint(labels)
 app.register_blueprint(members)
 app.register_blueprint(portal)
 app.register_blueprint(reminders)
+app.register_blueprint(reports)
 app.register_blueprint(holds)
 
 

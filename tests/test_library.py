@@ -7,7 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from app import app
 from database import add_staff_roles, connect_db, create_tables
@@ -291,3 +291,35 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("Expired", second_reader.get("/member/reservations").text)
         self.assertEqual(self.post("/borrow", json={"member_id": third, "accession": "BOOK-1-001"}).status_code, 201)
         self.assertIn("Fulfilled", third_reader.get("/member/reservations").text)
+
+    def test_reports_filter_by_date_group_and_keep_excel_cells_literal(self):
+        self.add_book_and_members()
+        self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001"})
+        self.post("/borrow", json={"member_id": 2, "accession": "BOOK-1-002"})
+        today = date.today()
+        yesterday = (today - timedelta(days=1)).isoformat()
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE members SET class_name = '10', department = 'Science' WHERE member_id = 1")
+            conn.execute("UPDATE members SET class_name = '11', department = 'Arts' WHERE member_id = 2")
+            conn.execute("UPDATE borrowing SET due_date = ?", (yesterday,))
+            conn.execute("UPDATE books SET title = '=Literal' WHERE book_id = 1")
+        filters = {"kind": "overdue", "start": yesterday, "end": yesterday, "class_name": "10", "department": "science"}
+        report = self.client.get("/reports", query_string=filters)
+        self.assertIn("BOOK-1-001", report.text)
+        self.assertNotIn("BOOK-1-002", report.text)
+        self.assertEqual(app.test_client().get("/reports?format=csv").status_code, 401)
+        csv_data = self.client.get("/reports", query_string={**filters, "format": "csv"}).data.decode("utf-8-sig")
+        self.assertIn("'=Literal", csv_data)
+        self.assertNotIn("BOOK-1-002", csv_data)
+        response = self.client.get("/reports", query_string={**filters, "format": "xlsx"})
+        book = load_workbook(BytesIO(response.data), read_only=True)
+        with closing(book):
+            cell = book.active["B2"]
+            self.assertEqual(cell.value, "=Literal")
+            self.assertEqual(cell.data_type, "s")
+        stock = self.client.get("/reports", query_string={"kind": "inventory", "start": today.isoformat(), "class_name": "10"})
+        self.assertIn("BOOK-1-001", stock.text)
+        self.assertNotIn("BOOK-1-002", stock.text)
+        circulation = self.client.get("/reports", query_string={"kind": "circulation", "format": "csv", "department": "Arts"})
+        self.assertIn(b"BOOK-1-002", circulation.data)
+        self.assertNotIn(b"BOOK-1-001", circulation.data)
