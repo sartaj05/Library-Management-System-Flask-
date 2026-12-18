@@ -41,7 +41,10 @@ def loan_details(borrow_id):
             SELECT f.fees, w.reason, w.waived_at FROM latefee f LEFT JOIN fine_waivers w USING (borrow_id)
             WHERE f.borrow_id = ?
         """, (borrow_id,)).fetchone()
-    return render_template("loan.html", loan=loan, events=events, fine=fine)
+        member_renewals = conn.execute("""
+            SELECT * FROM member_renewals WHERE borrow_id = ? ORDER BY renewal_id DESC
+        """, (borrow_id,)).fetchall()
+    return render_template("loan.html", loan=loan, events=events, fine=fine, member_renewals=member_renewals)
 
 
 @circulation.post("/loans/<int:borrow_id>/void")
@@ -90,6 +93,29 @@ def policies():
     return render_template("loan-policies.html", rules=rules, error=error), 400 if error else 200
 
 
+
+def extend_loan(conn, loan):
+    old_due = loan["due_date"]
+    if loan["return_date"] or loan["voided_at"] or not old_due:
+        raise ValueError("Only an open loan with a due date can be renewed.")
+    due_date = date.fromisoformat(old_due)
+    if due_date < date.today() or loan["renewals"] >= loan["renewal_limit"]:
+        raise ValueError("This loan is overdue or has reached its renewal limit.")
+    member = conn.execute("SELECT * FROM members WHERE member_id = ?", (loan["member_id"],)).fetchone()
+    if member is None or eligibility_error(member):
+        raise ValueError("Only active memberships can renew loans.")
+    new_due_date = due_date + timedelta(days=loan["loan_days"])
+    if member["expires_on"]:
+        new_due_date = min(new_due_date, date.fromisoformat(member["expires_on"]))
+    if new_due_date <= due_date:
+        raise ValueError("Renew the membership before extending this loan.")
+    conn.execute(
+        "UPDATE borrowing SET due_date = ?, renewals = renewals + 1 WHERE borrow_id = ?",
+        (new_due_date.isoformat(), loan["borrow_id"]),
+    )
+    return new_due_date.isoformat()
+
+
 @circulation.post("/loans/<int:borrow_id>/renew")
 def renew_loan(borrow_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
@@ -97,22 +123,9 @@ def renew_loan(borrow_id):
         loan = conn.execute("SELECT * FROM borrowing WHERE borrow_id = ?", (borrow_id,)).fetchone()
         if loan is None:
             abort(404)
-        if loan["return_date"] or loan["voided_at"] or not loan["due_date"]:
-            abort(409, "Only an open loan with a due date can be renewed.")
-        due_date = date.fromisoformat(loan["due_date"])
-        if due_date < date.today() or loan["renewals"] >= loan["renewal_limit"]:
-            abort(409, "This loan is overdue or has reached its renewal limit.")
-        member = conn.execute("SELECT * FROM members WHERE member_id = ?", (loan["member_id"],)).fetchone()
-        if member is None or eligibility_error(member):
-            abort(409, "Only active memberships can renew loans.")
-        new_due_date = due_date + timedelta(days=loan["loan_days"])
-        if member["expires_on"]:
-            new_due_date = min(new_due_date, date.fromisoformat(member["expires_on"]))
-        if new_due_date <= due_date:
-            abort(409, "Renew the membership before extending this loan.")
-        conn.execute(
-            "UPDATE borrowing SET due_date = ?, renewals = renewals + 1 WHERE borrow_id = ?",
-            (new_due_date.isoformat(), borrow_id),
-        )
-        record_event(conn, borrow_id, "Renewed", f"Due date changed from {due_date} to {new_due_date}")
+        try:
+            new_due = extend_loan(conn, loan)
+        except ValueError as exc:
+            abort(409, str(exc))
+        record_event(conn, borrow_id, "Renewed", f"Due date changed from {loan['due_date']} to {new_due}")
     return redirect(url_for("circulation.loan_details", borrow_id=borrow_id))

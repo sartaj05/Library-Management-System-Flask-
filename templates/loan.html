@@ -54,9 +54,11 @@
         <ul>
             {% for event in events %}
             <li>{{ event.event_date }} UTC ? {{ event.action }} ? {{ event.username }}{% if event.note %} ? {{ event.note }}{% endif %}</li>
-            {% else %}
-            <li>No staff events have been recorded for this loan.</li>
             {% endfor %}
+            {% for renewal in member_renewals %}
+            <li>{{ renewal.renewed_at }} UTC ? Member renewed from {{ renewal.old_due_date }} to {{ renewal.new_due_date }}</li>
+            {% endfor %}
+            {% if not events and not member_renewals %}<li>No events have been recorded for this loan.</li>{% endif %}
         </ul>
     </main>
 </body>

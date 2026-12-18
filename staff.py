@@ -12,7 +12,7 @@ from database import connect_db, create_tables
 staff = Blueprint("staff", __name__)
 ROLES = ("admin", "librarian")
 ADMIN_ENDPOINTS = {"remove_book"}
-PUBLIC_ENDPOINTS = {"static", "health", "catalog.search", "staff.login", "staff.sign_in"}
+PUBLIC_ENDPOINTS = {"static", "health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in"}
 
 
 def staff_db():
@@ -41,10 +41,21 @@ def protect_staff_routes():
         if g.staff is None:
             session.clear()
 
-    if request.endpoint not in PUBLIC_ENDPOINTS and g.staff is None:
+    g.member = None
+    is_portal = request.blueprint == "portal"
+    if is_portal and "member_id" in session:
+        with closing(staff_db()) as conn:
+            g.member = conn.execute("""
+                SELECT m.* FROM members m JOIN member_credentials c USING (member_id)
+                WHERE m.member_id = ? AND m.active = 1 AND c.session_version = ?
+            """, (session["member_id"], session["member_version"])).fetchone()
+        if g.member is None:
+            session.clear()
+
+    if request.endpoint not in PUBLIC_ENDPOINTS and (g.member if is_portal else g.staff) is None:
         if request.method == "GET" and request.accept_mimetypes.best == "text/html":
-            return redirect(url_for("staff.login"))
-        return jsonify(error="Sign in with a staff account."), 401
+            return redirect(url_for("portal.sign_in" if is_portal else "staff.login"))
+        return jsonify(error="Sign in to access this page."), 401
 
     if request.endpoint in ADMIN_ENDPOINTS and g.staff["role"] != "admin":
         return jsonify(error="Administrator access is required."), 403

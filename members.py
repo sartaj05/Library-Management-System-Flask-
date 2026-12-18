@@ -4,6 +4,8 @@ from datetime import date
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 
+from werkzeug.security import generate_password_hash
+
 from database import connect_db
 from staff import admin_required
 
@@ -113,6 +115,8 @@ def activation(member_id):
         changed = conn.execute("UPDATE members SET active = ? WHERE member_id = ?", (active, member_id))
         if not changed.rowcount:
             abort(404)
+        if active == "0":
+            conn.execute("UPDATE member_credentials SET session_version = session_version + 1 WHERE member_id = ?", (member_id,))
     return redirect(url_for("member_profiles.edit", member_id=member_id))
 
 
@@ -123,4 +127,24 @@ def deactivate(member_id):
         changed = conn.execute("UPDATE members SET active = 0 WHERE member_id = ?", (member_id,))
         if not changed.rowcount:
             return jsonify(error="Member not found."), 404
+        conn.execute("UPDATE member_credentials SET session_version = session_version + 1 WHERE member_id = ?", (member_id,))
     return jsonify(message="Member deactivated.")
+
+
+@members.post("/members/<int:member_id>/portal-password")
+@admin_required
+def portal_password(member_id):
+    password = request.form.get("password", "")
+    if not 12 <= len(password) <= 256:
+        abort(400, "Set a password of 12 to 256 characters.")
+    password_hash = generate_password_hash(password)
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        result = conn.execute("""
+            INSERT INTO member_credentials (member_id, password_hash)
+            SELECT member_id, ? FROM members WHERE member_id = ? AND active = 1
+            ON CONFLICT(member_id) DO UPDATE SET password_hash = excluded.password_hash,
+                session_version = member_credentials.session_version + 1
+        """, (password_hash, member_id))
+        if not result.rowcount:
+            abort(409, "Activate the member before setting a portal password.")
+    return redirect(url_for("member_profiles.edit", member_id=member_id))

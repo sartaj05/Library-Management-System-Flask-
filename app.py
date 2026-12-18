@@ -15,6 +15,7 @@ from database import DEFAULT_DATABASE, MIGRATIONS, connect_db
 from imports import imports
 from labels import labels, scanned_id
 from members import eligibility_error, members
+from portal import portal
 from reminders import reminders
 from staff import register_staff
 
@@ -35,6 +36,7 @@ app.register_blueprint(circulation)
 app.register_blueprint(imports)
 app.register_blueprint(labels)
 app.register_blueprint(members)
+app.register_blueprint(portal)
 app.register_blueprint(reminders)
 
 

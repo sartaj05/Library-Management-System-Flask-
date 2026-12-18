@@ -186,9 +186,28 @@ def add_catalog_metadata(conn):
     conn.execute("ALTER TABLE books ADD COLUMN subject TEXT NOT NULL DEFAULT ''")
 
 
+def add_member_portal(conn):
+    conn.execute("""
+        CREATE TABLE member_credentials (
+            member_id INTEGER PRIMARY KEY REFERENCES members(member_id),
+            password_hash TEXT NOT NULL,
+            session_version INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE member_renewals (
+            renewal_id INTEGER PRIMARY KEY,
+            borrow_id INTEGER NOT NULL REFERENCES borrowing(borrow_id),
+            renewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            old_due_date TEXT NOT NULL,
+            new_due_date TEXT NOT NULL
+        )
+    """)
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
-    add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata,
+    add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
 )
 
 

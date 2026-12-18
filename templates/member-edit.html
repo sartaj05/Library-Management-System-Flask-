@@ -20,6 +20,14 @@
             <button class="btn btn-primary">Save changes</button>
         </form>
         {% if g.staff.role == "admin" %}
+        {% if member.active %}
+        <form method="post" action="{{ url_for('member_profiles.portal_password', member_id=member.member_id) }}" class="mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="portalPassword">Set or reset member password</label>
+            <input type="password" class="form-control mb-2" id="portalPassword" name="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+            <button class="btn btn-outline-primary">Save portal password</button>
+        </form>
+        {% endif %}
         <form method="post" action="{{ url_for('member_profiles.activation', member_id=member.member_id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="active" value="{{ 0 if member.active else 1 }}">

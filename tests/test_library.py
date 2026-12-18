@@ -239,3 +239,29 @@ class LibraryTest(unittest.TestCase):
             self.assertIn("2 available", page)
             self.assertNotIn("one@example.test", page)
         self.assertEqual(visitor.post("/books/1/metadata", data={"subject": "Changed"}).status_code, 401)
+
+    def member_client(self, member_id):
+        self.assertEqual(self.post(f"/members/{member_id}/portal-password", data={"password": "member-example-password"}).status_code, 302)
+        reader = app.test_client()
+        login = reader.get("/member/sign-in").text
+        csrf = re.search(r'name="csrf_token" value="([^"]+)', login)[1]
+        response = reader.post("/member/sign-in", data={
+            "csrf_token": csrf, "kind": "library", "identity": str(member_id), "password": "member-example-password"
+        })
+        self.assertEqual(response.status_code, 302, response.text)
+        page = reader.get("/member").text
+        return reader, re.search(r'name="csrf_token" value="([^"]+)', page)[1]
+
+    def test_member_portal_isolates_loans_and_allows_eligible_renewal(self):
+        self.add_book_and_members()
+        one = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        two = self.post("/borrow", json={"member_id": 2, "book_id": 1}).json["borrow_id"]
+        reader, csrf = self.member_client(1)
+        page = reader.get("/member").text
+        self.assertIn(f"/member/loans/{one}/renew", page)
+        self.assertNotIn(f"/member/loans/{two}/renew", page)
+        self.assertEqual(reader.post(f"/member/loans/{two}/renew", data={"csrf_token": csrf}).status_code, 404)
+        self.assertEqual(reader.get("/members").status_code, 401)
+        self.assertEqual(reader.post(f"/member/loans/{one}/renew", data={"csrf_token": csrf}).status_code, 302)
+        self.assertEqual(reader.post(f"/member/loans/{one}/renew", data={"csrf_token": csrf}).status_code, 409)
+        self.assertIn("Member renewed", self.client.get(f"/loans/{one}").text)
