@@ -9,7 +9,7 @@
 <body>
     {% include "staff_nav.html" %}
     <main class="container py-3">
-        <a href="{{ url_for('register') }}">Members</a>
+        <a href="{{ url_for('core.register') }}">Members</a>
         <h1>Edit member</h1>
         {% if member.active %}<p><a href="{{ url_for('labels.print_labels', kind='member', item=member.member_id) }}">Print member card</a></p>{% endif %}
         <p>Library ID {{ member.member_id }} ? {{ "Active" if member.active else "Inactive" }}</p>

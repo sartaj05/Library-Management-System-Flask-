@@ -9,7 +9,7 @@
 <body>
     {% include "staff_nav.html" %}
     <main class="container py-3">
-        <a href="{{ url_for('history') }}">Borrowing history</a>
+        <a href="{{ url_for('core.history') }}">Borrowing history</a>
         <h1>Loan {{ loan.borrow_id }}</h1>
         <dl>
             <dt>Book</dt><dd>{{ loan.title or loan.book_id }}</dd>

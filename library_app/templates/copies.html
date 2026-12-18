@@ -9,7 +9,7 @@
 <body>
     {% include "staff_nav.html" %}
     <main class="container py-3">
-        <a href="{{ url_for('addbook') }}">Back to books</a>
+        <a href="{{ url_for('core.addbook') }}">Back to books</a>
         <h1>{{ book.title }}</h1>
         <p>{{ book.author }} ? <a href="{{ url_for('labels.print_labels', book_id=book.book_id) }}">Print copy labels</a></p>
         {% if error %}<p role="alert" class="alert alert-danger">{{ error }}</p>{% endif %}

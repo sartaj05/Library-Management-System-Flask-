@@ -100,7 +100,7 @@ def edit(member_id):
             except ValueError as exc:
                 error = str(exc)
             else:
-                return redirect(url_for("register"))
+                return redirect(url_for("core.register"))
         values = request.form if error else member
     return render_template("member-edit.html", member=member, values=values, error=error), 400 if error else 200
 

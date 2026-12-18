@@ -202,7 +202,7 @@ def callback():
     if identity["staff_id"] is not None:
         session["staff_id"] = identity["staff_id"]
         session["staff_version"] = identity["staff_version"]
-        return redirect(url_for("index"))
+        return redirect(url_for("core.index"))
     session["member_id"] = identity["member_id"]
     return redirect(url_for("portal.dashboard"))
 

@@ -9,7 +9,7 @@
 <body>
     {% include "staff_nav.html" %}
     <main class="container py-3">
-        <a href="{{ url_for('index') }}">Dashboard</a>
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
         <h1>Staff accounts</h1>
         {% if error %}<p role="alert" class="alert alert-danger">{{ error }}</p>{% endif %}
         <form method="post" class="mb-4">

@@ -9,7 +9,7 @@
 <body>
     {% include "staff_nav.html" %}
     <main class="container py-3">
-        <a href="{{ url_for('index') }}">Dashboard</a>
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
         <h1>Spreadsheet import</h1>
         {% if success %}<p class="alert alert-success" role="status">{{ success }}</p>{% endif %}
         {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}

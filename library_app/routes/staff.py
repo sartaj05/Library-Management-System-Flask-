@@ -12,7 +12,7 @@ from ..database import connect_db, create_tables
 staff = Blueprint("staff", __name__)
 ROLES = ("admin", "librarian")
 ADMIN_ENDPOINTS = {"remove_book"}
-PUBLIC_ENDPOINTS = {"static", "health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "integration.start", "integration.callback"}
+PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "integration.start", "integration.callback"}
 
 
 def staff_db():
@@ -105,7 +105,7 @@ def protect_staff_responses(response):
 @staff.get("/")
 def login():
     if g.staff:
-        return redirect(url_for("index"))
+        return redirect(url_for("core.index"))
     return render_template("login.html")
 
 

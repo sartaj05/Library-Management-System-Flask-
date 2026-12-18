@@ -15,7 +15,7 @@
 </head>
 <body>
     <header class="screen">
-        <a href="{{ url_for('index') }}">Dashboard</a>
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
         <h1>Barcode labels</h1>
         <a href="{{ url_for('labels.print_labels', kind='copy') }}">Inventory labels</a>
         <a href="{{ url_for('labels.print_labels', kind='member') }}">Member cards</a>

@@ -9,7 +9,7 @@
 <body>
     {% include "staff_nav.html" %}
     <main class="container py-3">
-        <a href="{{ url_for('index') }}">Dashboard</a>
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
         <h1>Staff audit log</h1>
         <form method="get" class="form-inline mb-3">
             <label class="mr-2">Record <select name="kind" class="form-control ml-2">

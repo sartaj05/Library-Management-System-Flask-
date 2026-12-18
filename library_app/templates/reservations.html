@@ -9,7 +9,7 @@
 <body>
     {% include "staff_nav.html" %}
     <main class="container py-3">
-        <a href="{{ url_for('index') }}">Dashboard</a>
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
         <h1>Reservation queue</h1>
         <div class="table-responsive"><table class="table">
             <thead><tr><th>Title</th><th>Member</th><th>Status</th><th>Pickup branch</th><th>Accession</th><th>Pickup deadline (UTC)</th><th>Email</th></tr></thead>
