@@ -1,0 +1,191 @@
+import csv
+import json
+import sqlite3
+from contextlib import closing
+from io import BytesIO, StringIO
+from pathlib import Path
+from secrets import token_urlsafe
+from zipfile import BadZipFile, ZipFile
+
+from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
+from openpyxl import load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
+from defusedxml.common import DefusedXmlException
+from xml.etree.ElementTree import ParseError
+
+from catalog import insert_copy
+from database import connect_db
+from staff import admin_required
+
+imports = Blueprint("imports", __name__)
+REQUIRED_COLUMNS = {
+    "books": ("title", "author"),
+    "copies": ("title", "author", "accession"),
+    "members": ("name", "email"),
+}
+OPTIONAL_COLUMNS = {"books": (), "copies": ("shelf",), "members": ("member_type",)}
+MAX_ROWS = 2000
+MAX_FILE_BYTES = 1024 * 1024
+MAX_EXPANDED_BYTES = 16 * 1024 * 1024
+
+
+def spreadsheet_rows(upload):
+    suffix = Path(upload.filename).suffix.lower()
+    data = upload.stream.read(MAX_FILE_BYTES + 1)
+    if len(data) > MAX_FILE_BYTES:
+        raise ValueError("Choose a file no larger than 1 MB.")
+    if suffix == ".csv":
+        yield from csv.reader(StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
+        return
+    if suffix != ".xlsx":
+        raise ValueError("Choose a UTF-8 CSV or .xlsx file.")
+    with ZipFile(BytesIO(data)) as archive:
+        entries = archive.infolist()
+        if len(entries) > 1000 or sum(entry.file_size for entry in entries) > MAX_EXPANDED_BYTES:
+            raise ValueError("The Excel workbook is too large when expanded.")
+    workbook = load_workbook(BytesIO(data), read_only=True, keep_links=False)
+    try:
+        if not workbook.worksheets:
+            raise ValueError("The Excel workbook contains no worksheets.")
+        worksheet = workbook.worksheets[0]
+        worksheet.reset_dimensions()
+        for cells in worksheet.iter_rows(max_col=32):
+            if any(cell.data_type == "f" for cell in cells):
+                raise ValueError("Replace Excel formulas with values before importing.")
+            yield tuple(cell.value for cell in cells)
+    finally:
+        workbook.close()
+
+
+def read_upload(upload, kind):
+    with closing(spreadsheet_rows(upload)) as rows:
+        headers = [str(cell or "").strip().lower() for cell in next(rows, ())]
+        while headers and not headers[-1]:
+            headers.pop()
+        required = set(REQUIRED_COLUMNS[kind])
+        allowed = required | set(OPTIONAL_COLUMNS[kind])
+        if not required.issubset(headers) or len(set(headers)) != len(headers) or not set(headers) <= allowed:
+            raise ValueError(f"Expected required headers: {', '.join(REQUIRED_COLUMNS[kind])}.")
+        result = []
+        for number, row in enumerate(rows, start=2):
+            if number > MAX_ROWS + 1:
+                raise ValueError(f"Split files into groups of at most {MAX_ROWS} rows.")
+            values = ["" if cell is None else str(cell).strip() for cell in row]
+            if not any(values):
+                continue
+            if any(values[len(headers):]) or any(len(value) > 254 for value in values):
+                raise ValueError(f"Row {number} has extra columns or a value longer than 254 characters.")
+            record = {header: values[index] if index < len(values) else "" for index, header in enumerate(headers)}
+            result.append((number, record))
+    if not result:
+        raise ValueError("The spreadsheet has no data rows.")
+    return result
+
+
+def save_row(conn, kind, row):
+    if not all(row.get(key) for key in REQUIRED_COLUMNS[kind]):
+        raise ValueError("Fill in every required field.")
+    if kind == "members":
+        email = row["email"].lower()
+        member_type = row.get("member_type") or "general"
+        if "@" not in email or member_type not in ("general", "student", "staff"):
+            raise ValueError("Enter a valid email and member type.")
+        if conn.execute("SELECT 1 FROM members WHERE email = ? COLLATE NOCASE", (email,)).fetchone():
+            raise ValueError("A member already uses this email address.")
+        conn.execute(
+            "INSERT INTO members (name, email, member_type) VALUES (?, ?, ?)",
+            (row["name"], email, member_type),
+        )
+        return
+
+    matches = conn.execute(
+        "SELECT book_id FROM books WHERE title = ? COLLATE NOCASE AND author = ? COLLATE NOCASE",
+        (row["title"], row["author"]),
+    ).fetchall()
+    if kind == "books":
+        if matches:
+            raise ValueError("This title and author already exist.")
+        conn.execute("INSERT INTO books (title, author, available_copies) VALUES (?, ?, 0)", (row["title"], row["author"]))
+    else:
+        if len(matches) != 1:
+            raise ValueError("Match one existing title and author. Import the books first.")
+        insert_copy(conn, matches[0]["book_id"], row["accession"], row.get("shelf", ""))
+
+
+def validate_and_insert(conn, kind, rows):
+    errors = []
+    for number, row in rows:
+        try:
+            save_row(conn, kind, row)
+        except ValueError as exc:
+            errors.append((number, str(exc)))
+        except sqlite3.IntegrityError:
+            errors.append((number, "Duplicate accession or member information."))
+    return errors
+
+
+def import_page(**context):
+    return render_template(
+        "imports.html", required=REQUIRED_COLUMNS, optional=OPTIONAL_COLUMNS, **context
+    )
+
+
+@imports.route("/imports", methods=("GET", "POST"))
+@admin_required
+def upload():
+    if request.method == "GET":
+        return import_page()
+    kind = request.form.get("kind")
+    file = request.files.get("sheet")
+    if kind not in REQUIRED_COLUMNS or not file or not file.filename:
+        return import_page(error="Choose an import type and a spreadsheet."), 400
+    try:
+        rows = read_upload(file, kind)
+    except (ValueError, UnicodeError, csv.Error, BadZipFile, InvalidFileException, KeyError,
+            DefusedXmlException, ParseError, OSError, RuntimeError):
+        return import_page(error="Import failed. Check the displayed headers, file format, formulas, and row limits."), 400
+
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("SAVEPOINT preview_rows")
+        errors = validate_and_insert(conn, kind, rows)
+        conn.execute("ROLLBACK TO preview_rows")
+        conn.execute("RELEASE preview_rows")
+        conn.execute("DELETE FROM import_batches WHERE expires_at <= CURRENT_TIMESTAMP")
+        token = None
+        if not errors:
+            token = token_urlsafe(32)
+            conn.execute("""
+                INSERT INTO import_batches (token, staff_id, kind, payload, expires_at)
+                VALUES (?, ?, ?, ?, datetime('now', '+15 minutes'))
+            """, (token, g.staff["user_id"], kind, json.dumps(rows)))
+    return import_page(kind=kind, count=len(rows), rows=rows[:10], errors=errors[:100], token=token)
+
+
+@imports.post("/imports/commit")
+@admin_required
+def confirm():
+    token = request.form.get("token", "")
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        batch = conn.execute("""
+            SELECT kind, payload FROM import_batches
+            WHERE token = ? AND staff_id = ? AND expires_at > CURRENT_TIMESTAMP
+        """, (token, g.staff["user_id"])).fetchone()
+        if batch is None:
+            abort(409, "This preview already ran or expired. Upload the spreadsheet again.")
+        rows = json.loads(batch["payload"])
+        errors = validate_and_insert(conn, batch["kind"], rows)
+        if errors:
+            conn.rollback()
+            return import_page(errors=errors[:100], error="Records changed after the preview. No rows were imported."), 409
+        conn.execute("DELETE FROM import_batches WHERE token = ?", (token,))
+    return redirect(url_for("imports.complete", count=len(rows), kind=batch["kind"]))
+
+
+@imports.get("/imports/complete/<kind>/<int:count>")
+@admin_required
+def complete(kind, count):
+    if kind not in REQUIRED_COLUMNS:
+        abort(404)
+    return import_page(success=f"Imported {count} {kind}.")

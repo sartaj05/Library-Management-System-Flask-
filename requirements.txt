@@ -1,3 +1,5 @@
 Flask
 matplotlib
 Werkzeug
+openpyxl
+defusedxml

@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 from catalog import catalog, insert_copy
 from circulation import circulation, record_event
 from database import DEFAULT_DATABASE, connect_db
+from imports import imports
 from staff import register_staff
 
 app = Flask(__name__)
@@ -25,6 +26,7 @@ app.config.update(
 register_staff(app)
 app.register_blueprint(catalog)
 app.register_blueprint(circulation)
+app.register_blueprint(imports)
 
 
 def get_db_connection():

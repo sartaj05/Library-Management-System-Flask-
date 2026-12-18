@@ -109,7 +109,22 @@ def add_loan_policies(conn):
     """)
 
 
-MIGRATIONS = (add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies)
+def add_import_batches(conn):
+    conn.execute("""
+        CREATE TABLE import_batches (
+            token TEXT PRIMARY KEY,
+            staff_id INTEGER NOT NULL REFERENCES users(user_id),
+            kind TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            expires_at TEXT NOT NULL
+        )
+    """)
+    conn.execute("CREATE INDEX import_expiration ON import_batches(expires_at)")
+
+
+MIGRATIONS = (
+    add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
+)
 
 
 def create_tables(path=None):

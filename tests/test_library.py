@@ -2,8 +2,11 @@ import re
 import tempfile
 import unittest
 from contextlib import closing
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+
+from openpyxl import Workbook
 
 from app import app
 from database import add_staff_roles, connect_db, create_tables
@@ -102,3 +105,33 @@ class LibraryTest(unittest.TestCase):
             conn.execute("UPDATE borrowing SET due_date = date('now', 'localtime', '-2 days') WHERE borrow_id = ?", (second,))
         response = self.post("/return", json={"borrow_id": second})
         self.assertEqual(response.json["late_fee"], 3)
+
+    def test_csv_preview_and_atomic_confirm(self):
+        file = (BytesIO(b"title,author\nNew Title,Author\n"), "books.csv")
+        response = self.post("/imports", data={"kind": "books", "sheet": file})
+        self.assertIn("Preview of 1 books", response.text)
+        token = re.search(r'name="token" value="([^"]+)', response.text)[1]
+        self.assertEqual(self.client.get("/books").json, [])
+        self.assertEqual(self.post("/imports/commit", data={"token": token}).status_code, 302)
+        self.assertEqual(self.post("/imports/commit", data={"token": token}).status_code, 409)
+        duplicate = self.post("/imports", data={
+            "kind": "books", "sheet": (BytesIO(b"title,author\nOther,Author\nNew Title,Author\n"), "books.csv")
+        })
+        self.assertIn("Row 3", duplicate.text)
+        self.assertNotIn('name="token"', duplicate.text)
+        self.assertEqual(len(self.client.get("/books").json), 1)
+
+    def test_excel_copy_preview_then_database_change(self):
+        self.add_book_and_members()
+        book = Workbook()
+        book.active.append(["title", "author", "accession", "shelf"])
+        book.active.append(["Sample", "Author", "XLSX-1", "First floor"])
+        book.active.append(["Sample", "Author", "XLSX-2", "Second floor"])
+        content = BytesIO()
+        book.save(content)
+        content.seek(0)
+        page = self.post("/imports", data={"kind": "copies", "sheet": (content, "copies.xlsx")})
+        token = re.search(r'name="token" value="([^"]+)', page.text)[1]
+        self.assertEqual(self.post("/books/1/copies", data={"accession": "XLSX-2"}).status_code, 302)
+        self.assertEqual(self.post("/imports/commit", data={"token": token}).status_code, 409)
+        self.assertNotIn("XLSX-1", self.client.get("/books/1/copies").text)
