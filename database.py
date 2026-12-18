@@ -350,10 +350,35 @@ def add_acquisitions(conn):
     conn.execute("ALTER TABLE book_copies ADD COLUMN acquisition_receipt_id INTEGER REFERENCES acquisition_receipts(receipt_id)")
 
 
+def add_semesters(conn):
+    conn.execute("""
+        CREATE TABLE semesters (
+            semester_id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            starts_on TEXT NOT NULL,
+            ends_on TEXT NOT NULL CHECK (ends_on >= starts_on)
+        )
+    """)
+    conn.execute("ALTER TABLE borrowing ADD COLUMN semester_id INTEGER REFERENCES semesters(semester_id)")
+    conn.execute("""
+        CREATE UNIQUE INDEX one_textbook_per_member_semester ON borrowing(semester_id, member_id, book_id)
+        WHERE semester_id IS NOT NULL AND voided_at IS NULL
+    """)
+    conn.execute("""
+        CREATE TABLE semester_roster (
+            semester_id INTEGER NOT NULL REFERENCES semesters(semester_id),
+            member_id INTEGER NOT NULL REFERENCES members(member_id),
+            class_name TEXT NOT NULL,
+            section TEXT NOT NULL,
+            PRIMARY KEY (semester_id, member_id)
+        )
+    """)
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters,
 )
 
 

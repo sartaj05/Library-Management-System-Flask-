@@ -1,7 +1,6 @@
 import os
 import sqlite3
 from contextlib import closing
-from datetime import date, datetime, timedelta
 from io import BytesIO
 from secrets import token_hex
 
@@ -11,16 +10,17 @@ from matplotlib.figure import Figure
 from acquisitions import acquisitions
 from audit import audit
 from catalog import book_metadata, catalog, insert_copy
-from circulation import circulation, record_event
+from circulation import CirculationError, available_copy, check_in, check_out, circulation
 from database import DEFAULT_DATABASE, MIGRATIONS, connect_db
-from finance import finance, fines_enabled
+from finance import finance
 from imports import imports
 from labels import labels, scanned_id
-from members import eligibility_error, members
+from members import members
 from portal import portal
 from reminders import reminders
 from reports import reports
 from reservations import holds, refresh_title
+from semesters import semesters
 from staff import register_staff
 from stocktaking import stock
 
@@ -48,17 +48,11 @@ app.register_blueprint(reminders)
 app.register_blueprint(reports)
 app.register_blueprint(holds)
 app.register_blueprint(stock)
+app.register_blueprint(semesters)
 
 
 def get_db_connection():
     return connect_db(app.config["DATABASE"])
-
-
-def calculate_late_fee(due_date, return_date, daily_fee_cents):
-    if not due_date:
-        return 0
-    days_overdue = (date.fromisoformat(return_date[:10]) - date.fromisoformat(due_date)).days
-    return max(0, days_overdue) * daily_fee_cents
 
 
 # Example route for homepage
@@ -171,18 +165,6 @@ def borrow_book():
             member = conn.execute(member_query + "member_id = ?", (str(member_id),)).fetchone()
         if member is None:
             return jsonify(message="Member ID not found."), 404
-        member_id = member["member_id"]
-        if error := eligibility_error(member):
-            return jsonify(message=error), 409
-        policy = conn.execute(
-            "SELECT * FROM loan_policies WHERE member_type = ?", (member["member_type"],)
-        ).fetchone()
-        open_loans = conn.execute("""
-            SELECT COUNT(*) FROM borrowing
-            WHERE member_id = ? AND return_date IS NULL AND voided_at IS NULL
-        """, (str(member_id),)).fetchone()[0]
-        if open_loans >= policy["loan_limit"]:
-            return jsonify(message="This member has reached their open loan limit."), 409
         if copy_id is not None:
             copy = conn.execute("SELECT * FROM book_copies WHERE copy_id = ?", (copy_id,)).fetchone()
         elif accession.strip():
@@ -190,43 +172,14 @@ def borrow_book():
                 "SELECT * FROM book_copies WHERE accession = ?", (accession.strip(),)
             ).fetchone()
         elif str(book_id).isdigit():
-            refresh_title(conn, str(book_id))
-            copy = conn.execute("""
-                SELECT c.* FROM book_copies c LEFT JOIN reservations r
-                    ON r.copy_id = c.copy_id AND r.status = 'ready'
-                WHERE c.book_id = ? AND c.status = 'available' AND (r.member_id = ? OR r.member_id IS NULL)
-                ORDER BY r.member_id IS NULL, c.copy_id LIMIT 1
-            """, (str(book_id), member_id)).fetchone()
+            copy = available_copy(conn, str(book_id), member["member_id"])
         else:
             return jsonify(message="Enter a copy accession number."), 400
-        if copy is None or copy["status"] != "available":
-            return jsonify(message="This copy is unavailable."), 409
-        refresh_title(conn, copy["book_id"])
-        held_by = conn.execute(
-            "SELECT member_id FROM reservations WHERE copy_id = ? AND status = 'ready'", (copy["copy_id"],)
-        ).fetchone()
-        if held_by is not None and held_by["member_id"] != member_id:
-            return jsonify(message="This copy is held for another member."), 409
-        now = datetime.now()
-        due_date = (now.date() + timedelta(days=policy["loan_days"])).isoformat()
-        if member["expires_on"]:
-            due_date = min(due_date, member["expires_on"])
-        loan = conn.execute("""
-            INSERT INTO borrowing (member_id, book_id, copy_id, borrow_date,
-                                   due_date, loan_days, renewal_limit, daily_fee_cents)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            str(member_id), copy["book_id"], copy["copy_id"], now.isoformat(sep=" ", timespec="seconds"),
-            due_date, policy["loan_days"], policy["renewal_limit"], policy["daily_fee_cents"] if fines_enabled(conn) else 0,
-        ))
-        conn.execute("UPDATE book_copies SET status = 'loaned' WHERE copy_id = ?", (copy["copy_id"],))
-        conn.execute("""
-            UPDATE reservations SET status = 'fulfilled'
-            WHERE book_id = ? AND member_id = ? AND status = 'ready'
-        """, (copy["book_id"], member_id))
-        refresh_title(conn, copy["book_id"])
-        record_event(conn, loan.lastrowid, "Checked out")
-    return jsonify(message="Book borrowed successfully.", borrow_id=loan.lastrowid, accession=copy["accession"], due_date=due_date), 201
+        try:
+            result = check_out(conn, member, copy)
+        except CirculationError as exc:
+            return jsonify(message=str(exc)), 409
+    return jsonify(message="Book borrowed successfully.", **result), 201
 
 
 @app.post("/return")
@@ -238,7 +191,6 @@ def return_book():
     if copy_id is None and not str(reference).isdigit() and not (isinstance(accession, str) and accession.strip()):
         return jsonify(message="Enter a loan ID or copy accession number."), 400
 
-    return_date = datetime.now().isoformat(sep=" ", timespec="seconds")
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         open_loan = "SELECT l.* FROM borrowing l WHERE l.return_date IS NULL AND l.voided_at IS NULL"
@@ -253,20 +205,8 @@ def return_book():
             loan = conn.execute(open_loan + " AND l.borrow_id = ?", (str(reference),)).fetchone()
         if loan is None:
             return jsonify(message="Loan not found or already returned."), 404
-        borrow_id = loan["borrow_id"]
-        charge_cents = calculate_late_fee(loan["due_date"], return_date, loan["daily_fee_cents"]) if fines_enabled(conn) else 0
-        late_fee = charge_cents / 100
-        conn.execute("UPDATE borrowing SET return_date = ? WHERE borrow_id = ?", (return_date, borrow_id))
-        if loan["copy_id"] is not None:
-            conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ? AND status = 'loaned'", (loan["copy_id"],))
-        if late_fee:
-            conn.execute(
-                "INSERT INTO latefee (borrow_id, date, fees, charge_cents) VALUES (?, ?, ?, ?)",
-                (borrow_id, return_date, late_fee, charge_cents),
-            )
-        refresh_title(conn, loan["book_id"])
-        record_event(conn, borrow_id, "Returned")
-    return jsonify(message="Book returned successfully.", borrow_date=loan["borrow_date"], return_date=return_date, late_fee=late_fee)
+        result = check_in(conn, loan)
+    return jsonify(message="Book returned successfully.", **result)
 
 
 @app.route('/api/history', methods=['GET'])

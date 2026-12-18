@@ -1,12 +1,12 @@
 import sqlite3
 from contextlib import closing
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
 from audit import reason_from_form, staff_event
 from database import connect_db
-from finance import payment_token
+from finance import fines_enabled, payment_token
 from members import eligibility_error
 from reservations import refresh_title
 from staff import admin_required
@@ -20,6 +20,81 @@ def record_event(conn, borrow_id, action, note=""):
         (borrow_id, g.staff["user_id"], action, note),
     )
     staff_event(conn, action, "loan", borrow_id, note or action)
+
+
+class CirculationError(ValueError):
+    pass
+
+
+def available_copy(conn, book_id, member_id):
+    refresh_title(conn, book_id)
+    return conn.execute("""
+        SELECT c.* FROM book_copies c LEFT JOIN reservations r
+            ON r.copy_id = c.copy_id AND r.status = 'ready'
+        WHERE c.book_id = ? AND c.status = 'available' AND (r.member_id = ? OR r.member_id IS NULL)
+        ORDER BY r.member_id IS NULL, c.copy_id LIMIT 1
+    """, (book_id, member_id)).fetchone()
+
+
+def check_out(conn, member, copy, semester=None):
+    if error := eligibility_error(member):
+        raise CirculationError(error)
+    if copy is None or copy["status"] != "available":
+        raise CirculationError("This copy is unavailable.")
+    member_id = member["member_id"]
+    policy = conn.execute("SELECT * FROM loan_policies WHERE member_type = ?", (member["member_type"],)).fetchone()
+    open_loans = conn.execute("""
+        SELECT COUNT(*) FROM borrowing WHERE member_id = ? AND return_date IS NULL AND voided_at IS NULL
+    """, (member_id,)).fetchone()[0]
+    if open_loans >= policy["loan_limit"]:
+        raise CirculationError("This member has reached their open loan limit.")
+    refresh_title(conn, copy["book_id"])
+    hold = conn.execute(
+        "SELECT member_id FROM reservations WHERE copy_id = ? AND status = 'ready'", (copy["copy_id"],)
+    ).fetchone()
+    if hold and hold["member_id"] != member_id:
+        raise CirculationError("This copy is held for another member.")
+    now = datetime.now()
+    due_date = semester["ends_on"] if semester else (now.date() + timedelta(days=policy["loan_days"])).isoformat()
+    if member["expires_on"]:
+        due_date = min(due_date, member["expires_on"])
+    borrow_id = conn.execute("""
+        INSERT INTO borrowing (member_id, book_id, copy_id, borrow_date, due_date, loan_days,
+                               renewal_limit, daily_fee_cents, semester_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        member_id, copy["book_id"], copy["copy_id"], now.isoformat(sep=" ", timespec="seconds"),
+        due_date, policy["loan_days"], 0 if semester else policy["renewal_limit"],
+        policy["daily_fee_cents"] if fines_enabled(conn) else 0, semester["semester_id"] if semester else None,
+    )).lastrowid
+    conn.execute("UPDATE book_copies SET status = 'loaned' WHERE copy_id = ?", (copy["copy_id"],))
+    conn.execute("""
+        UPDATE reservations SET status = 'fulfilled' WHERE book_id = ? AND member_id = ? AND status = 'ready'
+    """, (copy["book_id"], member_id))
+    refresh_title(conn, copy["book_id"])
+    record_event(conn, borrow_id, "Checked out", f"Semester: {semester['name']}" if semester else "")
+    return {"borrow_id": borrow_id, "accession": copy["accession"], "due_date": due_date}
+
+
+def check_in(conn, loan):
+    now = datetime.now()
+    return_date = now.isoformat(sep=" ", timespec="seconds")
+    borrow_id = loan["borrow_id"]
+    charge = 0
+    if loan["due_date"] and loan["daily_fee_cents"] and fines_enabled(conn):
+        days = (now.date() - date.fromisoformat(loan["due_date"])).days
+        charge = max(0, days) * loan["daily_fee_cents"]
+    conn.execute("UPDATE borrowing SET return_date = ? WHERE borrow_id = ?", (return_date, borrow_id))
+    if loan["copy_id"] is not None:
+        conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ? AND status = 'loaned'", (loan["copy_id"],))
+    if charge:
+        conn.execute(
+            "INSERT INTO latefee (borrow_id, date, fees, charge_cents) VALUES (?, ?, ?, ?)",
+            (borrow_id, return_date, charge / 100, charge),
+        )
+    refresh_title(conn, loan["book_id"])
+    record_event(conn, borrow_id, "Returned")
+    return {"borrow_date": loan["borrow_date"], "return_date": return_date, "late_fee": charge / 100}
 
 
 @circulation.get("/loans/<int:borrow_id>")

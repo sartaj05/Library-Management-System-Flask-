@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Student clearance</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <a href="{{ url_for('semesters.details', semester_id=term.semester_id) }}">Semester textbooks</a>
+        <h1>{{ term.name }} student clearance</h1>
+        <p>Clearance checks outstanding semester copies and all library fine balances for the student.</p>
+        <form method="get" class="mb-3">
+            <label>Class<input name="class_name" class="form-control" value="{{ group }}"></label>
+            <label>Section<input name="section" class="form-control" value="{{ section }}"></label>
+            <button class="btn btn-primary">Filter</button>
+            <button class="btn btn-outline-primary" name="format" value="csv">Export CSV</button>
+        </form>
+        <div class="table-responsive"><table class="table">
+            <thead><tr>{% for column in columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for row in rows %}<tr>{% for value in row %}<td>{{ value if value is not none else "?" }}</td>{% endfor %}</tr>
+            {% else %}<tr><td colspan="7">No students on this semester roster.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </main>
+</body>
+</html>

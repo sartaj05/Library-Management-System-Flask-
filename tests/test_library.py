@@ -380,3 +380,23 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(self.client.get("/books").json[0]["availableCopies"], 3)
         self.assertIn("32.00", self.client.get("/acquisitions/1").text)
         self.assertEqual(self.post("/acquisitions/1/receive", data={"accessions": "A-4"}).status_code, 409)
+
+    def test_semester_bulk_issue_return_and_clearance(self):
+        self.add_book_and_members()
+        today = date.today()
+        end = (today + timedelta(days=30)).isoformat()
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE members SET member_type = 'student', class_name = '10', section = 'B'")
+        created = self.post("/semesters", data={"name": "Term 1", "starts_on": today.isoformat(), "ends_on": end})
+        self.assertEqual(created.status_code, 302, created.text)
+        fields = {"class_name": "10", "section": "B", "book_id": "1"}
+        self.assertEqual(self.post("/semesters/1/issue", data=fields).status_code, 302)
+        self.assertEqual(self.post("/semesters/1/issue", data=fields).status_code, 302)
+        loans = self.client.get("/borrow-history").json
+        self.assertEqual(len(loans), 2)
+        self.assertTrue(all(loan["due_date"] == end and loan["renewal_limit"] == 0 for loan in loans))
+        self.assertIn("Pending", self.client.get("/semesters/1/clearance").text)
+        self.assertEqual(self.post("/semesters/1/collect", data={"copies": "LIB-C-1\nWRONG"}).status_code, 409)
+        self.assertEqual(len(self.client.get("/borrow-history").json), 2)
+        self.assertEqual(self.post("/semesters/1/collect", data={"copies": "LIB-C-1\nBOOK-1-002"}).status_code, 302)
+        self.assertEqual(self.client.get("/semesters/1/clearance?format=csv").data.count(b"Cleared"), 2)

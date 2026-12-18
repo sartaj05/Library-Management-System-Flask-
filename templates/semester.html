@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Semester textbooks</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <a href="{{ url_for('semesters.overview') }}">Semesters</a>
+        <h1>{{ term.name }}</h1>
+        <p>{{ term.starts_on }} to {{ term.ends_on }} ? <a href="{{ url_for('semesters.clearance', semester_id=term.semester_id) }}">Student clearance list</a></p>
+        <h2>Issue one textbook per student</h2>
+        <form method="post" action="{{ url_for('semesters.issue', semester_id=term.semester_id) }}" class="mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Class<select name="class_name" class="form-control" required>{% for group in groups %}<option>{{ group.class_name }}</option>{% endfor %}</select></label>
+            <label>Section (optional)<input name="section" class="form-control" maxlength="80"></label>
+            <label>Textbook<select name="book_id" class="form-control" required>{% for book in books %}<option value="{{ book.book_id }}">{{ book.title }} ? {{ book.author }}</option>{% endfor %}</select></label>
+            <button class="btn btn-primary">Issue to class</button>
+        </form>
+        <h2>Collect textbooks</h2>
+        <form method="post" action="{{ url_for('semesters.collect', semester_id=term.semester_id) }}" class="mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="d-block">Copy barcodes or accessions, one per line<textarea name="copies" class="form-control" required></textarea></label>
+            <button class="btn btn-primary">Return copies</button>
+        </form>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Loan</th><th>Student</th><th>Textbook</th><th>Accession</th><th>Due</th><th>Returned</th></tr></thead>
+            <tbody>{% for loan in loans %}<tr><td><a href="{{ url_for('circulation.loan_details', borrow_id=loan.borrow_id) }}">{{ loan.borrow_id }}</a></td>
+                <td>{{ loan.name }}</td><td>{{ loan.title }}</td><td>{{ loan.accession }}</td><td>{{ loan.due_date }}</td><td>{{ loan.return_date or "?" }}</td></tr>
+            {% else %}<tr><td colspan="6">No textbooks issued for this semester.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </main>
+</body>
+</html>
