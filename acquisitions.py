@@ -4,6 +4,7 @@ from contextlib import closing
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
 from audit import reason_from_form, staff_event
+from branching import branch_options, owning_branch
 from catalog import book_metadata, insert_copy
 from database import connect_db
 from finance import money_cents
@@ -80,13 +81,14 @@ def request_record(conn, acquisition_id):
 def details(acquisition_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         item = request_record(conn, acquisition_id)
+        locations = branch_options(conn)
         receipts = conn.execute("""
             SELECT r.*, u.username, GROUP_CONCAT(c.accession, ', ') AS accessions
             FROM acquisition_receipts r JOIN users u ON u.user_id = r.received_by
             LEFT JOIN book_copies c ON c.acquisition_receipt_id = r.receipt_id
             WHERE r.acquisition_id = ? GROUP BY r.receipt_id ORDER BY r.receipt_id DESC
         """, (acquisition_id,)).fetchall()
-    return render_template("acquisition.html", item=item, receipts=receipts)
+    return render_template("acquisition.html", item=item, receipts=receipts, branches=locations)
 
 
 def find_book(conn, item):
@@ -124,13 +126,14 @@ def receive(acquisition_id):
             cost = money_cents(request.form.get("unit_cost", "").strip() or "0")
             if item["kind"] == "donation" and cost:
                 raise ValueError("Donation receipts cannot include a purchase cost.")
+            branch_id = owning_branch(conn, request.form.get('branch_id'))
             book_id = find_book(conn, item)
             receipt_id = conn.execute("""
                 INSERT INTO acquisition_receipts (acquisition_id, quantity, unit_cents, received_by)
                 VALUES (?, ?, ?, ?)
             """, (acquisition_id, len(accessions), cost, g.staff["user_id"])).lastrowid
             for accession in accessions:
-                copy_id = insert_copy(conn, book_id, accession, shelf)
+                copy_id = insert_copy(conn, book_id, accession, shelf, branch_id)
                 conn.execute("UPDATE book_copies SET acquisition_receipt_id = ? WHERE copy_id = ?", (receipt_id, copy_id))
             conn.execute("UPDATE acquisitions SET book_id = ? WHERE acquisition_id = ?", (book_id, acquisition_id))
             refresh_title(conn, book_id)

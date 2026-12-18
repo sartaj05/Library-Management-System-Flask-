@@ -476,3 +476,28 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual(sign_in(app.test_client()).status_code, 403)
             bad_nonce = True
             self.assertEqual(sign_in(app.test_client()).status_code, 401)
+
+    def test_branch_transfer_excludes_transit_and_preserves_checkout_reporting(self):
+        self.add_book_and_members()
+        self.assertEqual(self.post("/branches", data={"code": "NORTH", "name": "North library", "campus": "North campus"}).status_code, 302)
+        moved = self.post("/copies/1/transfer", data={"to_branch_id": 2, "destination_shelf": "N-2", "reason": "Course demand"})
+        self.assertEqual(moved.status_code, 302, moved.text)
+        self.assertEqual(self.client.get("/books").json[0]["availableCopies"], 1)
+        self.assertEqual(self.post("/borrow", json={"member_id": 1, "copy_label": "LIB-C-1"}).status_code, 409)
+        self.assertIn("In transit", self.client.get("/books/1/copies").text)
+        self.assertEqual(self.post("/transfers/1/received").status_code, 302)
+        self.assertEqual(self.post("/transfers/1/received").status_code, 409)
+        catalog = self.client.get("/catalog?branch_id=2").text
+        self.assertIn("North library", catalog)
+        self.assertIn("N-2", catalog)
+        self.assertNotIn("BOOK-1-002", self.client.get("/reports?kind=inventory&branch_id=2").text)
+        reader, csrf = self.member_client(1)
+        self.assertEqual(reader.post("/member/reserve/1", data={"csrf_token": csrf, "branch_id": "2"}).status_code, 302)
+        self.assertIn("North library", reader.get("/member/reservations").text)
+        self.assertEqual(self.post("/borrow", json={"member_id": 2, "accession": "BOOK-1-001"}).status_code, 409)
+        self.assertEqual(self.post("/borrow", json={"member_id": 2, "accession": "BOOK-1-002"}).status_code, 201)
+        self.assertEqual(self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001"}).status_code, 201)
+        circulation = self.client.get("/reports?kind=circulation&branch_id=2&format=csv").data
+        self.assertIn(b"BOOK-1-001", circulation)
+        self.assertIn(b"North library", circulation)
+        self.assertNotIn(b"BOOK-1-002", circulation)

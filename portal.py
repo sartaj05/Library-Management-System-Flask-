@@ -5,6 +5,7 @@ from datetime import date
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from branching import owning_branch
 from circulation import extend_loan
 from database import connect_db
 from finance import receipt_record
@@ -41,7 +42,7 @@ def sign_in():
     session["member_version"] = member["session_version"]
     reserve_book = request.args.get("reserve", type=int)
     if reserve_book and 0 < reserve_book < 10**18:
-        return redirect(url_for("portal.reserve", book_id=reserve_book))
+        return redirect(url_for("portal.reserve", book_id=reserve_book, branch_id=request.args.get("branch_id", type=int)))
     return redirect(url_for("portal.dashboard"))
 
 
@@ -116,8 +117,8 @@ def reservations():
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         refresh_waitlists(conn)
         rows = conn.execute("""
-            SELECT r.*, b.title FROM reservations r JOIN books b USING (book_id)
-            WHERE r.member_id = ? ORDER BY r.reservation_id DESC
+            SELECT r.*, b.title, br.name AS branch FROM reservations r JOIN books b USING (book_id)
+            JOIN branches br ON br.branch_id = r.branch_id WHERE r.member_id = ? ORDER BY r.reservation_id DESC
         """, (g.member["member_id"],)).fetchall()
     return render_template("member-reservations.html", reservations=rows)
 
@@ -135,7 +136,20 @@ def reserve(book_id):
         if book is None:
             abort(404)
         if request.method == "GET":
-            return render_template("member-reserve.html", book=book)
+            locations = conn.execute("""
+                SELECT DISTINCT br.* FROM branches br JOIN book_copies c USING (branch_id)
+                WHERE c.book_id = ? AND c.status <> 'withdrawn' ORDER BY br.branch_id
+            """, (book_id,)).fetchall()
+            return render_template("member-reserve.html", book=book, branches=locations,
+                                   selected=request.args.get("branch_id", type=int))
+        try:
+            branch_id = owning_branch(conn, request.form.get("branch_id"))
+        except ValueError as exc:
+            abort(400, str(exc))
+        if not conn.execute("""
+            SELECT 1 FROM book_copies WHERE book_id = ? AND branch_id = ? AND status <> 'withdrawn'
+        """, (book_id, branch_id)).fetchone():
+            abort(409, "This title is not held by the selected branch.")
 
         member_id = g.member["member_id"]
         member = conn.execute("SELECT * FROM members WHERE member_id = ?", (member_id,)).fetchone()
@@ -148,7 +162,10 @@ def reserve(book_id):
             abort(409, "You already have an open loan for this title.")
         refresh_title(conn, book_id)
         try:
-            conn.execute("INSERT INTO reservations (book_id, member_id) VALUES (?, ?)", (book_id, member_id))
+            conn.execute(
+                "INSERT INTO reservations (book_id, member_id, branch_id) VALUES (?, ?, ?)",
+                (book_id, member_id, branch_id),
+            )
         except sqlite3.IntegrityError:
             abort(409, "You already have a reservation for this title.")
         refresh_title(conn, book_id)

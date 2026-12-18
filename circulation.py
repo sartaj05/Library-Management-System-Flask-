@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
 from audit import reason_from_form, staff_event
+from branching import transfer_pending
 from database import connect_db
 from finance import fines_enabled, payment_token
 from members import eligibility_error
@@ -26,20 +27,23 @@ class CirculationError(ValueError):
     pass
 
 
-def available_copy(conn, book_id, member_id):
+def available_copy(conn, book_id, member_id, branch_id=None):
     refresh_title(conn, book_id)
     return conn.execute("""
         SELECT c.* FROM book_copies c LEFT JOIN reservations r
             ON r.copy_id = c.copy_id AND r.status = 'ready'
         WHERE c.book_id = ? AND c.status = 'available' AND (r.member_id = ? OR r.member_id IS NULL)
+        AND (? IS NULL OR c.branch_id = ?) AND NOT EXISTS (
+            SELECT 1 FROM copy_transfers t WHERE t.copy_id = c.copy_id AND t.state = 'in_transit'
+        )
         ORDER BY r.member_id IS NULL, c.copy_id LIMIT 1
-    """, (book_id, member_id)).fetchone()
+    """, (book_id, member_id, branch_id, branch_id)).fetchone()
 
 
 def check_out(conn, member, copy, semester=None):
     if error := eligibility_error(member):
         raise CirculationError(error)
-    if copy is None or copy["status"] != "available":
+    if copy is None or copy["status"] != "available" or transfer_pending(conn, copy["copy_id"]):
         raise CirculationError("This copy is unavailable.")
     member_id = member["member_id"]
     policy = conn.execute("SELECT * FROM loan_policies WHERE member_type = ?", (member["member_type"],)).fetchone()
@@ -60,16 +64,16 @@ def check_out(conn, member, copy, semester=None):
         due_date = min(due_date, member["expires_on"])
     borrow_id = conn.execute("""
         INSERT INTO borrowing (member_id, book_id, copy_id, borrow_date, due_date, loan_days,
-                               renewal_limit, daily_fee_cents, semester_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                               renewal_limit, daily_fee_cents, semester_id, checkout_branch_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         member_id, copy["book_id"], copy["copy_id"], now.isoformat(sep=" ", timespec="seconds"),
         due_date, policy["loan_days"], 0 if semester else policy["renewal_limit"],
-        policy["daily_fee_cents"] if fines_enabled(conn) else 0, semester["semester_id"] if semester else None,
+        policy["daily_fee_cents"] if fines_enabled(conn) else 0, semester["semester_id"] if semester else None, copy["branch_id"],
     )).lastrowid
     conn.execute("UPDATE book_copies SET status = 'loaned' WHERE copy_id = ?", (copy["copy_id"],))
     conn.execute("""
-        UPDATE reservations SET status = 'fulfilled' WHERE book_id = ? AND member_id = ? AND status = 'ready'
+        UPDATE reservations SET status = 'fulfilled' WHERE book_id = ? AND member_id = ? AND status IN ('waiting', 'ready')
     """, (copy["book_id"], member_id))
     refresh_title(conn, copy["book_id"])
     record_event(conn, borrow_id, "Checked out", f"Semester: {semester['name']}" if semester else "")
@@ -101,11 +105,12 @@ def check_in(conn, loan):
 def loan_details(borrow_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         loan = conn.execute("""
-            SELECT l.*, c.accession, b.title, m.name AS member
+            SELECT l.*, c.accession, b.title, m.name AS member, br.name AS branch
             FROM borrowing l
             LEFT JOIN books b USING (book_id)
             LEFT JOIN members m USING (member_id)
             LEFT JOIN book_copies c USING (copy_id)
+            LEFT JOIN branches br ON br.branch_id = l.checkout_branch_id
             WHERE l.borrow_id = ?
         """, (borrow_id,)).fetchone()
         if loan is None:
@@ -185,8 +190,8 @@ def extend_loan(conn, loan):
         raise ValueError("Only active memberships can renew loans.")
     refresh_title(conn, loan["book_id"])
     if conn.execute("""
-        SELECT 1 FROM reservations WHERE book_id = ? AND member_id <> ? AND status = 'waiting'
-    """, (loan["book_id"], loan["member_id"])).fetchone():
+        SELECT 1 FROM reservations WHERE book_id = ? AND member_id <> ? AND branch_id = ? AND status = 'waiting'
+    """, (loan["book_id"], loan["member_id"], loan["checkout_branch_id"])).fetchone():
         raise ValueError("Another member is waiting for this title.")
     new_due_date = due_date + timedelta(days=loan["loan_days"])
     if member["expires_on"]:

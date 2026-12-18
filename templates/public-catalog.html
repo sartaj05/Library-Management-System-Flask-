@@ -11,6 +11,7 @@
         <a href="{{ url_for('staff.login') }}">Staff sign in</a> ? <a href="{{ url_for('portal.sign_in') }}">Member sign in</a>
         <h1>Library catalog</h1>
         <form method="get" class="mb-4">
+            <label>Branch<select class="form-control mb-2" name="branch_id"><option value="">All branches</option>{% for branch in branches %}<option value="{{ branch.branch_id }}"{% if selected == branch.branch_id %} selected{% endif %}>{{ branch.name }}{% if branch.campus %} ? {{ branch.campus }}{% endif %}</option>{% endfor %}</select></label>
             <label for="catalog-query">Search by title, author, ISBN, or subject</label>
             <div class="input-group">
                 <input id="catalog-query" type="search" name="q" value="{{ q }}" maxlength="160" class="form-control">
@@ -24,14 +25,14 @@
             {% if book.isbn %}<p class="mb-1">ISBN {{ book.isbn }}</p>{% endif %}
             {% if book.subject %}<p class="mb-1">Subject {{ book.subject }}</p>{% endif %}
             <p class="mb-1"><strong>{{ (book.available ~ " available") if book.available else "Currently unavailable" }}</strong></p>
-            <p class="mb-1"><a href="{{ url_for('portal.reserve', book_id=book.book_id) }}">Reserve this title</a></p>
-            {% if book.shelves %}<p class="mb-0">Shelf {{ book.shelves }}</p>{% endif %}
+            <p class="mb-1"><a href="{{ url_for('portal.reserve', book_id=book.book_id, branch_id=selected) }}">Reserve this title</a></p>
+            {% if book.shelves %}<p class="mb-0">Location {{ book.shelves }}</p>{% endif %}
         </article>
         {% else %}
         <p>No matching titles.</p>
         {% endfor %}
-        {% if page > 1 %}<a href="{{ url_for('catalog.search', q=q, page=page-1) }}">Previous page</a>{% endif %}
-        {% if more %}<a href="{{ url_for('catalog.search', q=q, page=page+1) }}">Next page</a>{% endif %}
+        {% if page > 1 %}<a href="{{ url_for('catalog.search', q=q, page=page-1, branch_id=selected) }}">Previous page</a>{% endif %}
+        {% if more %}<a href="{{ url_for('catalog.search', q=q, page=page+1, branch_id=selected) }}">Next page</a>{% endif %}
     </main>
 </body>
 </html>

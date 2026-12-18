@@ -13,12 +13,13 @@
         <form method="post" class="mb-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label>Name <input class="form-control" name="name" maxlength="100" required></label>
+            <label>Branch<select class="form-control" name="branch_id">{% for branch in branches %}<option value="{{ branch.branch_id }}">{{ branch.name }}</option>{% endfor %}</select></label>
             <label>Shelf (blank for all shelves) <input class="form-control" name="shelf" maxlength="80"></label>
             <button class="btn btn-primary">Start stocktake</button>
         </form>
         <p>The count snapshots available copies. Checked-out and out-of-circulation copies are excluded.</p>
         <ul>{% for item in sessions %}
-            <li><a href="{{ url_for('stock.details', stocktake_id=item.stocktake_id) }}">{{ item.name }}</a> ? {{ item.shelf or "All shelves" }} ? {{ "Closed" if item.closed_at else "Open" }}</li>
+            <li><a href="{{ url_for('stock.details', stocktake_id=item.stocktake_id) }}">{{ item.name }}</a> ? {{ item.branch }} ? {{ item.shelf or "All shelves" }} ? {{ "Closed" if item.closed_at else "Open" }}</li>
         {% else %}<li>No stocktakes yet.</li>{% endfor %}</ul>
     </main>
 </body>

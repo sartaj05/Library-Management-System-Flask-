@@ -18,6 +18,7 @@
             <label>Class<select name="class_name" class="form-control" required>{% for group in groups %}<option>{{ group.class_name }}</option>{% endfor %}</select></label>
             <label>Section (optional)<input name="section" class="form-control" maxlength="80"></label>
             <label>Textbook<select name="book_id" class="form-control" required>{% for book in books %}<option value="{{ book.book_id }}">{{ book.title }} ? {{ book.author }}</option>{% endfor %}</select></label>
+            <label>Branch<select name="branch_id" class="form-control">{% for branch in branches %}<option value="{{ branch.branch_id }}">{{ branch.name }}</option>{% endfor %}</select></label>
             <button class="btn btn-primary">Issue to class</button>
         </form>
         <h2>Collect textbooks</h2>

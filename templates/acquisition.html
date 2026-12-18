@@ -19,6 +19,7 @@
         <form method="post" action="{{ url_for('acquisitions.receive', acquisition_id=item.acquisition_id) }}" class="mb-3">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label class="d-block">Received accessions, one per line<textarea name="accessions" class="form-control" required></textarea></label>
+            <label>Owning branch<select class="form-control" name="branch_id">{% for branch in branches %}<option value="{{ branch.branch_id }}">{{ branch.name }}</option>{% endfor %}</select></label>
             <label>Shelf<input name="shelf" maxlength="80" class="form-control"></label>
             <label>Actual unit cost<input name="unit_cost" class="form-control" type="number" min="0" step=".01" value="{{ "%.2f"|format(item.estimated_unit_cents/100) }}"></label>
             <button class="btn btn-primary">Receive copies</button>

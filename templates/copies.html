@@ -22,32 +22,49 @@
         <form method="post" class="form-row align-items-end mb-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label class="col">Accession number<input name="accession" class="form-control" maxlength="64" required></label>
+            <label class="col">Branch<select name="branch_id" class="form-control">{% for branch in branches %}<option value="{{ branch.branch_id }}">{{ branch.name }}</option>{% endfor %}</select></label>
             <label class="col">Shelf location<input name="shelf" class="form-control" maxlength="80"></label>
             <div class="col-auto mb-2"><button class="btn btn-primary">Add copy</button></div>
         </form>
         <div class="table-responsive">
             <table class="table">
-                <thead><tr><th>Accession</th><th>Shelf location</th><th>Status</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Accession</th><th>Branch</th><th>Shelf location</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>
                     {% for copy in copies %}
                     <tr>
-                        <td>{{ copy.accession }}</td>
+                        <td>{{ copy.accession }}</td><td>{{ copy.branch }}</td>
                         <td>
+                            {% if copy.transfer_id %}{{ copy.shelf }}
+                            {% else %}
                             <form method="post" action="{{ url_for('catalog.move_copy', copy_id=copy.copy_id) }}" class="form-inline">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input aria-label="Shelf location for {{ copy.accession }}" class="form-control form-control-sm mr-2" name="shelf" value="{{ copy.shelf }}" maxlength="80">
                                 <button class="btn btn-sm btn-outline-secondary">Save</button>
                             </form>
+                            {% endif %}
                         </td>
-                        <td>{{ "Lost" if copy.lost_at else "Damaged" if copy.damaged_at else copy.status | capitalize }}</td>
+                        <td>{{ "In transit" if copy.transfer_id else "Lost" if copy.lost_at else "Damaged" if copy.damaged_at else copy.status | capitalize }}</td>
                         <td>
-                            {% if g.staff.role == "admin" and copy.status == "available" %}
+                            {% if not copy.transfer_id and copy.status == "available" and branches|length > 1 %}
+                            <details class="mb-2"><summary>Transfer copy</summary>
+                                <form method="post" action="{{ url_for('branches.start_transfer', copy_id=copy.copy_id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <select class="form-control form-control-sm" name="to_branch_id" aria-label="Destination branch for {{ copy.accession }}">
+                                        {% for branch in branches if branch.branch_id != copy.branch_id %}<option value="{{ branch.branch_id }}">{{ branch.name }}</option>{% endfor %}
+                                    </select>
+                                    <input class="form-control form-control-sm" name="destination_shelf" placeholder="Destination shelf" aria-label="Destination shelf">
+                                    <input class="form-control form-control-sm" name="reason" placeholder="Reason" aria-label="Transfer reason" required>
+                                    <button class="btn btn-sm btn-outline-primary">Dispatch transfer</button>
+                                </form>
+                            </details>
+                            {% endif %}
+                            {% if not copy.transfer_id and g.staff.role == "admin" and copy.status == "available" %}
                             <form method="post" action="{{ url_for('catalog.withdraw_copy', copy_id=copy.copy_id) }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button class="btn btn-sm btn-outline-danger">Withdraw</button>
                             </form>
                             {% endif %}
-                            {% if g.staff.role == "admin" and copy.status != "withdrawn" %}
+                            {% if not copy.transfer_id and g.staff.role == "admin" and copy.status != "withdrawn" %}
                             <form method="post" action="{{ url_for('audit.mark_lost', copy_id=copy.copy_id) }}" class="mt-2">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input class="form-control form-control-sm mb-1" aria-label="Reason for marking {{ copy.accession }} lost" placeholder="Reason" name="reason" maxlength="500" required>
@@ -64,7 +81,7 @@
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="4">No copies yet.</td></tr>
+                    <tr><td colspan="5">No copies yet.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

@@ -25,7 +25,7 @@ REQUIRED_COLUMNS = {
     "copies": ("title", "author", "accession"),
     "members": ("name",),
 }
-OPTIONAL_COLUMNS = {"books": ("isbn", "subject"), "copies": ("shelf",), "members": ("email", "member_type", "institution_id", "class_name", "section", "department", "expires_on")}
+OPTIONAL_COLUMNS = {"books": ("isbn", "subject"), "copies": ("shelf", "branch_code"), "members": ("email", "member_type", "institution_id", "class_name", "section", "department", "expires_on")}
 MAX_ROWS = 2000
 MAX_FILE_BYTES = 1024 * 1024
 MAX_EXPANDED_BYTES = 16 * 1024 * 1024
@@ -106,7 +106,11 @@ def save_row(conn, kind, row):
     else:
         if len(matches) != 1:
             raise ValueError("Match one existing title and author. Import the books first.")
-        insert_copy(conn, matches[0]["book_id"], row["accession"], row.get("shelf", ""))
+        branch_code = row.get("branch_code") or "MAIN"
+        branch = conn.execute("SELECT branch_id FROM branches WHERE code = ?", (branch_code,)).fetchone()
+        if branch is None:
+            raise ValueError("The branch code is not registered.")
+        insert_copy(conn, matches[0]["book_id"], row["accession"], row.get("shelf", ""), branch["branch_id"])
 
 
 def validate_and_insert(conn, kind, rows):

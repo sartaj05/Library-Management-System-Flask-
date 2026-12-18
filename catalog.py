@@ -4,6 +4,7 @@ from contextlib import closing
 
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 
+from branching import branch_options, owning_branch, transfer_pending
 from database import connect_db
 from reservations import refresh_title
 from staff import admin_required
@@ -11,7 +12,7 @@ from staff import admin_required
 catalog = Blueprint("catalog", __name__)
 
 
-def insert_copy(conn, book_id, accession, shelf):
+def insert_copy(conn, book_id, accession, shelf, branch_id=1):
     accession = accession.strip().upper()
     shelf = shelf.strip()
     if not 1 <= len(accession) <= 64 or not all(character.isprintable() for character in accession):
@@ -19,8 +20,8 @@ def insert_copy(conn, book_id, accession, shelf):
     if len(shelf) > 80:
         raise ValueError("Shelf location must contain at most 80 characters.")
     return conn.execute(
-        "INSERT INTO book_copies (book_id, accession, shelf) VALUES (?, ?, ?)",
-        (book_id, accession, shelf),
+        "INSERT INTO book_copies (book_id, accession, shelf, branch_id) VALUES (?, ?, ?, ?)",
+        (book_id, accession, shelf, branch_id),
     ).lastrowid
 
 
@@ -34,7 +35,8 @@ def copies(book_id):
         if request.method == "POST":
             try:
                 with conn:
-                    insert_copy(conn, book_id, request.form.get("accession", ""), request.form.get("shelf", ""))
+                    branch_id = owning_branch(conn, request.form.get("branch_id"))
+                    insert_copy(conn, book_id, request.form.get("accession", ""), request.form.get("shelf", ""), branch_id)
                     refresh_title(conn, book_id)
             except ValueError as exc:
                 error = str(exc)
@@ -43,9 +45,14 @@ def copies(book_id):
             else:
                 return redirect(url_for("catalog.copies", book_id=book_id))
         inventory = conn.execute(
-            "SELECT * FROM book_copies WHERE book_id = ? ORDER BY accession", (book_id,)
+            """
+            SELECT c.*, br.name AS branch, t.transfer_id FROM book_copies c JOIN branches br USING (branch_id)
+            LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
+            WHERE c.book_id = ? ORDER BY accession
+            """, (book_id,)
         ).fetchall()
-    return render_template("copies.html", book=book, copies=inventory, error=error), 400 if error else 200
+        locations = branch_options(conn)
+    return render_template("copies.html", book=book, copies=inventory, error=error, branches=locations), 400 if error else 200
 
 
 @catalog.post("/copies/<int:copy_id>/shelf")
@@ -54,6 +61,9 @@ def move_copy(copy_id):
     if len(shelf) > 80:
         abort(400, "Shelf location must contain at most 80 characters.")
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if transfer_pending(conn, copy_id):
+            abort(409, "Finish the transfer before moving this copy.")
         copy = conn.execute(
             "UPDATE book_copies SET shelf = ? WHERE copy_id = ?", (shelf, copy_id)
         )
@@ -67,6 +77,9 @@ def move_copy(copy_id):
 @admin_required
 def withdraw_copy(copy_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if transfer_pending(conn, copy_id):
+            abort(409, "Finish the transfer before withdrawing this copy.")
         copy = conn.execute(
             "UPDATE book_copies SET status = 'withdrawn' WHERE copy_id = ? AND status = 'available'", (copy_id,)
         )
@@ -94,23 +107,33 @@ def search():
     if not 1 <= page <= 100000:
         abort(400)
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        selected = request.args.get("branch_id", type=int)
+        if selected is not None:
+            try:
+                selected = owning_branch(conn, selected)
+            except ValueError as exc:
+                abort(400, str(exc))
+        locations = branch_options(conn)
         conn.create_function("casefold", 1, str.casefold, deterministic=True)
         terms = query.casefold(), re.sub(r"[\s-]+", "", query.casefold())
         books = conn.execute("""
             SELECT b.book_id, b.title, b.author, b.isbn, b.subject,
-                   COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL THEN 1 END) AS available,
-                   GROUP_CONCAT(DISTINCT NULLIF(c.shelf, '')) AS shelves
+                   COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) AS available,
+                   GROUP_CONCAT(DISTINCT CASE WHEN t.transfer_id IS NULL THEN br.name || CASE WHEN c.shelf <> '' THEN ' ? ' || c.shelf ELSE '' END END) AS shelves
             FROM books b JOIN book_copies c USING (book_id)
+            JOIN branches br ON br.branch_id = c.branch_id
+            LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
             LEFT JOIN reservations r ON r.copy_id = c.copy_id AND r.status = 'ready' AND r.expires_at > CURRENT_TIMESTAMP
-            WHERE c.status <> 'withdrawn' AND (
+            WHERE c.status <> 'withdrawn' AND (? IS NULL OR c.branch_id = ?) AND (
                 ? = '' OR INSTR(casefold(b.title), ?) > 0 OR INSTR(casefold(b.author), ?) > 0
                 OR INSTR(casefold(b.subject), ?) > 0
                 OR (? <> '' AND INSTR(casefold(b.isbn), ?) > 0)
             )
             GROUP BY b.book_id ORDER BY b.title COLLATE NOCASE, b.author COLLATE NOCASE, b.book_id
             LIMIT 26 OFFSET ?
-        """, (*([terms[0]] * 4), terms[1], terms[1], (page - 1) * 25)).fetchall()
-    return render_template("public-catalog.html", books=books[:25], more=len(books) > 25, q=query, page=page)
+        """, (selected, selected, *([terms[0]] * 4), terms[1], terms[1], (page - 1) * 25)).fetchall()
+    return render_template("public-catalog.html", books=books[:25], more=len(books) > 25, q=query, page=page,
+                           branches=locations, selected=selected)
 
 
 @catalog.post("/books/<int:book_id>/metadata")

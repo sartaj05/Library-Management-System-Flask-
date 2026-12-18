@@ -85,6 +85,17 @@ An institution can schedule a roster export to a private file and run `python -m
 
 To enable OpenID Connect, set `LIBRARY_OIDC_ISSUER`, `LIBRARY_OIDC_CLIENT_ID`, `LIBRARY_OIDC_CLIENT_SECRET`, and the registered HTTPS `LIBRARY_OIDC_CALLBACK` ending in `/institution/callback`. Use an Authorization Code client with PKCE support and the institution's tenant-specific issuer. In **School integration**, link the provider's stable subject to an existing active member or staff ID. The application uses the existing staff role and does not provision staff access from claims. Test the callback against the customer's identity provider before rollout.
 
+## Inventory, finance, acquisitions, and textbooks
+
+- **Stocktaking** creates a shelf snapshot. Scan copies and reconcile discrepancies explicitly. The copy page can restore repaired or recovered copies.
+- **Fines** shows charges, recorded payments, waivers, and balances. Staff can record an offline payment and print its receipt from the loan. Administrators can waive the remaining balance or disable new fines for the institution.
+- **Acquisitions** records supplier and donor requests, partial deliveries, and actual costs. Receiving creates catalog copies with the supplied accession numbers.
+- **Semesters** issues one copy of a selected title per eligible student in a class and section, using the term end as the due date unless membership ends earlier. Collect copies from a scan list and export student clearance.
+
+## Branches and campuses
+
+Existing inventory and historical circulation migrate to **Main library**. Create branch codes from **Branches** and choose an owning branch when adding, importing, or receiving copies. Copy import accepts optional `branch_code`. Start transfers from **Manage copies** and confirm receipt from **Branches**. An in-transit copy stays unavailable until it is received or the transfer is cancelled. Reservations use a pickup branch. Inventory reports filter by current owning branch, while overdue and circulation reports filter by checkout branch.
+
 ## Tests
 
 ```sh

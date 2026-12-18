@@ -176,6 +176,7 @@
               <label class="col">ISBN<input id="bookIsbn" name="isbn" class="form-control" maxlength="30"></label>
               <label class="col">Subject<input id="bookSubject" name="subject" class="form-control" maxlength="120"></label>
             </div>
+            <label>Owning branch<select name="branch_id" class="form-control">{% for branch in branches %}<option value="{{ branch.branch_id }}">{{ branch.name }}</option>{% endfor %}</select></label>
             <button type="submit" class="btn btn-primary">Add Book</button>
           </form>
 

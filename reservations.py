@@ -1,6 +1,7 @@
 import argparse
 import smtplib
 import time
+from collections import defaultdict, deque
 from contextlib import closing
 from datetime import date
 
@@ -25,7 +26,7 @@ def refresh_title(conn, book_id):
             NOT EXISTS (SELECT 1 FROM members m WHERE m.member_id = reservations.member_id
                 AND m.active = 1 AND (m.expires_on IS NULL OR m.expires_on >= ?))
             OR NOT EXISTS (SELECT 1 FROM book_copies c WHERE c.book_id = reservations.book_id
-                AND c.status <> 'withdrawn')
+                AND c.branch_id = reservations.branch_id AND c.status <> 'withdrawn')
         )
     """, (book_id, date.today().isoformat()))
     conn.execute("""
@@ -35,16 +36,24 @@ def refresh_title(conn, book_id):
         )
     """, (book_id,))
     queue = conn.execute("""
-        SELECT reservation_id FROM reservations
+        SELECT reservation_id, branch_id FROM reservations
         WHERE book_id = ? AND status = 'waiting' ORDER BY reservation_id
     """, (book_id,)).fetchall()
     inventory = conn.execute("""
-        SELECT c.copy_id FROM book_copies c
+        SELECT c.copy_id, c.branch_id FROM book_copies c
         WHERE c.book_id = ? AND c.status = 'available' AND NOT EXISTS (
             SELECT 1 FROM reservations r WHERE r.copy_id = c.copy_id AND r.status = 'ready'
-        ) ORDER BY c.copy_id
+        ) AND NOT EXISTS (SELECT 1 FROM copy_transfers t WHERE t.copy_id = c.copy_id AND t.state = 'in_transit')
+        ORDER BY c.copy_id
     """, (book_id,)).fetchall()
-    for reader, copy in zip(queue, inventory):
+    per_branch = defaultdict(deque)
+    for copy in inventory:
+        per_branch[copy["branch_id"]].append(copy)
+    for reader in queue:
+        copies = per_branch[reader["branch_id"]]
+        if not copies:
+            continue
+        copy = copies.popleft()
         conn.execute("""
             UPDATE reservations SET status = 'ready', copy_id = ?, expires_at = datetime('now', ?),
                 ready_cycle = ready_cycle + 1, notice_status = 'pending', notice_attempts = 0, notice_at = NULL
@@ -65,8 +74,8 @@ def desk():
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         refresh_waitlists(conn)
         rows = conn.execute("""
-            SELECT r.*, b.title, m.name, m.institution_id, c.accession FROM reservations r
-            JOIN books b USING (book_id) JOIN members m USING (member_id)
+            SELECT r.*, b.title, m.name, m.institution_id, c.accession, br.name AS branch FROM reservations r
+            JOIN books b USING (book_id) JOIN members m USING (member_id) JOIN branches br ON br.branch_id = r.branch_id
             LEFT JOIN book_copies c USING (copy_id)
             WHERE r.status IN ('waiting', 'ready') ORDER BY r.book_id, r.reservation_id
         """).fetchall()
@@ -78,8 +87,9 @@ def deliver_ready_holds(path=None, deliver=send_email):
         with conn:
             refresh_waitlists(conn)
         notices = conn.execute("""
-            SELECT r.reservation_id, r.ready_cycle, r.expires_at, b.title, m.name, m.email
+            SELECT r.reservation_id, r.ready_cycle, r.expires_at, b.title, m.name, m.email, br.name AS branch
             FROM reservations r JOIN books b USING (book_id) JOIN members m USING (member_id)
+            JOIN branches br ON br.branch_id = r.branch_id
             WHERE r.status = 'ready' AND m.email <> '' AND r.notice_attempts < 3
             AND (r.notice_status = 'pending' OR (r.notice_status = 'failed' AND r.notice_at <= datetime('now', '-1 hour')))
         """).fetchall()
@@ -98,7 +108,7 @@ def deliver_ready_holds(path=None, deliver=send_email):
                 continue
             try:
                 deliver(row["email"], "Library hold ready for pickup",
-                        f"Hello {row['name']},\n\n{row['title']} is ready for pickup until {row['expires_at']} UTC.")
+                        f"Hello {row['name']},\n\n{row['title']} is ready for pickup at {row['branch']} until {row['expires_at']} UTC.")
             except (OSError, smtplib.SMTPException, ValueError):
                 status = "failed"
                 failed += 1

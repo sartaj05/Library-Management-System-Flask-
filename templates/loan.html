@@ -16,6 +16,7 @@
             <dt>Accession</dt><dd>{{ loan.accession or "Unavailable for this record" }}</dd>
             <dt>Member</dt><dd>{{ loan.member or loan.member_id }}</dd>
             <dt>Checked out</dt><dd>{{ loan.borrow_date }}</dd>
+            {% if loan.branch %}<dt>Checkout branch</dt><dd>{{ loan.branch }}</dd>{% endif %}
             <dt>Due date</dt><dd>{{ loan.due_date or "Unavailable for this record" }}</dd>
             <dt>Renewals used</dt><dd>{{ loan.renewals }} / {{ loan.renewal_limit }}</dd>
             {% if loan.voided_at %}

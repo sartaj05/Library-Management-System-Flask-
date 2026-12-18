@@ -7,16 +7,17 @@ from flask import Blueprint, abort, current_app, render_template, request, send_
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 
+from branching import branch_options, owning_branch
 from database import connect_db
 
 reports = Blueprint("reports", __name__)
 LOAN_COLUMNS = (
     "Loan ID", "Title", "Accession", "Member", "School ID", "Class", "Department",
-    "Checked out", "Due date", "Returned", "Status",
+    "Checked out", "Due date", "Returned", "Status", "Checkout branch",
 )
 INVENTORY_COLUMNS = (
     "Title", "Author", "ISBN", "Subject", "Accession", "Shelf", "Added",
-    "Status", "Current borrower", "Class", "Department",
+    "Status", "Current borrower", "Class", "Department", "Owning branch",
 )
 DATE_LABELS = {
     "overdue": "Due date", "circulation": "Checkout or return date", "inventory": "Copy added date",
@@ -27,19 +28,23 @@ LOANS = """
         l.borrow_date, l.due_date, l.return_date,
         CASE WHEN l.voided_at IS NOT NULL THEN 'Voided'
              WHEN l.return_date IS NOT NULL THEN 'Returned'
-             WHEN l.due_date < ? THEN 'Overdue' ELSE 'Open' END
+             WHEN l.due_date < ? THEN 'Overdue' ELSE 'Open' END, br.name
     FROM borrowing l LEFT JOIN books b USING (book_id)
     LEFT JOIN members m USING (member_id)
     LEFT JOIN book_copies c USING (copy_id)
+    LEFT JOIN branches br ON br.branch_id = l.checkout_branch_id
 """
 
 INVENTORY = """
     SELECT b.title, b.author, b.isbn, b.subject, c.accession, c.shelf, c.added_on,
-        CASE WHEN c.lost_at IS NOT NULL THEN 'Lost'
+        CASE WHEN t.transfer_id IS NOT NULL THEN 'In transit'
+             WHEN c.lost_at IS NOT NULL THEN 'Lost'
              WHEN c.damaged_at IS NOT NULL THEN 'Damaged'
              WHEN r.reservation_id IS NOT NULL THEN 'Reserved'
-             ELSE c.status END, m.name, m.class_name, m.department
+             ELSE c.status END, m.name, m.class_name, m.department, br.name
     FROM book_copies c JOIN books b USING (book_id)
+    JOIN branches br ON br.branch_id = c.branch_id
+    LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
     LEFT JOIN borrowing l ON l.copy_id = c.copy_id AND l.return_date IS NULL AND l.voided_at IS NULL
     LEFT JOIN members m ON m.member_id = l.member_id
     LEFT JOIN reservations r ON r.copy_id = c.copy_id AND r.status = 'ready'
@@ -63,11 +68,12 @@ def date_range(field):
     return f"((? IS NULL OR {field} >= ?) AND (? IS NULL OR {field} <= ?))"
 
 
-def report_query(kind, start, end, class_name, department):
+def report_query(kind, start, end, class_name, department, branch_id=None):
     today = date.today().isoformat()
     conditions = ["(? = '' OR m.class_name = ? COLLATE NOCASE)", "(? = '' OR m.department = ? COLLATE NOCASE)"]
     params = [] if kind == "inventory" else [today]
-    params.extend((class_name, class_name, department, department))
+    params.extend((class_name, class_name, department, department, branch_id, branch_id))
+    conditions.append('(? IS NULL OR br.branch_id = ?)')
     date_params = (start, start, end, end)
     if kind == "inventory":
         sql, order, columns = INVENTORY, "b.title COLLATE NOCASE, c.accession", INVENTORY_COLUMNS
@@ -129,13 +135,20 @@ def overview():
     start, end = filter_dates()
     class_name = request.args.get("class_name", "").strip()[:80]
     department = request.args.get("department", "").strip()[:80]
-    sql, params, columns = report_query(kind, start, end, class_name, department)
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        try:
+            choice = request.args.get("branch_id")
+            branch_id = owning_branch(conn, choice) if choice else None
+        except ValueError as exc:
+            abort(400, str(exc))
+        sql, params, columns = report_query(kind, start, end, class_name, department, branch_id)
         if format_name:
             return export_report(kind, format_name, columns, conn.execute(sql, params))
         rows = conn.execute(sql + " LIMIT 101", params).fetchall()
         classes = [row[0] for row in conn.execute("SELECT DISTINCT class_name FROM members WHERE class_name <> '' ORDER BY class_name")]
+        locations = branch_options(conn)
         departments = [row[0] for row in conn.execute("SELECT DISTINCT department FROM members WHERE department <> '' ORDER BY department")]
     return render_template("reports.html", kind=kind, labels=DATE_LABELS, columns=columns,
                            rows=rows[:100], more=len(rows) > 100, start=start, end=end,
-                           class_name=class_name, department=department, classes=classes, departments=departments)
+                           class_name=class_name, department=department, classes=classes, departments=departments,
+                           branches=locations, branch_id=branch_id)

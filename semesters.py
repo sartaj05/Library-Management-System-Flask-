@@ -4,6 +4,7 @@ from datetime import date
 
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 
+from branching import branch_options, owning_branch
 from circulation import CirculationError, available_copy, check_in, check_out
 from database import connect_db
 from labels import scanned_id
@@ -52,6 +53,7 @@ def term_record(conn, semester_id):
 def details(semester_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         term = term_record(conn, semester_id)
+        locations = branch_options(conn)
         books = conn.execute("SELECT book_id, title, author FROM books ORDER BY title, author").fetchall()
         groups = conn.execute("""
             SELECT DISTINCT class_name FROM members WHERE member_type = 'student' AND active = 1 AND class_name <> ''
@@ -62,7 +64,7 @@ def details(semester_id):
             LEFT JOIN books b USING (book_id) LEFT JOIN book_copies c USING (copy_id)
             WHERE l.semester_id = ? AND l.voided_at IS NULL ORDER BY l.return_date IS NOT NULL, l.borrow_id DESC
         """, (semester_id,)).fetchall()
-    return render_template("semester.html", term=term, books=books, groups=groups, loans=loans)
+    return render_template("semester.html", term=term, books=books, groups=groups, loans=loans, branches=locations)
 
 
 @semesters.post("/semesters/<int:semester_id>/issue")
@@ -76,6 +78,7 @@ def issue(semester_id):
         with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             term = term_record(conn, semester_id)
+            branch_id = owning_branch(conn, request.form.get("branch_id"))
             if not term["starts_on"] <= date.today().isoformat() <= term["ends_on"]:
                 abort(409, "Issue textbooks during the selected semester.")
             students = conn.execute("""
@@ -96,11 +99,13 @@ def issue(semester_id):
                 """, (semester_id, member_id, book_id)).fetchone():
                     continue
                 try:
-                    check_out(conn, member, available_copy(conn, book_id, member_id), semester=term)
+                    check_out(conn, member, available_copy(conn, book_id, member_id, branch_id), semester=term)
                 except CirculationError as exc:
                     raise CirculationError(f"Student {member['name']}: {exc} The batch was rolled back.") from exc
     except CirculationError as exc:
         abort(409, str(exc))
+    except ValueError as exc:
+        abort(400, str(exc))
     return redirect(url_for("semesters.details", semester_id=semester_id))
 
 

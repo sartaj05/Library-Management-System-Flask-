@@ -11,7 +11,7 @@
     <main class="container py-3">
         <a href="{{ url_for('stock.sessions') }}">All stocktakes</a>
         <h1>{{ count.name }}</h1>
-        <p>{{ count.shelf or "All shelves" }} ? {{ "Closed" if count.closed_at else "Open" }}</p>
+        <p>{{ count.branch }} ? {{ count.shelf or "All shelves" }} ? {{ "Closed" if count.closed_at else "Open" }}</p>
         {% if not count.closed_at %}
         <form method="post" action="{{ url_for('stock.scan', stocktake_id=count.stocktake_id) }}" class="mb-3">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

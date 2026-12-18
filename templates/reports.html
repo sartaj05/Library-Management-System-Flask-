@@ -16,6 +16,10 @@
                 <label class="form-group col-sm">Report<select name="kind" class="form-control">
                     {% for option in labels %}<option value="{{ option }}"{% if option == kind %} selected{% endif %}>{{ option|capitalize }}</option>{% endfor %}
                 </select></label>
+                <label class="form-group col-sm">Branch<select name="branch_id" class="form-control">
+                    <option value="">All branches</option>
+                    {% for branch in branches %}<option value="{{ branch.branch_id }}"{% if branch_id == branch.branch_id %} selected{% endif %}>{{ branch.name }}</option>{% endfor %}
+                </select></label>
                 <label class="form-group col-sm">From<input class="form-control" type="date" name="start" value="{{ start or '' }}"></label>
                 <label class="form-group col-sm">To<input class="form-control" type="date" name="end" value="{{ end or '' }}"></label>
                 <label class="form-group col-sm">Class<input class="form-control" name="class_name" list="report-classes" value="{{ class_name }}" maxlength="80"></label>
@@ -28,7 +32,7 @@
             <button class="btn btn-outline-primary" name="format" value="xlsx">Export Excel</button>
         </form>
         <h2>{{ kind|capitalize }}</h2>
-        <p>Date filter uses {{ labels[kind]|lower }}.
+        <p>Date filter uses {{ labels[kind]|lower }}. Branch filter uses the {{ 'current owning' if kind == 'inventory' else 'checkout' }} branch.
             {% if kind == "inventory" %}Group filters use the current borrower's class or department. Older copies with an unknown added date appear only when the date fields are blank.{% endif %}
         </p>
         {% if more %}<p>Showing the first 100 rows. Exports include every matching row.</p>{% endif %}

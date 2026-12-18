@@ -28,7 +28,7 @@ def reason_from_form():
 def history():
     page = request.args.get("page", 1, type=int)
     kind = request.args.get("kind", "")
-    if not 1 <= page <= 100000 or kind not in ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition", "integration"):
+    if not 1 <= page <= 100000 or kind not in ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition", "integration", "branch", "transfer"):
         abort(400)
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         events = conn.execute("""
@@ -63,8 +63,10 @@ def mark_lost(copy_id):
         copy = conn.execute("SELECT book_id, status FROM book_copies WHERE copy_id = ?", (copy_id,)).fetchone()
         if copy is None:
             abort(404)
-        if copy["status"] == "withdrawn":
-            abort(409, "This copy is already out of circulation.")
+        if copy["status"] == "withdrawn" or conn.execute(
+                "SELECT 1 FROM copy_transfers WHERE copy_id = ? AND state = 'in_transit'", (copy_id,)
+        ).fetchone():
+            abort(409, "This copy is out of circulation or in transit.")
         conn.execute(
             "UPDATE book_copies SET status = 'withdrawn', lost_at = CURRENT_TIMESTAMP WHERE copy_id = ?",
             (copy_id,),

@@ -14,7 +14,7 @@
         <ul class="list-group">
             {% for hold in reservations %}
             <li class="list-group-item">
-                <strong>{{ hold.title }}</strong> ? {{ "Ready for pickup" if hold.status == "ready" else hold.status|capitalize }}
+                <strong>{{ hold.title }}</strong> ? {{ hold.branch }} ? {{ "Ready for pickup" if hold.status == "ready" else hold.status|capitalize }}
                 {% if hold.status == "ready" %}<p>Pick up by {{ hold.expires_at }} UTC.</p>{% endif %}
                 {% if hold.status in ("waiting", "ready") %}
                 <form method="post" action="{{ url_for('portal.cancel_reservation', reservation_id=hold.reservation_id) }}">

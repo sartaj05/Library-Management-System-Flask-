@@ -9,6 +9,7 @@ from matplotlib.figure import Figure
 
 from acquisitions import acquisitions
 from audit import audit
+from branching import branch_options, branches, owning_branch
 from catalog import book_metadata, catalog, insert_copy
 from circulation import CirculationError, available_copy, check_in, check_out, circulation
 from database import DEFAULT_DATABASE, MIGRATIONS, connect_db
@@ -39,6 +40,7 @@ register_staff(app)
 register_integration(app)
 app.register_blueprint(catalog)
 app.register_blueprint(audit)
+app.register_blueprint(branches)
 app.register_blueprint(acquisitions)
 app.register_blueprint(finance)
 app.register_blueprint(circulation)
@@ -63,7 +65,8 @@ def index():
     return render_template('index.html')
 @app.route('/addBook')
 def addbook():
-    return render_template('add-book.html')
+    with closing(get_db_connection()) as conn:
+        return render_template('add-book.html', branches=branch_options(conn))
 @app.route('/register')
 def register():
     return render_template('register-member.html')
@@ -96,6 +99,10 @@ def add_book():
 
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
+        try:
+            branch_id = owning_branch(conn, request.form.get("branch_id"))
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
         if conn.execute("SELECT 1 FROM books WHERE title = ? COLLATE NOCASE AND author = ? COLLATE NOCASE", (title, author)).fetchone():
             return jsonify(error="This title and author are already in the catalog."), 409
         book_id = conn.execute(
@@ -109,7 +116,7 @@ def add_book():
             while conn.execute("SELECT 1 FROM book_copies WHERE accession = ?", (accession,)).fetchone():
                 accession = f"{initial}-{suffix}"
                 suffix += 1
-            insert_copy(conn, book_id, accession, "")
+            insert_copy(conn, book_id, accession, "", branch_id)
     return jsonify(message="Book added successfully"), 200
 
 
@@ -118,10 +125,11 @@ def get_books():
     with closing(get_db_connection()) as conn:
         books = conn.execute("""
             SELECT b.book_id AS id, b.title, b.author,
-                   COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL THEN 1 END) AS availableCopies,
+                   COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) AS availableCopies,
                    COUNT(CASE WHEN c.status <> 'withdrawn' THEN 1 END) AS totalCopies
             FROM books b LEFT JOIN book_copies c ON c.book_id = b.book_id
             LEFT JOIN reservations r ON r.copy_id = c.copy_id AND r.status = 'ready' AND r.expires_at > CURRENT_TIMESTAMP
+            LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
             GROUP BY b.book_id ORDER BY b.title, b.author
         """).fetchall()
     return jsonify([dict(book) for book in books])
@@ -131,8 +139,11 @@ def get_books():
 def remove_book(book_id):
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
-        if conn.execute("SELECT 1 FROM book_copies WHERE book_id = ? AND status = 'loaned'", (book_id,)).fetchone():
-            return jsonify(error="Return the loaned copies before withdrawing this title."), 409
+        if conn.execute("""
+            SELECT 1 FROM book_copies c LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
+            WHERE c.book_id = ? AND (c.status = 'loaned' OR t.transfer_id IS NOT NULL)
+        """, (book_id,)).fetchone():
+            return jsonify(error="Finish loans and transfers before withdrawing this title."), 409
         conn.execute("UPDATE book_copies SET status = 'withdrawn' WHERE book_id = ?", (book_id,))
         refresh_title(conn, book_id)
     return jsonify(message="Copies withdrawn.")

@@ -3,6 +3,7 @@ from contextlib import closing
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
 from audit import reason_from_form, staff_event
+from branching import branch_options, owning_branch
 from database import connect_db
 from labels import scanned_id
 from reservations import refresh_title
@@ -30,25 +31,37 @@ def sessions():
                 abort(400, "Enter a stocktake name and a valid shelf.")
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
+                try:
+                    branch_id = owning_branch(conn, request.form.get("branch_id"))
+                except ValueError as exc:
+                    abort(400, str(exc))
                 stocktake_id = conn.execute(
-                    "INSERT INTO stocktakes (name, shelf, opened_by) VALUES (?, ?, ?)",
-                    (name, shelf, g.staff["user_id"]),
+                    "INSERT INTO stocktakes (name, shelf, opened_by, branch_id) VALUES (?, ?, ?, ?)",
+                    (name, shelf, g.staff["user_id"], branch_id),
                 ).lastrowid
                 conn.execute("""
                     INSERT INTO stocktake_items (stocktake_id, copy_id, expected_shelf)
                     SELECT ?, copy_id, shelf FROM book_copies
-                    WHERE status = 'available' AND (? = '' OR shelf = ? COLLATE NOCASE)
-                """, (stocktake_id, shelf, shelf))
+                    WHERE status = 'available' AND branch_id = ? AND (? = '' OR shelf = ? COLLATE NOCASE)
+                    AND NOT EXISTS (SELECT 1 FROM copy_transfers t WHERE t.copy_id = book_copies.copy_id AND t.state = 'in_transit')
+                """, (stocktake_id, branch_id, shelf, shelf))
                 staff_event(conn, "Stocktake opened", "stocktake", stocktake_id, name)
             return redirect(url_for("stock.details", stocktake_id=stocktake_id))
-        rows = conn.execute("SELECT * FROM stocktakes ORDER BY stocktake_id DESC").fetchall()
-    return render_template("stocktakes.html", sessions=rows)
+        rows = conn.execute("""
+            SELECT s.*, br.name AS branch FROM stocktakes s JOIN branches br USING (branch_id)
+            ORDER BY stocktake_id DESC
+        """).fetchall()
+        locations = branch_options(conn)
+    return render_template("stocktakes.html", sessions=rows, branches=locations)
 
 
 @stock.get("/stocktaking/<int:stocktake_id>")
 def details(stocktake_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
-        record = conn.execute("SELECT * FROM stocktakes WHERE stocktake_id = ?", (stocktake_id,)).fetchone()
+        record = conn.execute("""
+            SELECT s.*, br.name AS branch FROM stocktakes s JOIN branches br USING (branch_id)
+            WHERE stocktake_id = ?
+        """, (stocktake_id,)).fetchone()
         if record is None:
             abort(404)
         rows = conn.execute("""
@@ -93,7 +106,7 @@ def reconcile(stocktake_id, copy_id):
     reason = reason_from_form()
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
-        open_stocktake(conn, stocktake_id)
+        stocktake = open_stocktake(conn, stocktake_id)
         item = conn.execute("""
             SELECT i.*, c.status, c.shelf, c.book_id FROM stocktake_items i JOIN book_copies c USING (copy_id)
             WHERE stocktake_id = ? AND copy_id = ?
@@ -105,8 +118,9 @@ def reconcile(stocktake_id, copy_id):
                 UPDATE book_copies SET status = 'withdrawn',
                     lost_at = CASE WHEN ? = 'lost' THEN CURRENT_TIMESTAMP END,
                     damaged_at = CASE WHEN ? = 'damaged' THEN CURRENT_TIMESTAMP END
-                WHERE copy_id = ? AND status = 'available' AND shelf = ?
-            """, (outcome, outcome, copy_id, item["expected_shelf"]))
+                WHERE copy_id = ? AND status = 'available' AND shelf = ? AND branch_id = ?
+                AND NOT EXISTS (SELECT 1 FROM copy_transfers t WHERE t.copy_id = book_copies.copy_id AND t.state = 'in_transit')
+            """, (outcome, outcome, copy_id, item["expected_shelf"], stocktake["branch_id"]))
             if not changed.rowcount:
                 abort(409, "The copy's circulation state or shelf changed. Review it before making a decision.")
             refresh_title(conn, item["book_id"])

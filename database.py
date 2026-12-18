@@ -392,10 +392,45 @@ def add_institutional_identities(conn):
     """)
 
 
+def add_branches(conn):
+    conn.execute("""
+        CREATE TABLE branches (
+            branch_id INTEGER PRIMARY KEY,
+            code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            name TEXT NOT NULL,
+            campus TEXT NOT NULL DEFAULT ''
+        )
+    """)
+    conn.execute("INSERT INTO branches VALUES (1, 'MAIN', 'Main library', '')")
+    for table, column in (("book_copies", "branch_id"), ("borrowing", "checkout_branch_id"),
+                          ("reservations", "branch_id"), ("stocktakes", "branch_id")):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER REFERENCES branches(branch_id)")
+        conn.execute(f"UPDATE {table} SET {column} = 1")
+    conn.execute("""
+        CREATE TABLE copy_transfers (
+            transfer_id INTEGER PRIMARY KEY,
+            copy_id INTEGER NOT NULL REFERENCES book_copies(copy_id),
+            from_branch_id INTEGER NOT NULL REFERENCES branches(branch_id),
+            to_branch_id INTEGER NOT NULL REFERENCES branches(branch_id),
+            destination_shelf TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            opened_by INTEGER NOT NULL REFERENCES users(user_id),
+            opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            state TEXT NOT NULL DEFAULT 'in_transit' CHECK (state IN ('in_transit', 'received', 'cancelled')),
+            closed_by INTEGER REFERENCES users(user_id),
+            closed_at TEXT,
+            CHECK (from_branch_id <> to_branch_id)
+        )
+    """)
+    conn.execute("CREATE UNIQUE INDEX one_open_copy_transfer ON copy_transfers(copy_id) WHERE state = 'in_transit'")
+    conn.execute("CREATE INDEX copies_by_branch_status ON book_copies(branch_id, status, book_id)")
+    conn.execute("CREATE INDEX loans_by_branch ON borrowing(checkout_branch_id, borrow_date)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches,
 )
 
 
