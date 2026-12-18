@@ -1,4 +1,7 @@
+import json
 import re
+import time
+from importlib.util import find_spec
 import tempfile
 import unittest
 from contextlib import closing
@@ -6,6 +9,7 @@ from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from openpyxl import Workbook, load_workbook
 
@@ -400,3 +404,75 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(len(self.client.get("/borrow-history").json), 2)
         self.assertEqual(self.post("/semesters/1/collect", data={"copies": "LIB-C-1\nBOOK-1-002"}).status_code, 302)
         self.assertEqual(self.client.get("/semesters/1/clearance?format=csv").data.count(b"Cleared"), 2)
+
+    def test_roster_preview_upserts_staff_and_students_atomically(self):
+        def upload(content, mode):
+            return self.post("/institution", data={"mode": mode, "roster": (BytesIO(content), "roster.csv")})
+        base = b"institution_id,name,member_type,class_name,active\n001,Student,student,10,1\nS02,Teacher,staff,,1\n"
+        self.assertIn("Preview", upload(base, "preview").text)
+        self.assertEqual(self.client.get("/members").json, [])
+        self.assertEqual(upload(base, "apply").status_code, 200)
+        self.assertEqual(upload(base.replace(b"Student,student,10", b"Student,student,11"), "apply").status_code, 200)
+        roster = {m["institution_id"]: m for m in self.client.get("/members").json}
+        self.assertEqual(roster["001"]["class_name"], "11")
+        self.assertEqual(roster["S02"]["member_type"], "staff")
+        self.assertEqual(upload(base + b"S02,Duplicate,staff,,1\n", "apply").status_code, 400)
+        self.assertEqual(len(self.client.get("/members").json), 2)
+        self.assertIn("11", next(m["class_name"] for m in self.client.get("/members").json if m["institution_id"] == "001"))
+
+    @unittest.skipUnless(find_spec("authlib"), "Authlib not installed")
+    def test_oidc_validates_tokens_and_uses_explicit_account_links(self):
+        from joserfc import jwk, jwt
+        from requests import Response
+        from integration import configure_oidc
+
+        issuer = "https://school.example.test"
+        key = jwk.RSAKey.generate_key(parameters={"kid": "demo"})
+        claims = {"iss": issuer, "sub": "staff-subject", "aud": "library-client"}
+        bad_nonce = False
+        metadata = {
+            "issuer": issuer,
+            "authorization_endpoint": issuer + "/authorize",
+            "token_endpoint": issuer + "/token",
+            "jwks_uri": issuer + "/jwks",
+            "id_token_signing_alg_values_supported": ["RS256"],
+        }
+
+        def provider(method, url, **kwargs):
+            if url.endswith("openid-configuration"):
+                payload = metadata
+            elif url.endswith("/jwks"):
+                payload = {"keys": [key.as_dict(private=False)]}
+            else:
+                self.assertEqual(url, issuer + "/token")
+                self.assertIn("code_verifier", kwargs["data"])
+                token = jwt.encode({"alg": "RS256", "kid": "demo"},
+                                   {**claims, "nonce": "incorrect" if bad_nonce else claims["nonce"],
+                                    "iat": int(time.time()), "exp": int(time.time()) + 60}, key)
+                payload = {"access_token": "dummy", "token_type": "Bearer", "id_token": token}
+            response = Response()
+            response.status_code = 200
+            response._content = json.dumps(payload).encode()
+            return response
+
+        with patch.dict(app.config), patch.dict(app.extensions), patch("requests.sessions.Session.request", side_effect=provider):
+            configure_oidc(app, {"ISSUER": issuer, "CLIENT_ID": "library-client", "CLIENT_SECRET": "mock-secret",
+                                 "CALLBACK": "https://library.example.test/institution/callback"})
+            self.assertEqual(self.post("/institution/identities", data={"account": 1, "kind": "staff", "subject": "staff-subject"}).status_code, 302)
+
+            def sign_in(client):
+                flow = client.get("/institution/sign-in")
+                self.assertEqual(flow.status_code, 302, flow.text)
+                query = parse_qs(urlsplit(flow.location).query)
+                self.assertEqual(query["code_challenge_method"], ["S256"])
+                claims["nonce"] = query["nonce"][0]
+                return client.get("/institution/callback", query_string={"code": "demo", "state": query["state"][0]})
+
+            client = app.test_client()
+            self.assertEqual(sign_in(client).location, "/index")
+            self.assertEqual(client.get("/staff").status_code, 200)
+            self.assertEqual(self.post("/institution/identities/1/unlink").status_code, 302)
+            self.assertEqual(client.get("/staff").status_code, 401)
+            self.assertEqual(sign_in(app.test_client()).status_code, 403)
+            bad_nonce = True
+            self.assertEqual(sign_in(app.test_client()).status_code, 401)

@@ -9,10 +9,10 @@ from staff import admin_required
 audit = Blueprint("audit", __name__)
 
 
-def staff_event(conn, action, record_kind, record_id, reason):
+def staff_event(conn, action, record_kind, record_id, reason, *, staff_id=None):
     conn.execute(
         "INSERT INTO staff_audit (staff_id, action, record_kind, record_id, reason) VALUES (?, ?, ?, ?, ?)",
-        (g.staff["user_id"], action, record_kind, record_id, reason),
+        (g.staff["user_id"] if staff_id is None else staff_id, action, record_kind, record_id, reason),
     )
 
 
@@ -28,7 +28,7 @@ def reason_from_form():
 def history():
     page = request.args.get("page", 1, type=int)
     kind = request.args.get("kind", "")
-    if not 1 <= page <= 100000 or kind not in ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition"):
+    if not 1 <= page <= 100000 or kind not in ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition", "integration"):
         abort(400)
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         events = conn.execute("""

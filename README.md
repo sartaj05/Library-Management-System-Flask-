@@ -77,6 +77,14 @@ Open **Labels** to print inventory labels and member cards, or print a single ca
 
 **Reports** exports overdue loans, circulation, and inventory to CSV or Excel. Filter by date, class, or department. Inventory group filters match the current borrower. Older copies have no recorded added date. **Audit log** shows staff checkout, return, renewal, correction, waiver, and lost-copy actions.
 
+## School or college integration
+
+Use **School integration** to preview or synchronize school exports by institutional ID. Use the header `institution_id,name,member_type,email,class_name,section,department,expires_on,active`. Only the first three columns are required. Keep identifiers as text, use `student` or `staff` for member type, and explicitly mark deactivations with `active=0`. Staff roster entries are borrower profiles. Staff application roles are assigned separately.
+
+An institution can schedule a roster export to a private file and run `python -m flask --app app sync-roster /path/roster.csv --staff-email admin@example.edu --apply`. Omit `--apply` to preview.
+
+To enable OpenID Connect, set `LIBRARY_OIDC_ISSUER`, `LIBRARY_OIDC_CLIENT_ID`, `LIBRARY_OIDC_CLIENT_SECRET`, and the registered HTTPS `LIBRARY_OIDC_CALLBACK` ending in `/institution/callback`. Use an Authorization Code client with PKCE support and the institution's tenant-specific issuer. In **School integration**, link the provider's stable subject to an existing active member or staff ID. The application uses the existing staff role and does not provision staff access from claims. Test the callback against the customer's identity provider before rollout.
+
 ## Tests
 
 ```sh

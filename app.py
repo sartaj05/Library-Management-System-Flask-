@@ -14,6 +14,7 @@ from circulation import CirculationError, available_copy, check_in, check_out, c
 from database import DEFAULT_DATABASE, MIGRATIONS, connect_db
 from finance import finance
 from imports import imports
+from integration import register_integration
 from labels import labels, scanned_id
 from members import members
 from portal import portal
@@ -35,6 +36,7 @@ app.config.update(
     MAX_CONTENT_LENGTH=2 * 1024 * 1024,
 )
 register_staff(app)
+register_integration(app)
 app.register_blueprint(catalog)
 app.register_blueprint(audit)
 app.register_blueprint(acquisitions)

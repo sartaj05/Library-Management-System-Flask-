@@ -52,6 +52,7 @@
     <div class=" container login-container">
     <a class="mr-3" href="{{ url_for('catalog.search') }}">Online catalog</a>
         <h1>Log In</h1>
+        {% if config.INSTITUTION_ISSUER %}<p><a href="{{ url_for('integration.start') }}">Sign in with your institution</a></p>{% endif %}
         <form id="loginForm" onsubmit="return handleLogin(event)">
             <div class="form-group">
                 <label for="email">Email</label>

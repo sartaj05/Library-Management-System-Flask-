@@ -59,15 +59,15 @@ def spreadsheet_rows(upload):
         workbook.close()
 
 
-def read_upload(upload, kind):
+def read_upload(upload, kind, required_columns=REQUIRED_COLUMNS, optional_columns=OPTIONAL_COLUMNS):
     with closing(spreadsheet_rows(upload)) as rows:
         headers = [str(cell or "").strip().lower() for cell in next(rows, ())]
         while headers and not headers[-1]:
             headers.pop()
-        required = set(REQUIRED_COLUMNS[kind])
-        allowed = required | set(OPTIONAL_COLUMNS[kind])
+        required = set(required_columns[kind])
+        allowed = required | set(optional_columns[kind])
         if not required.issubset(headers) or len(set(headers)) != len(headers) or not set(headers) <= allowed:
-            raise ValueError(f"Expected required headers: {', '.join(REQUIRED_COLUMNS[kind])}.")
+            raise ValueError(f"Expected required headers: {', '.join(required_columns[kind])}.")
         result = []
         for number, row in enumerate(rows, start=2):
             if number > MAX_ROWS + 1:

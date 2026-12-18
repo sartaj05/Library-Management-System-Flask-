@@ -375,10 +375,27 @@ def add_semesters(conn):
     """)
 
 
+def add_institutional_identities(conn):
+    conn.execute("""
+        CREATE TABLE institutional_identities (
+            identity_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            issuer TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            staff_id INTEGER REFERENCES users(user_id),
+            member_id INTEGER REFERENCES members(member_id),
+            session_version INTEGER NOT NULL DEFAULT 0,
+            CHECK ((staff_id IS NULL) <> (member_id IS NULL)),
+            UNIQUE (issuer, subject),
+            UNIQUE (issuer, staff_id),
+            UNIQUE (issuer, member_id)
+        )
+    """)
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities,
 )
 
 

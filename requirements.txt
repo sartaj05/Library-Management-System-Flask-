@@ -5,3 +5,5 @@ openpyxl
 defusedxml
 waitress>=3.0.2,<4
 reportlab
+Authlib>=1.9.12,<2
+requests

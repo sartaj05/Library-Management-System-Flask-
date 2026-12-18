@@ -117,6 +117,7 @@ def activation(member_id):
             abort(404)
         if active == "0":
             conn.execute("UPDATE member_credentials SET session_version = session_version + 1 WHERE member_id = ?", (member_id,))
+            conn.execute("UPDATE institutional_identities SET session_version = session_version + 1 WHERE member_id = ?", (member_id,))
     return redirect(url_for("member_profiles.edit", member_id=member_id))
 
 
@@ -128,6 +129,7 @@ def deactivate(member_id):
         if not changed.rowcount:
             return jsonify(error="Member not found."), 404
         conn.execute("UPDATE member_credentials SET session_version = session_version + 1 WHERE member_id = ?", (member_id,))
+        conn.execute("UPDATE institutional_identities SET session_version = session_version + 1 WHERE member_id = ?", (member_id,))
     return jsonify(message="Member deactivated.")
 
 

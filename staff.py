@@ -12,7 +12,7 @@ from database import connect_db, create_tables
 staff = Blueprint("staff", __name__)
 ROLES = ("admin", "librarian")
 ADMIN_ENDPOINTS = {"remove_book"}
-PUBLIC_ENDPOINTS = {"static", "health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in"}
+PUBLIC_ENDPOINTS = {"static", "health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "integration.start", "integration.callback"}
 
 
 def staff_db():
@@ -30,13 +30,21 @@ def protect_staff_routes():
     if request.endpoint in (None, "static"):
         return
 
+    issuer = current_app.config.get("INSTITUTION_ISSUER")
+    link = session.get("oidc_link")
+    if link and not issuer:
+        session.clear()
+        link = None
+
     g.staff = None
     if "staff_id" in session:
         with closing(staff_db()) as conn:
             g.staff = conn.execute(
                 """SELECT user_id, username, email, role FROM users
-                   WHERE user_id = ? AND active = 1 AND session_version = ?""",
-                (session["staff_id"], session["staff_version"]),
+                   WHERE user_id = ? AND active = 1 AND session_version = ?
+                   AND (? IS NULL OR EXISTS (SELECT 1 FROM institutional_identities i
+                       WHERE i.identity_id = ? AND i.issuer = ? AND i.session_version = ? AND i.staff_id = users.user_id))""",
+                (session["staff_id"], session["staff_version"], link, link, issuer, session.get("oidc_version")),
             ).fetchone()
         if g.staff is None:
             session.clear()
@@ -45,10 +53,16 @@ def protect_staff_routes():
     is_portal = request.blueprint == "portal"
     if is_portal and "member_id" in session:
         with closing(staff_db()) as conn:
-            g.member = conn.execute("""
-                SELECT m.* FROM members m JOIN member_credentials c USING (member_id)
-                WHERE m.member_id = ? AND m.active = 1 AND c.session_version = ?
-            """, (session["member_id"], session["member_version"])).fetchone()
+            if link:
+                g.member = conn.execute("""
+                    SELECT m.* FROM members m JOIN institutional_identities i USING (member_id)
+                    WHERE m.member_id = ? AND m.active = 1 AND i.identity_id = ? AND i.issuer = ? AND i.session_version = ?
+                """, (session["member_id"], link, issuer, session.get("oidc_version"))).fetchone()
+            else:
+                g.member = conn.execute("""
+                    SELECT m.* FROM members m JOIN member_credentials c USING (member_id)
+                    WHERE m.member_id = ? AND m.active = 1 AND c.session_version = ?
+                """, (session["member_id"], session["member_version"])).fetchone()
         if g.member is None:
             session.clear()
 

@@ -13,7 +13,7 @@
         <h1>Staff audit log</h1>
         <form method="get" class="form-inline mb-3">
             <label class="mr-2">Record <select name="kind" class="form-control ml-2">
-                {% for value in ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition") %}
+                {% for value in ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition", "integration") %}
                 <option value="{{ value }}"{% if value == kind %} selected{% endif %}>{{ value|capitalize or "All records" }}</option>
                 {% endfor %}
             </select></label>

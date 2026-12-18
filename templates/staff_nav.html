@@ -13,6 +13,7 @@
     <a class="mr-3" href="{{ url_for('audit.history') }}">Audit log</a>
     <a class="mr-3" href="{{ url_for('circulation.policies') }}">Loan rules</a>
     <a class="mr-3" href="{{ url_for('imports.upload') }}">Import records</a>
+    <a class="mr-3" href="{{ url_for('integration.settings') }}">School integration</a>
     {% endif %}
     <span class="mr-3">{{ g.staff.username }} ? {{ g.staff.role }}</span>
     <form method="post" action="{{ url_for('staff.sign_out') }}">
