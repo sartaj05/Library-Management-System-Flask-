@@ -63,6 +63,10 @@ The previously tracked `library.db` is no longer shipped. If you have existing d
 
 Previously registered staff start inactive because the old application allowed public signup. After verifying the account owner, provision a new administrator or use `create-staff --reset` to activate a specific legacy account with a new password. Older open loans get a due date 14 days after checkout and a zero fine rate when upgraded.
 
+## Overdue email
+
+Administrators configure due-soon and overdue reminders from **Overdue**. Both are disabled initially. To enable email, set `LIBRARY_SMTP_HOST`, `LIBRARY_SMTP_FROM`, and any required SMTP credentials in the private deployment environment. Set `LIBRARY_SMTP_MODE=ssl` for implicit TLS or use the default STARTTLS. Run `python reminders.py` to preview eligible loans. Schedule `python reminders.py --send` or enable the Compose `email` profile for hourly delivery. Review delivery status from the overdue screen.
+
 ## Tests
 
 ```sh

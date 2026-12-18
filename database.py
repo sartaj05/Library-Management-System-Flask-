@@ -132,9 +132,30 @@ def add_member_profiles(conn):
     conn.execute("CREATE UNIQUE INDEX unique_institution_id ON members(institution_id)")
 
 
+def add_reminders(conn):
+    conn.execute("""
+        CREATE TABLE reminder_settings (
+            settings_id INTEGER PRIMARY KEY CHECK (settings_id = 1),
+            due_lead_days INTEGER NOT NULL CHECK (due_lead_days BETWEEN -1 AND 30),
+            overdue_repeat_days INTEGER NOT NULL CHECK (overdue_repeat_days BETWEEN 0 AND 30)
+        )
+    """)
+    conn.execute("INSERT INTO reminder_settings VALUES (1, -1, 0)")
+    conn.execute("""
+        CREATE TABLE reminder_deliveries (
+            notice_key TEXT PRIMARY KEY,
+            borrow_id INTEGER NOT NULL REFERENCES borrowing(borrow_id),
+            kind TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('sending', 'sent', 'failed')),
+            attempts INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
-    add_member_profiles,
+    add_member_profiles, add_reminders,
 )
 
 

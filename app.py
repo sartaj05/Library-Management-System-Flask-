@@ -14,6 +14,7 @@ from database import DEFAULT_DATABASE, MIGRATIONS, connect_db
 from imports import imports
 from labels import labels, scanned_id
 from members import eligibility_error, members
+from reminders import reminders
 from staff import register_staff
 
 app = Flask(__name__)
@@ -32,6 +33,7 @@ app.register_blueprint(circulation)
 app.register_blueprint(imports)
 app.register_blueprint(labels)
 app.register_blueprint(members)
+app.register_blueprint(reminders)
 
 
 def get_db_connection():

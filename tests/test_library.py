@@ -2,6 +2,7 @@ import re
 import tempfile
 import unittest
 from contextlib import closing
+from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -11,6 +12,7 @@ from openpyxl import Workbook
 from app import app
 from database import add_staff_roles, connect_db, create_tables
 from maintenance import write_snapshot
+from reminders import deliver_reminders
 
 
 class LibraryTest(unittest.TestCase):
@@ -190,3 +192,18 @@ class LibraryTest(unittest.TestCase):
         checkout = self.post("/borrow", json={"member_label": "LIB-M-1", "copy_label": "LIB-C-1"})
         self.assertEqual(checkout.status_code, 201, checkout.text)
         self.assertEqual(self.post("/return", json={"copy_label": "LIB-C-1"}).status_code, 200)
+
+    def test_overdue_reminders_track_and_deduplicate_delivery(self):
+        self.add_book_and_members()
+        first = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        second = self.post("/borrow", json={"member_id": 2, "book_id": 1}).json["borrow_id"]
+        today = date.today()
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE borrowing SET due_date = ? WHERE borrow_id = ?", ((today - timedelta(days=1)).isoformat(), first))
+            conn.execute("UPDATE borrowing SET due_date = ? WHERE borrow_id = ?", (today.isoformat(), second))
+        self.assertEqual(self.post("/overdue/settings", data={"due_lead_days": 0, "overdue_repeat_days": 7}).status_code, 302)
+        self.assertIn("one@example.test", self.client.get("/overdue").text)
+        with patch("reminders.send_email") as send:
+            self.assertEqual(deliver_reminders(self.database, today, send), (2, 0))
+            self.assertEqual(deliver_reminders(self.database, today, send), (0, 0))
+            self.assertEqual({args.args[0] for args in send.call_args_list}, {"one@example.test", "two@example.test"})

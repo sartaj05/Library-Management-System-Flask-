@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Overdue loans</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <a href="{{ url_for('index') }}">Dashboard</a>
+        <h1>Overdue loans</h1>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Loan</th><th>Book</th><th>Member</th><th>Email</th><th>Due date</th></tr></thead>
+            <tbody>
+                {% for loan in loans %}
+                <tr><td><a href="{{ url_for('circulation.loan_details', borrow_id=loan.borrow_id) }}">{{ loan.borrow_id }}</a></td><td>{{ loan.title }}</td><td>{{ loan.name }}</td><td>{{ loan.email }}</td><td>{{ loan.due_date }}</td></tr>
+                {% else %}<tr><td colspan="5">No overdue loans.</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+        {% if g.staff.role == "admin" %}
+        <h2>Email reminders</h2>
+        {% if invalid %}<p class="alert alert-danger" role="alert">Enter values within the displayed ranges.</p>{% endif %}
+        <form method="post" action="{{ url_for('reminders.update_settings') }}" class="form-row align-items-end mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="col-sm">Days before due date (-1 disables)<input type="number" name="due_lead_days" min="-1" max="30" value="{{ rules.due_lead_days }}" class="form-control" required></label>
+            <label class="col-sm">Days between overdue reminders (0 disables)<input type="number" name="overdue_repeat_days" min="0" max="30" value="{{ rules.overdue_repeat_days }}" class="form-control" required></label>
+            <div class="col-sm mb-2"><button class="btn btn-primary">Save settings</button></div>
+        </form>
+        <h3>Recent deliveries</h3>
+        <ul>{% for item in deliveries %}<li>Loan {{ item.borrow_id }} ? {{ item.kind }} ? {{ item.status }} ? {{ item.updated_at }} UTC</li>
+        {% else %}<li>No deliveries recorded.</li>{% endfor %}</ul>
+        {% endif %}
+    </main>
+</body>
+</html>

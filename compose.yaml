@@ -31,6 +31,25 @@ services:
       web:
         condition: service_healthy
 
+  reminders:
+    build: .
+    profiles: ["email"]
+    command: ["python", "reminders.py", "--send", "--interval-minutes", "60"]
+    environment:
+      LIBRARY_DATABASE: "/data/${LIBRARY_DATABASE_FILE:-library.db}"
+      LIBRARY_SMTP_HOST: "${LIBRARY_SMTP_HOST:-}"
+      LIBRARY_SMTP_PORT: "${LIBRARY_SMTP_PORT:-}"
+      LIBRARY_SMTP_MODE: "${LIBRARY_SMTP_MODE:-starttls}"
+      LIBRARY_SMTP_FROM: "${LIBRARY_SMTP_FROM:-}"
+      LIBRARY_SMTP_USER: "${LIBRARY_SMTP_USER:-}"
+      LIBRARY_SMTP_PASSWORD: "${LIBRARY_SMTP_PASSWORD:-}"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+
 volumes:
   data:
   backups:
