@@ -13,7 +13,8 @@ async function borrowBook(event) {
       });
 
       if (response.ok) {
-          alert('Book borrowed successfully');
+          const loan = await response.json();
+          alert('Book borrowed. Due ' + loan.due_date + '.');
           loadBorrowHistory(); // Refresh the borrow history table
           document.getElementById("borrowBookForm").reset(); // Clear the form
       } else {
@@ -39,6 +40,7 @@ async function loadBorrowHistory() {
               <td>${borrow.member_id}</td>
               <td>${escapeHtml(borrow.accession || borrow.book_id)}</td>
               <td>${borrow.borrow_date}</td>
+              <td>${escapeHtml(borrow.due_date)}</td>
           `;
           tableBody.appendChild(row);
       });

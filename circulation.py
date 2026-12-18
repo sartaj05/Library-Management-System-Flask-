@@ -1,4 +1,6 @@
+import sqlite3
 from contextlib import closing
+from datetime import date, timedelta
 
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
@@ -53,4 +55,52 @@ def void_checkout(borrow_id):
         if loan["copy_id"] is not None:
             conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ?", (loan["copy_id"],))
         record_event(conn, borrow_id, "Checkout voided", note)
+    return redirect(url_for("circulation.loan_details", borrow_id=borrow_id))
+
+
+@circulation.route("/loan-policies", methods=("GET", "POST"))
+@admin_required
+def policies():
+    error = None
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        if request.method == "POST":
+            member_type = request.form.get("member_type", "")
+            try:
+                values = [
+                    int(request.form.get(name, ""))
+                    for name in ("loan_days", "loan_limit", "renewal_limit", "daily_fee_cents")
+                ]
+                with conn:
+                    changed = conn.execute("""
+                        UPDATE loan_policies SET loan_days = ?, loan_limit = ?,
+                            renewal_limit = ?, daily_fee_cents = ? WHERE member_type = ?
+                    """, (*values, member_type))
+                    if not changed.rowcount:
+                        abort(404)
+            except (ValueError, OverflowError, sqlite3.IntegrityError):
+                error = "Enter values within the ranges shown."
+            else:
+                return redirect(url_for("circulation.policies"))
+        rules = conn.execute("SELECT * FROM loan_policies ORDER BY member_type").fetchall()
+    return render_template("loan-policies.html", rules=rules, error=error), 400 if error else 200
+
+
+@circulation.post("/loans/<int:borrow_id>/renew")
+def renew_loan(borrow_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        loan = conn.execute("SELECT * FROM borrowing WHERE borrow_id = ?", (borrow_id,)).fetchone()
+        if loan is None:
+            abort(404)
+        if loan["return_date"] or loan["voided_at"] or not loan["due_date"]:
+            abort(409, "Only an open loan with a due date can be renewed.")
+        due_date = date.fromisoformat(loan["due_date"])
+        if due_date < date.today() or loan["renewals"] >= loan["renewal_limit"]:
+            abort(409, "This loan is overdue or has reached its renewal limit.")
+        new_due_date = due_date + timedelta(days=loan["loan_days"])
+        conn.execute(
+            "UPDATE borrowing SET due_date = ?, renewals = renewals + 1 WHERE borrow_id = ?",
+            (new_due_date.isoformat(), borrow_id),
+        )
+        record_event(conn, borrow_id, "Renewed", f"Due date changed from {due_date} to {new_due_date}")
     return redirect(url_for("circulation.loan_details", borrow_id=borrow_id))

@@ -81,3 +81,24 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(self.post("/borrow", json={"member_id": 2, "accession": "BOOK-1-001"}).status_code, 201)
         self.assertEqual(self.post("/return", json={"accession": "BOOK-1-001"}).status_code, 200)
         self.assertEqual(self.post("/return", json={"accession": "BOOK-1-001"}).status_code, 404)
+
+    def test_due_dates_renewals_limit_and_overdue_fines(self):
+        self.add_book_and_members()
+        response = self.post("/loan-policies", data={
+            "member_type": "general", "loan_days": 7, "loan_limit": 1,
+            "renewal_limit": 1, "daily_fee_cents": 150,
+        })
+        self.assertEqual(response.status_code, 302, response.text)
+        first = self.post("/borrow", json={"member_id": 1, "book_id": 1})
+        self.assertEqual(first.status_code, 201, first.text)
+        loan_id = first.json["borrow_id"]
+        self.assertEqual(self.post("/borrow", json={"member_id": 1, "book_id": 1}).status_code, 409)
+        self.assertEqual(self.post(f"/loans/{loan_id}/renew").status_code, 302)
+        self.assertEqual(self.post(f"/loans/{loan_id}/renew").status_code, 409)
+        returned = self.post("/return", json={"borrow_id": loan_id})
+        self.assertEqual(returned.json["late_fee"], 0)
+        second = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE borrowing SET due_date = date('now', 'localtime', '-2 days') WHERE borrow_id = ?", (second,))
+        response = self.post("/return", json={"borrow_id": second})
+        self.assertEqual(response.json["late_fee"], 3)

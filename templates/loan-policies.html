@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Loan rules</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <a href="{{ url_for('index') }}">Dashboard</a>
+        <h1>Loan rules</h1>
+        <p>Changes apply to new checkouts. Set the daily fine to zero to disable it.</p>
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+        {% for rule in rules %}
+        <section class="card card-body mb-3">
+            <h2 class="h5">{{ rule.member_type | capitalize }}</h2>
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="member_type" value="{{ rule.member_type }}">
+                <div class="form-row">
+                    <label class="form-group col-sm">Loan days <small>(1?365)</small><input type="number" min="1" max="365" name="loan_days" value="{{ rule.loan_days }}" class="form-control" required></label>
+                    <label class="form-group col-sm">Open loan limit <small>(1?100)</small><input type="number" min="1" max="100" name="loan_limit" value="{{ rule.loan_limit }}" class="form-control" required></label>
+                    <label class="form-group col-sm">Renewals <small>(0?20)</small><input type="number" min="0" max="20" name="renewal_limit" value="{{ rule.renewal_limit }}" class="form-control" required></label>
+                    <label class="form-group col-sm">Daily fine in cents <small>(0?100,000)</small><input type="number" min="0" max="100000" name="daily_fee_cents" value="{{ rule.daily_fee_cents }}" class="form-control" required></label>
+                </div>
+                <button class="btn btn-primary">Save {{ rule.member_type }} rules</button>
+            </form>
+        </section>
+        {% endfor %}
+    </main>
+</body>
+</html>

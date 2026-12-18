@@ -16,12 +16,20 @@
             <dt>Accession</dt><dd>{{ loan.accession or "Unavailable for this record" }}</dd>
             <dt>Member</dt><dd>{{ loan.member or loan.member_id }}</dd>
             <dt>Checked out</dt><dd>{{ loan.borrow_date }}</dd>
+            <dt>Due date</dt><dd>{{ loan.due_date or "Unavailable for this record" }}</dd>
+            <dt>Renewals used</dt><dd>{{ loan.renewals }} / {{ loan.renewal_limit }}</dd>
             {% if loan.voided_at %}
             <dt>Voided</dt><dd>{{ loan.voided_at }} UTC</dd>
             {% elif loan.return_date %}
             <dt>Returned</dt><dd>{{ loan.return_date }}</dd>
             {% endif %}
         </dl>
+        {% if not loan.return_date and not loan.voided_at and loan.due_date and loan.renewals < loan.renewal_limit %}
+        <form method="post" action="{{ url_for('circulation.renew_loan', borrow_id=loan.borrow_id) }}" class="mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-outline-primary">Renew loan</button>
+        </form>
+        {% endif %}
         {% if g.staff.role == "admin" and not loan.return_date and not loan.voided_at %}
         <form method="post" action="{{ url_for('circulation.void_checkout', borrow_id=loan.borrow_id) }}" class="mb-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

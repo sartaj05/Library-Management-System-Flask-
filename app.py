@@ -1,7 +1,7 @@
 import os
 import sqlite3
 from contextlib import closing
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from secrets import token_hex
 
 from flask import Flask, jsonify, render_template, request, send_from_directory
@@ -31,12 +31,13 @@ def get_db_connection():
     return connect_db(app.config["DATABASE"])
 
 
-def calculate_late_fee(borrow_date, return_date, rate_per_day=10):
-    # borrow_date='2024-11-01 13:59:06'
-    borrow_date = datetime.strptime(borrow_date, '%Y-%m-%d %H:%M:%S')
-    return_date = datetime.strptime(return_date, '%Y-%m-%d %H:%M:%S')
-    days_late = (return_date - borrow_date).days 
-    return max(0, days_late * rate_per_day)
+def calculate_late_fee(due_date, return_date, daily_fee_cents):
+    if not due_date:
+        return 0
+    days_overdue = (date.fromisoformat(return_date[:10]) - date.fromisoformat(due_date)).days
+    return max(0, days_overdue) * daily_fee_cents / 100
+
+
 # Example route for homepage
 @app.route('/index')
 def index():
@@ -117,6 +118,9 @@ def remove_book(book_id):
 def add_member():
     name = request.form.get('memberName')
     email = request.form.get('memberEmail')
+    member_type = request.form.get("member_type", "general")
+    if member_type not in ("general", "student", "staff"):
+        return jsonify(error="Choose a valid member type."), 400
 
     try:
         # Check if the email already exists in the database
@@ -128,7 +132,7 @@ def add_member():
             return jsonify({'error': 'Member with this email already exists'}), 409  # Conflict status
         
         # If email doesn't exist, proceed to add the member
-        conn.execute('INSERT INTO members (name, email) VALUES (?, ?)', (name, email))
+        conn.execute('INSERT INTO members (name, email, member_type) VALUES (?, ?, ?)', (name, email, member_type))
         conn.commit()
         conn.close()
 
@@ -176,8 +180,18 @@ def borrow_book():
 
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
-        if conn.execute("SELECT 1 FROM members WHERE member_id = ?", (str(member_id),)).fetchone() is None:
+        policy = conn.execute("""
+            SELECT p.* FROM members m JOIN loan_policies p USING (member_type)
+            WHERE m.member_id = ?
+        """, (str(member_id),)).fetchone()
+        if policy is None:
             return jsonify(message="Member ID not found."), 404
+        open_loans = conn.execute("""
+            SELECT COUNT(*) FROM borrowing
+            WHERE member_id = ? AND return_date IS NULL AND voided_at IS NULL
+        """, (str(member_id),)).fetchone()[0]
+        if open_loans >= policy["loan_limit"]:
+            return jsonify(message="This member has reached their open loan limit."), 409
         if accession.strip():
             copy = conn.execute(
                 "SELECT * FROM book_copies WHERE accession = ?", (accession.strip(),)
@@ -191,13 +205,19 @@ def borrow_book():
             return jsonify(message="Enter a copy accession number."), 400
         if copy is None or copy["status"] != "available":
             return jsonify(message="This copy is unavailable."), 409
-        loan = conn.execute(
-            "INSERT INTO borrowing (member_id, book_id, copy_id, borrow_date) VALUES (?, ?, ?, ?)",
-            (str(member_id), copy["book_id"], copy["copy_id"], datetime.now().isoformat(sep=" ", timespec="seconds")),
-        )
+        now = datetime.now()
+        due_date = (now.date() + timedelta(days=policy["loan_days"])).isoformat()
+        loan = conn.execute("""
+            INSERT INTO borrowing (member_id, book_id, copy_id, borrow_date,
+                                   due_date, loan_days, renewal_limit, daily_fee_cents)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            str(member_id), copy["book_id"], copy["copy_id"], now.isoformat(sep=" ", timespec="seconds"),
+            due_date, policy["loan_days"], policy["renewal_limit"], policy["daily_fee_cents"],
+        ))
         conn.execute("UPDATE book_copies SET status = 'loaned' WHERE copy_id = ?", (copy["copy_id"],))
         record_event(conn, loan.lastrowid, "Checked out")
-    return jsonify(message="Book borrowed successfully.", borrow_id=loan.lastrowid, accession=copy["accession"]), 201
+    return jsonify(message="Book borrowed successfully.", borrow_id=loan.lastrowid, accession=copy["accession"], due_date=due_date), 201
 
 
 @app.post("/return")
@@ -222,7 +242,7 @@ def return_book():
         if loan is None:
             return jsonify(message="Loan not found or already returned."), 404
         borrow_id = loan["borrow_id"]
-        late_fee = calculate_late_fee(loan["borrow_date"], return_date)
+        late_fee = calculate_late_fee(loan["due_date"], return_date, loan["daily_fee_cents"])
         conn.execute("UPDATE borrowing SET return_date = ? WHERE borrow_id = ?", (return_date, borrow_id))
         if loan["copy_id"] is not None:
             conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ?", (loan["copy_id"],))

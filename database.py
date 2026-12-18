@@ -76,7 +76,40 @@ def add_circulation_history(conn):
     conn.execute("CREATE INDEX events_by_loan ON loan_events(borrow_id, event_id)")
 
 
-MIGRATIONS = (add_staff_roles, add_book_copies, add_circulation_history)
+def add_loan_policies(conn):
+    conn.execute("""
+        CREATE TABLE loan_policies (
+            member_type TEXT PRIMARY KEY,
+            loan_days INTEGER NOT NULL CHECK (loan_days BETWEEN 1 AND 365),
+            loan_limit INTEGER NOT NULL CHECK (loan_limit BETWEEN 1 AND 100),
+            renewal_limit INTEGER NOT NULL CHECK (renewal_limit BETWEEN 0 AND 20),
+            daily_fee_cents INTEGER NOT NULL CHECK (daily_fee_cents BETWEEN 0 AND 100000)
+        )
+    """)
+    conn.executemany(
+        "INSERT INTO loan_policies VALUES (?, 14, 5, 1, 0)",
+        ((member_type,) for member_type in ("general", "student", "staff")),
+    )
+    conn.execute(
+        "ALTER TABLE members ADD COLUMN member_type TEXT NOT NULL DEFAULT 'general' "
+        "CHECK (member_type IN ('general', 'student', 'staff'))"
+    )
+    conn.execute("ALTER TABLE borrowing ADD COLUMN due_date TEXT")
+    conn.execute("ALTER TABLE borrowing ADD COLUMN loan_days INTEGER NOT NULL DEFAULT 14")
+    conn.execute("ALTER TABLE borrowing ADD COLUMN renewal_limit INTEGER NOT NULL DEFAULT 1")
+    conn.execute("ALTER TABLE borrowing ADD COLUMN renewals INTEGER NOT NULL DEFAULT 0")
+    conn.execute("ALTER TABLE borrowing ADD COLUMN daily_fee_cents INTEGER NOT NULL DEFAULT 0")
+    conn.execute("""
+        UPDATE borrowing SET due_date = date(borrow_date, '+14 days')
+        WHERE return_date IS NULL AND voided_at IS NULL
+    """)
+    conn.execute("""
+        CREATE INDEX open_loans_by_member ON borrowing(member_id)
+        WHERE return_date IS NULL AND voided_at IS NULL
+    """)
+
+
+MIGRATIONS = (add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies)
 
 
 def create_tables(path=None):

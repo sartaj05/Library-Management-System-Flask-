@@ -20,6 +20,7 @@ async function addMember(event) {
     const formData = new FormData();
     formData.append('memberName', memberName);
     formData.append('memberEmail', memberEmail);
+    formData.append('member_type', document.getElementById('memberType').value);
 
     try {
         // Send the form data via POST request
