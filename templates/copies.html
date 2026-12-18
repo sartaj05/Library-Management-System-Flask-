@@ -13,6 +13,12 @@
         <h1>{{ book.title }}</h1>
         <p>{{ book.author }} ? <a href="{{ url_for('labels.print_labels', book_id=book.book_id) }}">Print copy labels</a></p>
         {% if error %}<p role="alert" class="alert alert-danger">{{ error }}</p>{% endif %}
+        <form method="post" action="{{ url_for('catalog.update_metadata', book_id=book.book_id) }}" class="form-row align-items-end mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="col">ISBN<input name="isbn" class="form-control" value="{{ book.isbn }}" maxlength="30"></label>
+            <label class="col">Subject<input name="subject" class="form-control" value="{{ book.subject }}" maxlength="120"></label>
+            <div class="col-auto mb-2"><button class="btn btn-outline-primary">Save catalog details</button></div>
+        </form>
         <form method="post" class="form-row align-items-end mb-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label class="col">Accession number<input name="accession" class="form-control" maxlength="64" required></label>

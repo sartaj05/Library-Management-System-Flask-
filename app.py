@@ -9,7 +9,7 @@ from flask import Flask, jsonify, render_template, request, send_file
 from matplotlib.figure import Figure
 
 from audit import audit
-from catalog import catalog, insert_copy
+from catalog import book_metadata, catalog, insert_copy
 from circulation import circulation, record_event
 from database import DEFAULT_DATABASE, MIGRATIONS, connect_db
 from imports import imports
@@ -79,6 +79,10 @@ def add_book():
         copies = int(request.form.get("availableCopies", ""))
     except ValueError:
         return jsonify(error="Enter the number of copies."), 400
+    try:
+        isbn, subject = book_metadata(request.form.get("isbn", ""), request.form.get("subject", ""))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
     if not title or not author or not 0 <= copies <= 1000:
         return jsonify(error="Enter a title, author, and a copy count between 0 and 1000."), 400
 
@@ -87,8 +91,8 @@ def add_book():
         if conn.execute("SELECT 1 FROM books WHERE title = ? COLLATE NOCASE AND author = ? COLLATE NOCASE", (title, author)).fetchone():
             return jsonify(error="This title and author are already in the catalog."), 409
         book_id = conn.execute(
-            "INSERT INTO books (title, author, available_copies) VALUES (?, ?, ?)",
-            (title, author, copies),
+            "INSERT INTO books (title, author, available_copies, isbn, subject) VALUES (?, ?, ?, ?, ?)",
+            (title, author, copies, isbn, subject),
         ).lastrowid
         for number in range(1, copies + 1):
             initial = f"BOOK-{book_id}-{number:03d}"

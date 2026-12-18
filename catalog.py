@@ -1,3 +1,4 @@
+import re
 import sqlite3
 from contextlib import closing
 
@@ -26,7 +27,7 @@ def insert_copy(conn, book_id, accession, shelf):
 def copies(book_id):
     error = None
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
-        book = conn.execute("SELECT book_id, title, author FROM books WHERE book_id = ?", (book_id,)).fetchone()
+        book = conn.execute("SELECT book_id, title, author, isbn, subject FROM books WHERE book_id = ?", (book_id,)).fetchone()
         if book is None:
             abort(404)
         if request.method == "POST":
@@ -70,4 +71,52 @@ def withdraw_copy(copy_id):
         if not copy.rowcount:
             abort(409, "Only available copies can be withdrawn.")
         book_id = conn.execute("SELECT book_id FROM book_copies WHERE copy_id = ?", (copy_id,)).fetchone()[0]
+    return redirect(url_for("catalog.copies", book_id=book_id))
+
+
+def book_metadata(isbn, subject):
+    isbn = re.sub(r"[\s-]+", "", isbn.strip().upper())
+    subject = subject.strip()
+    if isbn and not re.fullmatch(r"(?:[0-9]{9}[0-9X]|[0-9]{13})", isbn):
+        raise ValueError("Enter a 10- or 13-character ISBN.")
+    if len(subject) > 120:
+        raise ValueError("Enter a subject of at most 120 characters.")
+    return isbn, subject
+
+
+@catalog.get("/catalog")
+def search():
+    query = request.args.get("q", "").strip()[:160]
+    page = request.args.get("page", 1, type=int)
+    if not 1 <= page <= 100000:
+        abort(400)
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        conn.create_function("casefold", 1, str.casefold, deterministic=True)
+        terms = query.casefold(), re.sub(r"[\s-]+", "", query.casefold())
+        books = conn.execute("""
+            SELECT b.book_id, b.title, b.author, b.isbn, b.subject,
+                   COUNT(CASE WHEN c.status = 'available' THEN 1 END) AS available,
+                   GROUP_CONCAT(DISTINCT NULLIF(c.shelf, '')) AS shelves
+            FROM books b JOIN book_copies c USING (book_id)
+            WHERE c.status <> 'withdrawn' AND (
+                ? = '' OR INSTR(casefold(b.title), ?) > 0 OR INSTR(casefold(b.author), ?) > 0
+                OR INSTR(casefold(b.subject), ?) > 0
+                OR (? <> '' AND INSTR(casefold(b.isbn), ?) > 0)
+            )
+            GROUP BY b.book_id ORDER BY b.title COLLATE NOCASE, b.author COLLATE NOCASE, b.book_id
+            LIMIT 26 OFFSET ?
+        """, (*([terms[0]] * 4), terms[1], terms[1], (page - 1) * 25)).fetchall()
+    return render_template("public-catalog.html", books=books[:25], more=len(books) > 25, q=query, page=page)
+
+
+@catalog.post("/books/<int:book_id>/metadata")
+def update_metadata(book_id):
+    try:
+        values = book_metadata(request.form.get("isbn", ""), request.form.get("subject", ""))
+    except ValueError as exc:
+        abort(400, str(exc))
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        changed = conn.execute("UPDATE books SET isbn = ?, subject = ? WHERE book_id = ?", (*values, book_id))
+        if not changed.rowcount:
+            abort(404)
     return redirect(url_for("catalog.copies", book_id=book_id))

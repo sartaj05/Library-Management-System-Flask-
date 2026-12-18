@@ -226,3 +226,16 @@ class LibraryTest(unittest.TestCase):
         page = self.client.get("/staff/audit").text
         for entry in ("Checked out", "Returned", "Inventory confirmed missing", "Approved correction", "Admin"):
             self.assertIn(entry, page)
+
+    def test_online_catalog_shows_public_metadata_and_shelf_only(self):
+        self.add_book_and_members()
+        self.assertEqual(self.post("/books/1/metadata", data={"isbn": "978-0-14-032872-1", "subject": "Science"}).status_code, 302)
+        self.post("/copies/1/shelf", data={"shelf": "B-12"})
+        visitor = app.test_client()
+        for query in ("Sample", "Author", "Science", "978-0-14-032872-1"):
+            page = visitor.get("/catalog", query_string={"q": query}).text
+            self.assertIn("Sample", page)
+            self.assertIn("B-12", page)
+            self.assertIn("2 available", page)
+            self.assertNotIn("one@example.test", page)
+        self.assertEqual(visitor.post("/books/1/metadata", data={"subject": "Changed"}).status_code, 401)

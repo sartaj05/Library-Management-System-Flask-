@@ -14,7 +14,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from defusedxml.common import DefusedXmlException
 from xml.etree.ElementTree import ParseError
 
-from catalog import insert_copy
+from catalog import book_metadata, insert_copy
 from database import connect_db
 from members import save_member
 from staff import admin_required
@@ -25,7 +25,7 @@ REQUIRED_COLUMNS = {
     "copies": ("title", "author", "accession"),
     "members": ("name",),
 }
-OPTIONAL_COLUMNS = {"books": (), "copies": ("shelf",), "members": ("email", "member_type", "institution_id", "class_name", "section", "department", "expires_on")}
+OPTIONAL_COLUMNS = {"books": ("isbn", "subject"), "copies": ("shelf",), "members": ("email", "member_type", "institution_id", "class_name", "section", "department", "expires_on")}
 MAX_ROWS = 2000
 MAX_FILE_BYTES = 1024 * 1024
 MAX_EXPANDED_BYTES = 16 * 1024 * 1024
@@ -98,7 +98,11 @@ def save_row(conn, kind, row):
     if kind == "books":
         if matches:
             raise ValueError("This title and author already exist.")
-        conn.execute("INSERT INTO books (title, author, available_copies) VALUES (?, ?, 0)", (row["title"], row["author"]))
+        metadata = book_metadata(row.get("isbn", ""), row.get("subject", ""))
+        conn.execute(
+            "INSERT INTO books (title, author, available_copies, isbn, subject) VALUES (?, ?, 0, ?, ?)",
+            (row["title"], row["author"], *metadata),
+        )
     else:
         if len(matches) != 1:
             raise ValueError("Match one existing title and author. Import the books first.")

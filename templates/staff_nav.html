@@ -1,4 +1,5 @@
 <div class="container py-2 d-flex align-items-center justify-content-end">
+    <a class="mr-3" href="{{ url_for('catalog.search') }}">Online catalog</a>
     <a class="mr-3" href="{{ url_for('labels.print_labels') }}">Labels</a>
     <a class="mr-3" href="{{ url_for('reminders.queue') }}">Overdue</a>
     {% if g.staff.role == "admin" %}

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Library catalog</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    <main class="container py-4">
+        <a href="{{ url_for('staff.login') }}">Staff sign in</a>
+        <h1>Library catalog</h1>
+        <form method="get" class="mb-4">
+            <label for="catalog-query">Search by title, author, ISBN, or subject</label>
+            <div class="input-group">
+                <input id="catalog-query" type="search" name="q" value="{{ q }}" maxlength="160" class="form-control">
+                <div class="input-group-append"><button class="btn btn-primary">Search</button></div>
+            </div>
+        </form>
+        {% for book in books %}
+        <article class="card card-body mb-3">
+            <h2 class="h4">{{ book.title }}</h2>
+            <p class="mb-2">{{ book.author }}</p>
+            {% if book.isbn %}<p class="mb-1">ISBN {{ book.isbn }}</p>{% endif %}
+            {% if book.subject %}<p class="mb-1">Subject {{ book.subject }}</p>{% endif %}
+            <p class="mb-1"><strong>{{ (book.available ~ " available") if book.available else "Currently unavailable" }}</strong></p>
+            {% if book.shelves %}<p class="mb-0">Shelf {{ book.shelves }}</p>{% endif %}
+        </article>
+        {% else %}
+        <p>No matching titles.</p>
+        {% endfor %}
+        {% if page > 1 %}<a href="{{ url_for('catalog.search', q=q, page=page-1) }}">Previous page</a>{% endif %}
+        {% if more %}<a href="{{ url_for('catalog.search', q=q, page=page+1) }}">Next page</a>{% endif %}
+    </main>
+</body>
+</html>

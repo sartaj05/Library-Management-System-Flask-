@@ -181,9 +181,14 @@ def add_staff_audit(conn):
     """)
 
 
+def add_catalog_metadata(conn):
+    conn.execute("ALTER TABLE books ADD COLUMN isbn TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE books ADD COLUMN subject TEXT NOT NULL DEFAULT ''")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
-    add_member_profiles, add_reminders, add_staff_audit,
+    add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata,
 )
 
 
