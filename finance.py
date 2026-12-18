@@ -17,6 +17,12 @@ def fines_enabled(conn):
     return bool(conn.execute("SELECT fines_enabled FROM finance_settings WHERE settings_id = 1").fetchone()[0])
 
 
+def money_cents(amount):
+    if not re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,2})?", amount):
+        raise ValueError("Enter an amount with up to two decimal places.")
+    return int(Decimal(amount) * 100)
+
+
 def payment_token():
     return token_urlsafe(24)
 
@@ -61,10 +67,12 @@ def record_payment(borrow_id):
     method = request.form.get("method", "")
     reference = request.form.get("reference", "").strip()
     submission = request.form.get("submission", "")
-    if (not re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,2})?", amount) or method not in METHODS
-            or len(reference) > 100 or not re.fullmatch(r"[A-Za-z0-9_-]{24,64}", submission)):
-        abort(400, "Enter a valid payment amount, method, and reference.")
-    cents = int(Decimal(amount) * 100)
+    if method not in METHODS or len(reference) > 100 or not re.fullmatch(r"[A-Za-z0-9_-]{24,64}", submission):
+        abort(400, "Enter a valid payment method and reference.")
+    try:
+        cents = money_cents(amount)
+    except ValueError as exc:
+        abort(400, str(exc))
     if cents <= 0:
         abort(400, "Payment must be greater than zero.")
     staff_id = g.staff["user_id"]

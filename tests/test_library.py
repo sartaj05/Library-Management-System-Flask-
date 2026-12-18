@@ -365,3 +365,18 @@ class LibraryTest(unittest.TestCase):
                          ((date.today() - timedelta(days=1)).isoformat(), second))
         self.assertEqual(self.post("/fines/settings", data={"enabled": "0"}).status_code, 302)
         self.assertEqual(self.post("/return", json={"borrow_id": second}).json["late_fee"], 0)
+
+    def test_acquisition_partial_receipts_update_catalog_atomically(self):
+        self.assertEqual(self.post("/acquisitions/sources", data={"kind": "purchase", "name": "Supplier"}).status_code, 302)
+        request = self.post("/acquisitions", data={
+            "source_id": "1", "title": "Algebra", "author": "Writer", "quantity": "3", "estimated_cost": "12.50",
+        })
+        self.assertEqual(request.status_code, 302, request.text)
+        self.assertEqual(self.post("/acquisitions/1/receive", data={"accessions": "A-1", "unit_cost": "12.00"}).status_code, 302)
+        conflict = self.post("/acquisitions/1/receive", data={"accessions": "A-2\nA-1", "unit_cost": "10.00"})
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(self.client.get("/books").json[0]["availableCopies"], 1)
+        self.assertEqual(self.post("/acquisitions/1/receive", data={"accessions": "A-2\nA-3", "unit_cost": "10.00"}).status_code, 302)
+        self.assertEqual(self.client.get("/books").json[0]["availableCopies"], 3)
+        self.assertIn("32.00", self.client.get("/acquisitions/1").text)
+        self.assertEqual(self.post("/acquisitions/1/receive", data={"accessions": "A-4"}).status_code, 409)

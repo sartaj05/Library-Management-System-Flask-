@@ -314,10 +314,46 @@ def add_fine_payments(conn):
     """)
 
 
+def add_acquisitions(conn):
+    conn.execute("""
+        CREATE TABLE acquisition_sources (
+            source_id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL CHECK (kind IN ('purchase', 'donation')),
+            name TEXT NOT NULL COLLATE NOCASE,
+            contact TEXT NOT NULL DEFAULT '',
+            UNIQUE (kind, name)
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE acquisitions (
+            acquisition_id INTEGER PRIMARY KEY,
+            source_id INTEGER NOT NULL REFERENCES acquisition_sources(source_id),
+            book_id INTEGER REFERENCES books(book_id),
+            title TEXT NOT NULL, author TEXT NOT NULL, isbn TEXT NOT NULL, subject TEXT NOT NULL,
+            requested_qty INTEGER NOT NULL CHECK (requested_qty BETWEEN 1 AND 500),
+            estimated_unit_cents INTEGER NOT NULL CHECK (estimated_unit_cents >= 0),
+            note TEXT NOT NULL, requested_by INTEGER NOT NULL REFERENCES users(user_id),
+            requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            cancelled_at TEXT
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE acquisition_receipts (
+            receipt_id INTEGER PRIMARY KEY,
+            acquisition_id INTEGER NOT NULL REFERENCES acquisitions(acquisition_id),
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            unit_cents INTEGER NOT NULL CHECK (unit_cents >= 0),
+            received_by INTEGER NOT NULL REFERENCES users(user_id),
+            received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("ALTER TABLE book_copies ADD COLUMN acquisition_receipt_id INTEGER REFERENCES acquisition_receipts(receipt_id)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions,
 )
 
 

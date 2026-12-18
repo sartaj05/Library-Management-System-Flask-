@@ -6,6 +6,7 @@
     <a class="mr-3" href="{{ url_for('holds.desk') }}">Reservations</a>
     <a class="mr-3" href="{{ url_for('reports.overview') }}">Reports</a>
     <a class="mr-3" href="{{ url_for('stock.sessions') }}">Stocktaking</a>
+    <a class="mr-3" href="{{ url_for('acquisitions.overview') }}">Acquisitions</a>
     {% if g.staff.role == "admin" %}
     <a class="mr-3" href="{{ url_for('staff.accounts') }}">Staff accounts</a>
     <a class="mr-3" href="{{ url_for('audit.history') }}">Audit log</a>

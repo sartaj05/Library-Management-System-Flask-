@@ -8,6 +8,7 @@ from secrets import token_hex
 from flask import Flask, jsonify, render_template, request, send_file
 from matplotlib.figure import Figure
 
+from acquisitions import acquisitions
 from audit import audit
 from catalog import book_metadata, catalog, insert_copy
 from circulation import circulation, record_event
@@ -36,6 +37,7 @@ app.config.update(
 register_staff(app)
 app.register_blueprint(catalog)
 app.register_blueprint(audit)
+app.register_blueprint(acquisitions)
 app.register_blueprint(finance)
 app.register_blueprint(circulation)
 app.register_blueprint(imports)
