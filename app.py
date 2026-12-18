@@ -20,6 +20,7 @@ from reminders import reminders
 from reports import reports
 from reservations import holds, refresh_title
 from staff import register_staff
+from stocktaking import stock
 
 app = Flask(__name__)
 app.config.update(
@@ -42,6 +43,7 @@ app.register_blueprint(portal)
 app.register_blueprint(reminders)
 app.register_blueprint(reports)
 app.register_blueprint(holds)
+app.register_blueprint(stock)
 
 
 def get_db_connection():

@@ -28,7 +28,7 @@ def reason_from_form():
 def history():
     page = request.args.get("page", 1, type=int)
     kind = request.args.get("kind", "")
-    if not 1 <= page <= 100000 or kind not in ("", "loan", "fine", "copy"):
+    if not 1 <= page <= 100000 or kind not in ("", "loan", "fine", "copy", "stocktake"):
         abort(400)
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         events = conn.execute("""

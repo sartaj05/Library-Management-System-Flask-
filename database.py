@@ -244,10 +244,37 @@ def add_report_inventory_dates(conn):
     """)
 
 
+def add_stocktaking(conn):
+    conn.execute("ALTER TABLE book_copies ADD COLUMN damaged_at TEXT")
+    conn.execute("""
+        CREATE TABLE stocktakes (
+            stocktake_id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            shelf TEXT NOT NULL,
+            opened_by INTEGER NOT NULL REFERENCES users(user_id),
+            opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            closed_at TEXT
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE stocktake_items (
+            stocktake_id INTEGER NOT NULL REFERENCES stocktakes(stocktake_id),
+            copy_id INTEGER NOT NULL REFERENCES book_copies(copy_id),
+            expected_shelf TEXT NOT NULL,
+            outcome TEXT NOT NULL DEFAULT 'pending'
+                CHECK (outcome IN ('pending', 'seen', 'lost', 'damaged', 'withdrawn', 'reviewed')),
+            recorded_by INTEGER REFERENCES users(user_id),
+            reason TEXT,
+            recorded_at TEXT,
+            PRIMARY KEY (stocktake_id, copy_id)
+        )
+    """)
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates,
+    add_reservations, add_report_inventory_dates, add_stocktaking,
 )
 
 

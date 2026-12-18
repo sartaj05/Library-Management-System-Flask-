@@ -323,3 +323,20 @@ class LibraryTest(unittest.TestCase):
         circulation = self.client.get("/reports", query_string={"kind": "circulation", "format": "csv", "department": "Arts"})
         self.assertIn(b"BOOK-1-002", circulation.data)
         self.assertNotIn(b"BOOK-1-001", circulation.data)
+
+    def test_stocktake_scans_reconcile_and_restore(self):
+        self.add_book_and_members()
+        self.post("/copies/1/shelf", data={"shelf": "A"})
+        self.post("/copies/2/shelf", data={"shelf": "A"})
+        started = self.post("/stocktaking", data={"name": "Summer count", "shelf": "A"})
+        self.assertEqual(started.status_code, 302, started.text)
+        self.assertEqual(self.post("/stocktaking/1/close").status_code, 409)
+        for _ in range(2):
+            self.assertEqual(self.post("/stocktaking/1/scan", data={"copy": "LIB-C-1"}).status_code, 302)
+        self.assertEqual(self.post("/stocktaking/1/copies/2", data={"outcome": "damaged", "reason": "Missing pages"}).status_code, 302)
+        self.assertIn("Damaged", self.client.get("/books/1/copies").text)
+        self.assertEqual(self.client.get("/books").json[0]["availableCopies"], 1)
+        self.assertEqual(self.post("/stocktaking/1/close").status_code, 302)
+        self.assertEqual(self.post("/stocktaking/1/scan", data={"copy": "LIB-C-1"}).status_code, 409)
+        self.assertEqual(self.post("/copies/2/restore", data={"reason": "Repaired"}).status_code, 302)
+        self.assertEqual(self.client.get("/books").json[0]["availableCopies"], 2)

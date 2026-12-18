@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Stocktaking</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <h1>Stocktaking</h1>
+        <form method="post" class="mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Name <input class="form-control" name="name" maxlength="100" required></label>
+            <label>Shelf (blank for all shelves) <input class="form-control" name="shelf" maxlength="80"></label>
+            <button class="btn btn-primary">Start stocktake</button>
+        </form>
+        <p>The count snapshots available copies. Checked-out and out-of-circulation copies are excluded.</p>
+        <ul>{% for item in sessions %}
+            <li><a href="{{ url_for('stock.details', stocktake_id=item.stocktake_id) }}">{{ item.name }}</a> ? {{ item.shelf or "All shelves" }} ? {{ "Closed" if item.closed_at else "Open" }}</li>
+        {% else %}<li>No stocktakes yet.</li>{% endfor %}</ul>
+    </main>
+</body>
+</html>

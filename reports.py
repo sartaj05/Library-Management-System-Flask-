@@ -36,6 +36,7 @@ LOANS = """
 INVENTORY = """
     SELECT b.title, b.author, b.isbn, b.subject, c.accession, c.shelf, c.added_on,
         CASE WHEN c.lost_at IS NOT NULL THEN 'Lost'
+             WHEN c.damaged_at IS NOT NULL THEN 'Damaged'
              WHEN r.reservation_id IS NOT NULL THEN 'Reserved'
              ELSE c.status END, m.name, m.class_name, m.department
     FROM book_copies c JOIN books b USING (book_id)
