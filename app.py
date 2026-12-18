@@ -1,11 +1,13 @@
 import os
 import sqlite3
+from contextlib import closing
 from datetime import datetime
 from secrets import token_hex
 
 from flask import Flask, jsonify, render_template, request, send_from_directory
 import matplotlib.pyplot as plt
 
+from catalog import catalog, insert_copy
 from database import DEFAULT_DATABASE, connect_db
 from staff import register_staff
 
@@ -20,6 +22,7 @@ app.config.update(
     MAX_CONTENT_LENGTH=2 * 1024 * 1024,
 )
 register_staff(app)
+app.register_blueprint(catalog)
 
 
 def get_db_connection():
@@ -54,63 +57,59 @@ def history():
 @app.route('/status')
 def status():
     return render_template('borrowing-stats.html')
-@app.route('/addbook', methods=['POST'])
+@app.post("/addbook")
 def add_book():
-    title = request.form.get('bookTitle')
-    author = request.form.get('bookAuthor')
-    availableCopies = request.form.get('availableCopies')
-
-    # Check if the book already exists in the database by title
-    conn = get_db_connection()
-    existing_book = conn.execute('SELECT * FROM books WHERE title = ?', (title,)).fetchone()
-    if existing_book:
-        # If the book already exists, return a 400 error with an appropriate message
-        conn.close()
-        return jsonify({'error': 'A book with this title already exists.'}), 400
-
-    # Insert the new book into the database if it doesn't exist already
+    title = request.form.get("bookTitle", "").strip()
+    author = request.form.get("bookAuthor", "").strip()
     try:
-        conn.execute('INSERT INTO books (title, author, available_copies) VALUES (?, ?, ?)', 
-                     (title, author, availableCopies))
-        conn.commit()
-        conn.close()
-        return jsonify({'message': 'Book added successfully'}), 200
-    except Exception as e:
-        conn.close()
-        print(f'Error adding book: {e}')
-        return jsonify({'error': 'Error adding book'}), 500
-    
-# Route to fetch all books
-@app.route('/books', methods=['GET'])
+        copies = int(request.form.get("availableCopies", ""))
+    except ValueError:
+        return jsonify(error="Enter the number of copies."), 400
+    if not title or not author or not 0 <= copies <= 1000:
+        return jsonify(error="Enter a title, author, and a copy count between 0 and 1000."), 400
+
+    with closing(get_db_connection()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM books WHERE title = ? COLLATE NOCASE AND author = ? COLLATE NOCASE", (title, author)).fetchone():
+            return jsonify(error="This title and author are already in the catalog."), 409
+        book_id = conn.execute(
+            "INSERT INTO books (title, author, available_copies) VALUES (?, ?, ?)",
+            (title, author, copies),
+        ).lastrowid
+        for number in range(1, copies + 1):
+            initial = f"BOOK-{book_id}-{number:03d}"
+            accession = initial
+            suffix = 1
+            while conn.execute("SELECT 1 FROM book_copies WHERE accession = ?", (accession,)).fetchone():
+                accession = f"{initial}-{suffix}"
+                suffix += 1
+            insert_copy(conn, book_id, accession, "")
+    return jsonify(message="Book added successfully"), 200
+
+
+@app.get("/books")
 def get_books():
-    conn = get_db_connection()
-    books = conn.execute('SELECT * FROM books').fetchall()
-    conn.close()
+    with closing(get_db_connection()) as conn:
+        books = conn.execute("""
+            SELECT b.book_id AS id, b.title, b.author,
+                   COUNT(CASE WHEN c.status = 'available' THEN 1 END) AS availableCopies,
+                   COUNT(CASE WHEN c.status <> 'withdrawn' THEN 1 END) AS totalCopies
+            FROM books b LEFT JOIN book_copies c ON c.book_id = b.book_id
+            GROUP BY b.book_id ORDER BY b.title, b.author
+        """).fetchall()
+    return jsonify([dict(book) for book in books])
 
-    # Convert the query result to a list of dictionaries
-    books_list = [{'id': book['book_id'], 'title': book['title'], 'author': book['author'], 'availableCopies': book['available_copies']} for book in books]
 
-    return jsonify(books_list), 200
-
-    
-# Route to remove a book
-@app.route('/removebook/<int:book_id>', methods=['DELETE'])
+@app.delete("/removebook/<int:book_id>")
 def remove_book(book_id):
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
+    with closing(get_db_connection()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM book_copies WHERE book_id = ? AND status = 'loaned'", (book_id,)).fetchone():
+            return jsonify(error="Return the loaned copies before withdrawing this title."), 409
+        conn.execute("UPDATE book_copies SET status = 'withdrawn' WHERE book_id = ?", (book_id,))
+    return jsonify(message="Copies withdrawn.")
 
-        # Delete the book from the database
-        cursor.execute('DELETE FROM books WHERE book_id = ?', (book_id,))
-        conn.commit()
-        conn.close()
 
-        return jsonify({'message': 'Book removed successfully'}), 200
-    except Exception as e:
-        print(f'Error removing book: {e}')
-        return jsonify({'error': 'Error removing book'}), 500
-    
-    
 # add members  
 @app.route('/addmember', methods=['POST'])
 def add_member():
@@ -162,105 +161,63 @@ def remove_member(member_id):
         conn.close()
 
 
-@app.route('/borrow', methods=['POST'])
+@app.post("/borrow")
 def borrow_book():
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    data = request.get_json()
-    member_id = data.get('member_id')
-    book_id = data.get('book_id')
-    borrow_date = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(message="Enter a member ID and accession number."), 400
+    member_id = data.get("member_id")
+    accession = data.get("accession", "")
+    book_id = data.get("book_id")
+    if not str(member_id).isdigit() or not isinstance(accession, str):
+        return jsonify(message="Enter a valid member ID and accession number."), 400
 
-    # Check if member exists
-    try:
-        member = cursor.execute(
-            'SELECT * FROM members WHERE member_id = ?', (member_id,)
-        ).fetchone()
-        if not member:
-            return jsonify({"message": "Member ID not found"}), 404
-    except sqlite3.Error as e:
-        print("Database error:", e)
-        return jsonify({"message": "Invalid Member ID"}), 400
-
-    # Check if book exists and is available (assuming a simple availability check)
-    try:
-        book = cursor.execute(
-            'SELECT * FROM books WHERE book_id = ?', (book_id,)
-        ).fetchone()
-        if not book:
-            return jsonify({"message": "Book ID not found"}), 404
-
-        # Check if book is already borrowed (assuming a 'status' field for availability)
-        borrowing_record = cursor.execute(
-            'SELECT * FROM borrowing WHERE book_id = ? AND return_date IS NULL', (book_id,)
-        ).fetchone()
-        if borrowing_record:
-            return jsonify({"message": "Book is already borrowed"}), 409
-
-    except sqlite3.Error as e:
-        print("Database error:", e)
-        return jsonify({"message": "Invalid Book ID"}), 400
-
-    # Insert borrow record
-    cursor.execute(
-        "INSERT INTO borrowing (member_id, book_id, borrow_date) VALUES (?, ?, ?)",
-        (member_id, book_id, borrow_date)
-    )
-    conn.commit()
-    conn.close()
-
-    return jsonify({"message": "Book borrowed successfully"}), 201
-
-
-
-
-@app.route('/return', methods=['POST'])
-def return_book():
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    data = request.get_json()
-    borrow_id = data.get('borrow_id')
-    return_date = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-
-    try:
-        # Fetch the borrowing record and check if it's not already returned
-        borrowing_record = cursor.execute(
-            'SELECT borrow_date FROM borrowing WHERE borrow_id = ? AND return_date IS NULL', (borrow_id,)
-        ).fetchone()
-
-        if not borrowing_record:
-            return jsonify({"message": "Invalid borrow ID or book already returned"}), 404
-
-        borrow_date = borrowing_record['borrow_date']
-
-        # Update the return date for the borrowing record
-        cursor.execute(
-            'UPDATE borrowing SET return_date = ? WHERE borrow_id = ?', (return_date, borrow_id)
+    with closing(get_db_connection()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM members WHERE member_id = ?", (str(member_id),)).fetchone() is None:
+            return jsonify(message="Member ID not found."), 404
+        if accession.strip():
+            copy = conn.execute(
+                "SELECT * FROM book_copies WHERE accession = ?", (accession.strip(),)
+            ).fetchone()
+        elif str(book_id).isdigit():
+            copy = conn.execute(
+                "SELECT * FROM book_copies WHERE book_id = ? AND status = 'available' ORDER BY copy_id LIMIT 1",
+                (str(book_id),),
+            ).fetchone()
+        else:
+            return jsonify(message="Enter a copy accession number."), 400
+        if copy is None or copy["status"] != "available":
+            return jsonify(message="This copy is unavailable."), 409
+        loan = conn.execute(
+            "INSERT INTO borrowing (member_id, book_id, copy_id, borrow_date) VALUES (?, ?, ?, ?)",
+            (str(member_id), copy["book_id"], copy["copy_id"], datetime.now().isoformat(sep=" ", timespec="seconds")),
         )
-        conn.commit()
-
-        # Calculate the late fee
-        late_fee = calculate_late_fee(borrow_date, return_date)
-        if not late_fee==0:
-            conn.execute('insert into latefee(borrow_id,date,feeS) values(?,?,?)',(borrow_id,return_date,late_fee))
-            conn.commit()
-        return jsonify({
-            "message": "Book returned successfully",
-            "borrow_date": borrow_date,
-            "return_date": return_date,
-            "late_fee": late_fee
-        }), 200
-
-    except sqlite3.Error as e:
-        print("Database error:", e)
-        return jsonify({"message": "Error processing return"}), 500
-
-    finally:
-        conn.close()
-        
+        conn.execute("UPDATE book_copies SET status = 'loaned' WHERE copy_id = ?", (copy["copy_id"],))
+    return jsonify(message="Book borrowed successfully.", borrow_id=loan.lastrowid, accession=copy["accession"]), 201
 
 
-        
+@app.post("/return")
+def return_book():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not str(data.get("borrow_id")).isdigit():
+        return jsonify(message="Enter a valid loan ID."), 400
+    borrow_id = str(data["borrow_id"])
+    return_date = datetime.now().isoformat(sep=" ", timespec="seconds")
+    with closing(get_db_connection()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        loan = conn.execute("SELECT * FROM borrowing WHERE borrow_id = ? AND return_date IS NULL", (borrow_id,)).fetchone()
+        if loan is None:
+            return jsonify(message="Loan not found or already returned."), 404
+        late_fee = calculate_late_fee(loan["borrow_date"], return_date)
+        conn.execute("UPDATE borrowing SET return_date = ? WHERE borrow_id = ?", (return_date, borrow_id))
+        if loan["copy_id"] is not None:
+            conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ?", (loan["copy_id"],))
+        if late_fee:
+            conn.execute("INSERT INTO latefee (borrow_id, date, fees) VALUES (?, ?, ?)", (borrow_id, return_date, late_fee))
+    return jsonify(message="Book returned successfully.", borrow_date=loan["borrow_date"], return_date=return_date, late_fee=late_fee)
+
+
 @app.route('/api/history', methods=['GET'])
 def get_borrowing_history():
     conn = get_db_connection()
@@ -292,7 +249,11 @@ def borrow_history():
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT * FROM borrowing")
+    cursor.execute("""
+        SELECT borrowing.*, book_copies.accession FROM borrowing
+        LEFT JOIN book_copies USING (copy_id)
+        ORDER BY borrow_id DESC
+    """)
     borrow_history = cursor.fetchall()
     conn.close()
 

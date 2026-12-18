@@ -19,7 +19,44 @@ def add_staff_roles(conn):
     conn.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
 
 
-MIGRATIONS = (add_staff_roles,)
+def add_book_copies(conn):
+    conn.execute("""
+        CREATE TABLE book_copies (
+            copy_id INTEGER PRIMARY KEY,
+            book_id INTEGER NOT NULL REFERENCES books(book_id),
+            accession TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            shelf TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'available'
+                CHECK (status IN ('available', 'loaned', 'withdrawn'))
+        )
+    """)
+    conn.execute("CREATE INDEX book_copy_inventory ON book_copies(book_id, status)")
+    conn.execute("ALTER TABLE borrowing ADD COLUMN copy_id INTEGER REFERENCES book_copies(copy_id)")
+    conn.execute("""
+        CREATE UNIQUE INDEX one_live_loan_per_copy ON borrowing(copy_id)
+        WHERE return_date IS NULL AND copy_id IS NOT NULL
+    """)
+    for book in conn.execute("SELECT book_id, CAST(available_copies AS INTEGER) AS copies FROM books").fetchall():
+        book_id = book["book_id"]
+        loans = conn.execute(
+            "SELECT borrow_id FROM borrowing WHERE book_id = ? AND return_date IS NULL ORDER BY borrow_id",
+            (book_id,),
+        ).fetchall()
+        for index in range(max(book["copies"], len(loans))):
+            accession = f"BOOK-{book_id}-{index + 1:03d}"
+            status = "loaned" if index < len(loans) else "available"
+            copy = conn.execute(
+                "INSERT INTO book_copies (book_id, accession, status) VALUES (?, ?, ?)",
+                (book_id, accession, status),
+            )
+            if index < len(loans):
+                conn.execute(
+                    "UPDATE borrowing SET copy_id = ? WHERE borrow_id = ?",
+                    (copy.lastrowid, loans[index]["borrow_id"]),
+                )
+
+
+MIGRATIONS = (add_staff_roles, add_book_copies)
 
 
 def create_tables(path=None):

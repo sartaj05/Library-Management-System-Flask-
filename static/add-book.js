@@ -97,8 +97,8 @@ function displayBooks(books) {
             <td>${book.id}</td>
             <td>${escapeHtml(book.title)}</td>
             <td>${escapeHtml(book.author)}</td>
-            <td>${book.availableCopies}</td>
-            <td><button class="btn btn-danger" onclick="removeBook(${book.id})">Remove</button></td>
+            <td>${book.availableCopies} / ${book.totalCopies}</td>
+            <td><a class="btn btn-sm btn-outline-primary" href="/books/${book.id}/copies">Manage copies</a></td>
         `;
     });
 }

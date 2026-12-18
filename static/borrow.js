@@ -1,7 +1,7 @@
 async function borrowBook(event) {
   event.preventDefault(); // Prevent default form submission
   const memberId = document.getElementById("memberId").value;
-  const bookId = document.getElementById("bookId").value;
+  const accession = document.getElementById("accession").value;
 
   try {
       const response = await staffFetch('/borrow', {
@@ -9,7 +9,7 @@ async function borrowBook(event) {
           headers: {
               'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ member_id: memberId, book_id: bookId })
+          body: JSON.stringify({ member_id: memberId, accession })
       });
 
       if (response.ok) {
@@ -17,7 +17,7 @@ async function borrowBook(event) {
           loadBorrowHistory(); // Refresh the borrow history table
           document.getElementById("borrowBookForm").reset(); // Clear the form
       } else {
-          alert("Member Id or Book Id not found!");
+          alert((await response.json()).message);
       }
   } catch (error) {
       console.error("Error:", error);
@@ -37,7 +37,7 @@ async function loadBorrowHistory() {
           row.innerHTML = `
               <td>${borrow.borrow_id}</td>
               <td>${borrow.member_id}</td>
-              <td>${borrow.book_id}</td>
+              <td>${escapeHtml(borrow.accession || borrow.book_id)}</td>
               <td>${borrow.borrow_date}</td>
           `;
           tableBody.appendChild(row);

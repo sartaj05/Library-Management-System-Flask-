@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Book copies</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <a href="{{ url_for('addbook') }}">Back to books</a>
+        <h1>{{ book.title }}</h1>
+        <p>{{ book.author }}</p>
+        {% if error %}<p role="alert" class="alert alert-danger">{{ error }}</p>{% endif %}
+        <form method="post" class="form-row align-items-end mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="col">Accession number<input name="accession" class="form-control" maxlength="64" required></label>
+            <label class="col">Shelf location<input name="shelf" class="form-control" maxlength="80"></label>
+            <div class="col-auto mb-2"><button class="btn btn-primary">Add copy</button></div>
+        </form>
+        <div class="table-responsive">
+            <table class="table">
+                <thead><tr><th>Accession</th><th>Shelf location</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                    {% for copy in copies %}
+                    <tr>
+                        <td>{{ copy.accession }}</td>
+                        <td>
+                            <form method="post" action="{{ url_for('catalog.move_copy', copy_id=copy.copy_id) }}" class="form-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input aria-label="Shelf location for {{ copy.accession }}" class="form-control form-control-sm mr-2" name="shelf" value="{{ copy.shelf }}" maxlength="80">
+                                <button class="btn btn-sm btn-outline-secondary">Save</button>
+                            </form>
+                        </td>
+                        <td>{{ copy.status | capitalize }}</td>
+                        <td>
+                            {% if g.staff.role == "admin" and copy.status == "available" %}
+                            <form method="post" action="{{ url_for('catalog.withdraw_copy', copy_id=copy.copy_id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button class="btn btn-sm btn-outline-danger">Withdraw</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4">No copies yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </main>
+</body>
+</html>
