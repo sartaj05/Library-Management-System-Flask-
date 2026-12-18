@@ -13,11 +13,11 @@ from openpyxl.utils.exceptions import InvalidFileException
 from flask import Blueprint, abort, current_app, redirect, render_template, request, session, url_for
 from werkzeug.datastructures import FileStorage
 
-from audit import staff_event
-from database import connect_db
-from imports import read_upload
-from members import save_member
-from staff import admin_required
+from .audit import staff_event
+from ..database import connect_db
+from .imports import read_upload
+from .members import save_member
+from .staff import admin_required
 
 integration = Blueprint("integration", __name__)
 REQUIRED_ROSTER = {"roster": ("institution_id", "name", "member_type")}

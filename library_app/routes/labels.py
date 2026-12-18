@@ -4,7 +4,7 @@ from contextlib import closing
 from flask import Blueprint, Response, abort, current_app, render_template, request
 from reportlab.graphics.barcode import createBarcodeDrawing
 
-from database import connect_db
+from ..database import connect_db
 
 labels = Blueprint("labels", __name__)
 PREFIXES = {"copy": "LIB-C", "member": "LIB-M"}

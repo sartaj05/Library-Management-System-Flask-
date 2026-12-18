@@ -7,8 +7,8 @@ from datetime import date
 
 from flask import Blueprint, current_app, render_template
 
-from database import connect_db
-from mailer import send_email
+from ..database import connect_db
+from ..services.mailer import send_email
 
 holds = Blueprint("holds", __name__)
 PICKUP_DAYS = 2

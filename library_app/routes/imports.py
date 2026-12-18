@@ -14,10 +14,10 @@ from openpyxl.utils.exceptions import InvalidFileException
 from defusedxml.common import DefusedXmlException
 from xml.etree.ElementTree import ParseError
 
-from catalog import book_metadata, insert_copy
-from database import connect_db
-from members import save_member
-from staff import admin_required
+from .catalog import book_metadata, insert_copy
+from ..database import connect_db
+from .members import save_member
+from .staff import admin_required
 
 imports = Blueprint("imports", __name__)
 REQUIRED_COLUMNS = {

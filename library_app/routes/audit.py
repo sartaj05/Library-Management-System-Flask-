@@ -2,9 +2,9 @@ from contextlib import closing
 
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
-from database import connect_db
-from reservations import refresh_title
-from staff import admin_required
+from ..database import connect_db
+from .reservations import refresh_title
+from .staff import admin_required
 
 audit = Blueprint("audit", __name__)
 

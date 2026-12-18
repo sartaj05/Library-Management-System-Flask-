@@ -7,7 +7,7 @@ import click
 from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from database import connect_db, create_tables
+from ..database import connect_db, create_tables
 
 staff = Blueprint("staff", __name__)
 ROLES = ("admin", "librarian")

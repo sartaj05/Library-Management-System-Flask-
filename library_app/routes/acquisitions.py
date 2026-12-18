@@ -3,13 +3,13 @@ from contextlib import closing
 
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
-from audit import reason_from_form, staff_event
-from branching import branch_options, owning_branch
-from catalog import book_metadata, insert_copy
-from database import connect_db
-from finance import money_cents
-from reservations import refresh_title
-from staff import admin_required
+from .audit import reason_from_form, staff_event
+from .branching import branch_options, owning_branch
+from .catalog import book_metadata, insert_copy
+from ..database import connect_db
+from .finance import money_cents
+from .reservations import refresh_title
+from .staff import admin_required
 
 acquisitions = Blueprint("acquisitions", __name__)
 

@@ -6,8 +6,8 @@ from flask import Blueprint, abort, current_app, jsonify, redirect, render_templ
 
 from werkzeug.security import generate_password_hash
 
-from database import connect_db
-from staff import admin_required
+from ..database import connect_db
+from .staff import admin_required
 
 members = Blueprint("member_profiles", __name__)
 MEMBER_TYPES = ("general", "student", "staff")

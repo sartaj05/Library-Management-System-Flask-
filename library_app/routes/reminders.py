@@ -7,10 +7,10 @@ from datetime import date
 
 from flask import Blueprint, current_app, redirect, render_template, request, url_for
 
-from database import connect_db
-from mailer import check_mail_settings, send_email
-from reservations import deliver_ready_holds
-from staff import admin_required
+from ..database import connect_db
+from ..services.mailer import check_mail_settings, send_email
+from .reservations import deliver_ready_holds
+from .staff import admin_required
 
 reminders = Blueprint("reminders", __name__)
 

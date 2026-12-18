@@ -5,9 +5,9 @@ from secrets import token_urlsafe
 
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
-from audit import staff_event
-from database import connect_db
-from staff import admin_required
+from .audit import staff_event
+from ..database import connect_db
+from .staff import admin_required
 
 finance = Blueprint("finance", __name__)
 METHODS = ("cash", "card", "bank", "other")

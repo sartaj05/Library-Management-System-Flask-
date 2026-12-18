@@ -8,7 +8,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from database import DEFAULT_DATABASE, MIGRATIONS
+from ..database import DEFAULT_DATABASE, MIGRATIONS
 
 REQUIRED_TABLES = {"books", "members", "borrowing", "users", "latefee"}
 

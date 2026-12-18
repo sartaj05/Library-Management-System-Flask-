@@ -4,12 +4,12 @@ from datetime import date
 
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 
-from branching import branch_options, owning_branch
-from circulation import CirculationError, available_copy, check_in, check_out
-from database import connect_db
-from labels import scanned_id
-from reports import export_report
-from staff import admin_required
+from .branching import branch_options, owning_branch
+from .circulation import CirculationError, available_copy, check_in, check_out
+from ..database import connect_db
+from .labels import scanned_id
+from .reports import export_report
+from .staff import admin_required
 
 semesters = Blueprint("semesters", __name__)
 CLEARANCE_COLUMNS = ("Student", "School ID", "Class", "Section", "Open term loans", "Outstanding library fines", "Clearance")

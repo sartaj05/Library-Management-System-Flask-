@@ -7,8 +7,8 @@ from flask import Blueprint, abort, current_app, render_template, request, send_
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 
-from branching import branch_options, owning_branch
-from database import connect_db
+from .branching import branch_options, owning_branch
+from ..database import connect_db
 
 reports = Blueprint("reports", __name__)
 LOAN_COLUMNS = (

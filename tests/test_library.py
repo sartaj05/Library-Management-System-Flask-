@@ -13,11 +13,11 @@ from urllib.parse import parse_qs, urlsplit
 
 from openpyxl import Workbook, load_workbook
 
-from app import app
-from database import add_staff_roles, connect_db, create_tables
-from maintenance import write_snapshot
-from reminders import deliver_reminders
-from reservations import deliver_ready_holds
+from library_app.app import app
+from library_app.database import add_staff_roles, connect_db, create_tables
+from library_app.services.maintenance import write_snapshot
+from library_app.routes.reminders import deliver_reminders
+from library_app.routes.reservations import deliver_ready_holds
 
 
 class LibraryTest(unittest.TestCase):
@@ -69,7 +69,7 @@ class LibraryTest(unittest.TestCase):
 
     def test_legacy_inventory_migration(self):
         legacy_path = self.database.with_name("legacy.db")
-        with patch("database.MIGRATIONS", (add_staff_roles,)):
+        with patch("library_app.database.MIGRATIONS", (add_staff_roles,)):
             create_tables(legacy_path)
         with closing(connect_db(legacy_path)) as conn, conn:
             conn.execute("INSERT INTO books VALUES (1, 'Legacy', 'Author', 2)")
@@ -208,7 +208,7 @@ class LibraryTest(unittest.TestCase):
             conn.execute("UPDATE borrowing SET due_date = ? WHERE borrow_id = ?", (today.isoformat(), second))
         self.assertEqual(self.post("/overdue/settings", data={"due_lead_days": 0, "overdue_repeat_days": 7}).status_code, 302)
         self.assertIn("one@example.test", self.client.get("/overdue").text)
-        with patch("reminders.send_email") as send:
+        with patch("library_app.routes.reminders.send_email") as send:
             self.assertEqual(deliver_reminders(self.database, today, send), (2, 0))
             self.assertEqual(deliver_reminders(self.database, today, send), (0, 0))
             self.assertEqual({args.args[0] for args in send.call_args_list}, {"one@example.test", "two@example.test"})
@@ -285,7 +285,7 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("Ready for pickup", second_reader.get("/member/reservations").text)
         self.assertIn("Waiting", third_reader.get("/member/reservations").text)
         self.assertEqual(self.post("/borrow", json={"member_id": third, "accession": "BOOK-1-001"}).status_code, 409)
-        with patch("reservations.send_email") as send:
+        with patch("library_app.routes.reservations.send_email") as send:
             self.assertEqual(deliver_ready_holds(self.database, send), (1, 0))
             self.assertEqual(deliver_ready_holds(self.database, send), (0, 0))
             self.assertEqual(send.call_args.args[0], "two@example.test")

@@ -4,13 +4,13 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
-from audit import reason_from_form, staff_event
-from branching import transfer_pending
-from database import connect_db
-from finance import fines_enabled, payment_token
-from members import eligibility_error
-from reservations import refresh_title
-from staff import admin_required
+from .audit import reason_from_form, staff_event
+from .branching import transfer_pending
+from ..database import connect_db
+from .finance import fines_enabled, payment_token
+from .members import eligibility_error
+from .reservations import refresh_title
+from .staff import admin_required
 
 circulation = Blueprint("circulation", __name__)
 

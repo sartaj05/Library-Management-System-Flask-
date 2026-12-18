@@ -5,12 +5,12 @@ from datetime import date
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from branching import owning_branch
-from circulation import extend_loan
-from database import connect_db
-from finance import receipt_record
-from members import eligibility_error
-from reservations import refresh_title, refresh_waitlists
+from .branching import owning_branch
+from .circulation import extend_loan
+from ..database import connect_db
+from .finance import receipt_record
+from .members import eligibility_error
+from .reservations import refresh_title, refresh_waitlists
 
 portal = Blueprint("portal", __name__)
 

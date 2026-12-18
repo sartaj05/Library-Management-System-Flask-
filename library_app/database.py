@@ -3,7 +3,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-DEFAULT_DATABASE = Path(__file__).parent / "instance" / "library.db"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_DATABASE = PROJECT_ROOT / "instance" / "library.db"
 
 
 def connect_db(path=None):

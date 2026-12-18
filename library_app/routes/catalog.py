@@ -4,10 +4,10 @@ from contextlib import closing
 
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 
-from branching import branch_options, owning_branch, transfer_pending
-from database import connect_db
-from reservations import refresh_title
-from staff import admin_required
+from .branching import branch_options, owning_branch, transfer_pending
+from ..database import connect_db
+from .reservations import refresh_title
+from .staff import admin_required
 
 catalog = Blueprint("catalog", __name__)
 
