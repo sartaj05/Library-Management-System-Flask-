@@ -1,0 +1,10 @@
+<div class="container py-2 d-flex align-items-center justify-content-end">
+    {% if g.staff.role == "admin" %}
+    <a class="mr-3" href="{{ url_for('staff.accounts') }}">Staff accounts</a>
+    {% endif %}
+    <span class="mr-3">{{ g.staff.username }} ? {{ g.staff.role }}</span>
+    <form method="post" action="{{ url_for('staff.sign_out') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-outline-secondary">Sign out</button>
+    </form>
+</div>

@@ -4,7 +4,7 @@ async function borrowBook(event) {
   const bookId = document.getElementById("bookId").value;
 
   try {
-      const response = await fetch('/borrow', {
+      const response = await staffFetch('/borrow', {
           method: 'POST',
           headers: {
               'Content-Type': 'application/json'

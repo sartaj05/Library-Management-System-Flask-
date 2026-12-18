@@ -23,7 +23,7 @@ async function addMember(event) {
 
     try {
         // Send the form data via POST request
-        let response = await fetch('/addmember', {
+        let response = await staffFetch('/addmember', {
             method: 'POST',
             body: formData
         });
@@ -71,8 +71,8 @@ function displayMembers(members) {
         const newRow = tableBody.insertRow();
         newRow.innerHTML = `
             <td>${member.member_id}</td>
-            <td>${member.name}</td>
-            <td>${member.email}</td>
+            <td>${escapeHtml(member.name)}</td>
+            <td>${escapeHtml(member.email)}</td>
             <td>
                 <button class="btn btn-danger btn-sm" onclick="removeMember(${member.member_id})">Remove</button>
             </td>
@@ -84,7 +84,7 @@ function displayMembers(members) {
 async function removeMember(memberId) {
     if (confirm("Are you sure you want to remove this member?")) {
         try {
-            let response = await fetch(`/removemember/${memberId}`, {
+            let response = await staffFetch(`/removemember/${memberId}`, {
                 method: 'DELETE',
             });
 

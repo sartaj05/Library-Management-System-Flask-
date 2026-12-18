@@ -1,17 +1,31 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify,send_from_directory # type: ignore
-import sqlite3
 import os
-from datetime import datetime 
-from werkzeug.security import generate_password_hash,check_password_hash # type: ignore
-import matplotlib.pyplot as plt # type: ignore
-import io
-import base64
+import sqlite3
+from datetime import datetime
+from secrets import token_hex
+
+from flask import Flask, jsonify, render_template, request, send_from_directory
+import matplotlib.pyplot as plt
+
+from database import DEFAULT_DATABASE, connect_db
+from staff import register_staff
+
 app = Flask(__name__)
+app.config.update(
+    DATABASE=os.environ.get("LIBRARY_DATABASE") or DEFAULT_DATABASE,
+    SECRET_KEY=os.environ.get("LIBRARY_SECRET_KEY") or token_hex(32),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("LIBRARY_SECURE_COOKIE") == "1",
+    PERMANENT_SESSION_LIFETIME=8 * 60 * 60,
+    MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+)
+register_staff(app)
+
 
 def get_db_connection():
-    conn = sqlite3.connect('library.db')
-    conn.row_factory = sqlite3.Row
-    return conn
+    return connect_db(app.config["DATABASE"])
+
+
 def calculate_late_fee(borrow_date, return_date, rate_per_day=10):
     # borrow_date='2024-11-01 13:59:06'
     borrow_date = datetime.strptime(borrow_date, '%Y-%m-%d %H:%M:%S')
@@ -40,73 +54,6 @@ def history():
 @app.route('/status')
 def status():
     return render_template('borrowing-stats.html')
-@app.route('/signup')
-def signup():
-    return render_template('signup.html')
-@app.route('/')
-def login():
-    return render_template('login.html')
-
-@app.route('/addsignup', methods=['POST'])
-def addsignup():
-    data = request.get_json()
-    name = data.get('name')
-    email = data.get('email')
-    password = data.get('password')
-    # Basic validation
-    if not name or not email or not password:
-        return jsonify({"message": "All fields are required."}), 400
-
-    # # Hash the password
-    hashed_password = generate_password_hash(password)
-    print(hashed_password)
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    # # Check if the email is already in use
-    cursor.execute("SELECT * FROM users WHERE email = ?", (email,))
-    if cursor.fetchone():
-        conn.close()
-        return jsonify({"message": "Email is already registered."}), 409
-    return jsonify({"message": "Email is already registered."}), 409
-@app.route('/registeruser', methods=['POST'])
-
-def registeruser():
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    try:
-        # Get JSON data from the request
-        data = request.get_json()
-        username = data.get('username')
-        email = data.get('email')
-        password = data.get('password')  # Get the plain password from the JSON data
-
-        # Check if any required field is missing
-        if not username or not email or not password:
-            return jsonify({"message": "Username, email, and password are required"}), 400
-
-        # Hash the password before storing it
-        password_hash = generate_password_hash(password)
-
-        # Insert the user into the database
-        cursor.execute('''
-            INSERT INTO users (username, email, password_hash)
-            VALUES (?, ?, ?)
-        ''', (username, email, password_hash))
-        
-        conn.commit()
-        return jsonify({"message": "User registered successfully"}), 201
-
-    except sqlite3.IntegrityError:
-        return jsonify({"message": "Username or email already exists"}), 400
-    except Exception as e:
-        print(f"Error: {e}")  # Print error to the terminal for debugging
-        return jsonify({"message": "Internal server error"}), 500
-    finally:
-        conn.close()
-
-
 @app.route('/addbook', methods=['POST'])
 def add_book():
     title = request.form.get('bookTitle')
@@ -485,35 +432,6 @@ def remove_history(borrow_id):
     finally:
         conn.close()
         
-@app.route('/loginuser', methods=['POST'])
-def loginuser():
-    conn = get_db_connection()
-    data = request.get_json()
-    email = data.get('email')
-    password = data.get('password')
-    # Basic validation
-    if not email or not password:
-        return jsonify({"message": "Email and password are required."}), 400
 
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    # # Check if the email exists in the database
-    cursor.execute("SELECT * FROM users WHERE email = ?", (email,))
-    user = cursor.fetchone()
-
-    if user is None:
-        conn.close()
-        return jsonify({"message": "Invalid email or password."}), 401
-
-    # # Verify the password
-    stored_password_hash = user['password_hash']  # Assuming 'password' is the field storing hashed passwords
-    if not check_password_hash(stored_password_hash, password):
-        conn.close()
-        return jsonify({"message": "Invalid email or password."}), 401
-
-    # conn.close()
-    return jsonify({"message": "Login successful."}), 200
-if __name__ == '__main__':
-    app.run(debug=True)
-
+if __name__ == "__main__":
+    app.run()

@@ -8,7 +8,7 @@ async function handleLogin(event) {
 
   try {
     // Send the form data as JSON via POST request
-    let response = await fetch('/loginuser', {
+    let response = await staffFetch('/loginuser', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json'

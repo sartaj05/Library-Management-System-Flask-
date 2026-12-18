@@ -24,7 +24,9 @@ Matplotlib for data visualization
 HTML, CSS, JavaScript, and Bootstrap for frontend
 
 
-**Usage
+**Sign in with the administrator account you created. Administrators can add librarians from **Staff accounts**. Previously registered accounts start inactive and can be reactivated with a new password using `create-staff --reset`.
+
+Usage
 Access the Application:
 
 Open a web browser and go to http://127.0.0.1:5000.
@@ -62,8 +64,9 @@ repository root.
 
 ```sh
 python -m pip install -r requirements.txt
-python database.py
-python -m flask run
+python -m flask --app app init-db
+python -m flask --app app create-staff
+python -m flask --app app run
 ```
 
 Usage

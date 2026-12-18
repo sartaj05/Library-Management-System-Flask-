@@ -22,7 +22,7 @@ async function addBook(event) {
 
   
     try {
-        let response = await fetch('/addbook', {
+        let response = await staffFetch('/addbook', {
             method: 'POST',
             body: new FormData(document.getElementById('addBookForm'))
         });
@@ -58,7 +58,7 @@ window.onload = fetchBooks;
 async function removeBook(id) {
     if (confirm("Are you sure you want to remove this book?")) {
         try {
-            let response = await fetch(`/removebook/${id}`, {
+            let response = await staffFetch(`/removebook/${id}`, {
                 method: 'DELETE',
             });
             if (!response.ok) throw new Error('Network response was not ok');
@@ -95,8 +95,8 @@ function displayBooks(books) {
         const newRow = tableBody.insertRow();
         newRow.innerHTML = `
             <td>${book.id}</td>
-            <td>${book.title}</td>
-            <td>${book.author}</td>
+            <td>${escapeHtml(book.title)}</td>
+            <td>${escapeHtml(book.author)}</td>
             <td>${book.availableCopies}</td>
             <td><button class="btn btn-danger" onclick="removeBook(${book.id})">Remove</button></td>
         `;

@@ -3,7 +3,7 @@ async function returnBook(event) {
   const borrowId = document.getElementById("borrowId").value;
 
   try {
-      const response = await fetch('/return', {
+      const response = await staffFetch('/return', {
           method: 'POST',
           headers: {
               'Content-Type': 'application/json'
@@ -89,7 +89,7 @@ function displayfeehistory(fees) {
 async function removeFeeHistry(borrow_id) {
     if (confirm("Are you sure you want to remove this History?")) {
         try {
-            let response = await fetch(`/removehistory/${borrow_id}`, {
+            let response = await staffFetch(`/removehistory/${borrow_id}`, {
                 method: 'DELETE',
             });
 

@@ -1,0 +1,190 @@
+import sqlite3
+from contextlib import closing
+from functools import wraps
+from secrets import compare_digest, token_urlsafe
+
+import click
+from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from database import connect_db, create_tables
+
+staff = Blueprint("staff", __name__)
+ROLES = ("admin", "librarian")
+ADMIN_ENDPOINTS = {"remove_book", "remove_member", "remove_history"}
+PUBLIC_ENDPOINTS = {"static", "staff.login", "staff.sign_in"}
+
+
+def staff_db():
+    return connect_db(current_app.config["DATABASE"])
+
+
+def csrf_token():
+    if "csrf_token" not in session:
+        session["csrf_token"] = token_urlsafe(32)
+    return session["csrf_token"]
+
+
+@staff.before_app_request
+def protect_staff_routes():
+    if request.endpoint in (None, "static"):
+        return
+
+    g.staff = None
+    if "staff_id" in session:
+        with closing(staff_db()) as conn:
+            g.staff = conn.execute(
+                """SELECT user_id, username, email, role FROM users
+                   WHERE user_id = ? AND active = 1 AND session_version = ?""",
+                (session["staff_id"], session["staff_version"]),
+            ).fetchone()
+        if g.staff is None:
+            session.clear()
+
+    if request.endpoint not in PUBLIC_ENDPOINTS and g.staff is None:
+        if request.method == "GET" and request.accept_mimetypes.best == "text/html":
+            return redirect(url_for("staff.login"))
+        return jsonify(error="Sign in with a staff account."), 401
+
+    if request.endpoint in ADMIN_ENDPOINTS and g.staff["role"] != "admin":
+        return jsonify(error="Administrator access is required."), 403
+
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        sent = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
+        expected = session.get("csrf_token")
+        if not expected or not compare_digest(sent.encode(), expected.encode()):
+            return jsonify(error="Refresh the page and try again."), 400
+
+
+def admin_required(view):
+    @wraps(view)
+    def checked(*args, **kwargs):
+        if g.staff["role"] != "admin":
+            abort(403)
+        return view(*args, **kwargs)
+    return checked
+
+
+@staff.after_app_request
+def protect_staff_responses(response):
+    if request.endpoint != "static":
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+    return response
+
+
+@staff.get("/")
+def login():
+    if g.staff:
+        return redirect(url_for("index"))
+    return render_template("login.html")
+
+
+@staff.post("/loginuser")
+def sign_in():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(message="Email and password are required."), 400
+    email, password = data.get("email"), data.get("password")
+    if not isinstance(email, str) or not isinstance(password, str) or len(password) > 256:
+        return jsonify(message="Email and password are required."), 400
+    with closing(staff_db()) as conn:
+        user = conn.execute(
+            """SELECT user_id, password_hash, session_version FROM users
+               WHERE email = ? COLLATE NOCASE AND active = 1""",
+            (email.strip(),),
+        ).fetchone()
+    if user is None or not check_password_hash(user["password_hash"], password):
+        return jsonify(message="Invalid email or password."), 401
+    session.clear()
+    session.permanent = True
+    session["staff_id"] = user["user_id"]
+    session["staff_version"] = user["session_version"]
+    return jsonify(message="Signed in.")
+
+
+@staff.post("/logout")
+def sign_out():
+    session.clear()
+    return redirect(url_for("staff.login"))
+
+
+def save_staff(conn, name, email, role, password, reset=False):
+    email = email.strip().lower()
+    name = name.strip()
+    if not 1 <= len(name) <= 80 or not 3 <= len(email) <= 254 or "@" not in email:
+        raise ValueError("Enter a staff name and a valid email address.")
+    if not 12 <= len(password) <= 256 or role not in ROLES:
+        raise ValueError("Choose a staff role and a password of 12 to 256 characters.")
+
+    password_hash = generate_password_hash(password)
+    matches = conn.execute(
+        "SELECT user_id FROM users WHERE email = ? COLLATE NOCASE", (email,)
+    ).fetchall()
+    if len(matches) > 1 or (matches and not reset):
+        raise ValueError("A staff account already uses that email address.")
+    if matches:
+        conn.execute(
+            """UPDATE users SET username = ?, email = ?, role = ?, password_hash = ?,
+               active = 1, session_version = session_version + 1 WHERE user_id = ?""",
+            (name, email, role, password_hash, matches[0]["user_id"]),
+        )
+    else:
+        conn.execute(
+            "INSERT INTO users (username, email, role, password_hash, active) VALUES (?, ?, ?, ?, 1)",
+            (name, email, role, password_hash),
+        )
+
+
+@staff.route("/staff", methods=("GET", "POST"))
+@admin_required
+def accounts():
+    error = None
+    with closing(staff_db()) as conn:
+        if request.method == "POST":
+            try:
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    save_staff(
+                        conn, request.form.get("name", ""), request.form.get("email", ""),
+                        request.form.get("role", ""), request.form.get("password", ""),
+                    )
+            except ValueError as exc:
+                error = str(exc)
+            except sqlite3.IntegrityError:
+                error = "A staff account already uses that name."
+            else:
+                return redirect(url_for("staff.accounts"))
+        users = conn.execute("SELECT username, email, role, active FROM users ORDER BY username").fetchall()
+    return render_template("staff.html", accounts=users, error=error), 400 if error else 200
+
+
+def register_staff(app):
+    app.register_blueprint(staff)
+    app.jinja_env.globals["csrf_token"] = csrf_token
+
+    @app.cli.command("init-db")
+    def init_db():
+        """Create or upgrade the library database."""
+        create_tables(app.config["DATABASE"])
+        click.echo("Database initialized.")
+
+    @app.cli.command("create-staff")
+    @click.option("--name", prompt=True)
+    @click.option("--email", prompt=True)
+    @click.option("--role", type=click.Choice(ROLES), default="admin", show_default=True)
+    @click.option("--reset", is_flag=True, help="Reset and activate the existing account at this email.")
+    @click.password_option(confirmation_prompt=True)
+    def create_staff(name, email, role, reset, password):
+        """Provision a staff account. Passwords are entered at the prompt."""
+        create_tables(app.config["DATABASE"])
+        try:
+            with closing(staff_db()) as conn, conn:
+                conn.execute("BEGIN IMMEDIATE")
+                save_staff(conn, name, email, role, password, reset)
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+        except sqlite3.IntegrityError as exc:
+            raise click.ClickException("A staff account already uses that name.") from exc
+        click.echo("Staff account saved.")
