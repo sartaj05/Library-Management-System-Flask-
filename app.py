@@ -2,14 +2,15 @@ import os
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime, timedelta
+from io import BytesIO
 from secrets import token_hex
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
-import matplotlib.pyplot as plt
+from flask import Flask, jsonify, render_template, request, send_file
+from matplotlib.figure import Figure
 
 from catalog import catalog, insert_copy
 from circulation import circulation, record_event
-from database import DEFAULT_DATABASE, connect_db
+from database import DEFAULT_DATABASE, MIGRATIONS, connect_db
 from imports import imports
 from members import eligibility_error, members
 from staff import register_staff
@@ -283,40 +284,34 @@ def borrowing_stats():
     return jsonify(data)
 
 # Route to generate the borrowing chart using Matplotlib
-@app.route('/generate_chart')
+@app.get("/generate_chart")
 def generate_chart():
-    conn = get_db_connection()
-    cursor = conn.cursor()
+    with closing(get_db_connection()) as conn:
+        counts = conn.execute("""
+            SELECT strftime('%Y-%m', borrow_date) AS month, COUNT(*) AS count
+            FROM borrowing WHERE voided_at IS NULL GROUP BY month ORDER BY month
+        """).fetchall()
+    figure = Figure(figsize=(8, 4), layout="tight")
+    chart = figure.subplots()
+    chart.bar([row["month"] for row in counts], [row["count"] for row in counts], color="steelblue")
+    chart.set(title="Books borrowed by month", xlabel="Month", ylabel="Loans")
+    chart.tick_params(axis="x", labelrotation=45)
+    output = BytesIO()
+    figure.savefig(output, format="png")
+    output.seek(0)
+    return send_file(output, mimetype="image/png")
 
-    # Query to get borrowing statistics by month
-    cursor.execute("""
-        SELECT strftime('%Y-%m', borrow_date) AS borrow_month, COUNT(*) AS borrow_count 
-        FROM borrowing 
-        WHERE voided_at IS NULL
-        GROUP BY borrow_month 
-        ORDER BY borrow_month
-    """)
-    stats = cursor.fetchall()
-    conn.close()
 
-    # Prepare data for the chart
-    months = [row['borrow_month'] for row in stats]
-    borrow_counts = [row['borrow_count'] for row in stats]
+@app.get("/healthz")
+def health():
+    try:
+        with closing(get_db_connection()) as conn:
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+        return ("", 204) if version == len(MIGRATIONS) else ("Database is not ready.", 503)
+    except sqlite3.Error:
+        return "Database is not ready.", 503
 
-    # Create a bar chart using Matplotlib
-    plt.bar(months, borrow_counts, color='skyblue')
-    plt.title('Books Borrowed per Month')
-    plt.xlabel('Months')
-    plt.ylabel('Number of Books Borrowed')
-    plt.xticks(rotation=45)
-    plt.tight_layout()
 
-    # Save the plot as an image in the static folder
-    chart_path = os.path.join('static', 'charts', 'borrowed_books.png')
-    plt.savefig(chart_path)
-    plt.close()  # Close the plot to free up memory
-
-    return render_template('history.html', chart_path=chart_path)
 @app.route('/api/borrowing-history')
 def borrowing_history():
     conn = get_db_connection()
@@ -333,11 +328,6 @@ def borrowing_history():
 
     # Return the data in JSON format
     return jsonify(history)
-
-# Route to serve the static chart image
-@app.route('/static/<path:path>')
-def send_static(path):
-    return send_from_directory('static', path)
 
 # Route to get general stats about the library
 @app.route('/api/stats', methods=['GET'])

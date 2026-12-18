@@ -1,0 +1,12 @@
+.git
+**/__pycache__
+**/*.pyc
+venv
+.venv
+.env
+.DS_Store
+instance
+backups
+coverage
+library.db*
+tests

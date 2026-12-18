@@ -1,66 +1,10 @@
 # Library Management System
 
-This Library Management System is a Python and Flask-based web application designed to help manage books, members, and borrowing records. It includes features for book and member management, borrowing and returning records, late fee calculations, and data visualization.
-
-*Project Overview
-The Library Management System streamlines library operations by automating book and member management, tracking borrowing and returning activities, and calculating late fees. The system also offers data visualization for insights on library trends.
-
-*Features
-Book Management: Add, update, delete books with validation to prevent duplicate entries.
-Member Management: Register new members, remove, and view member details.
-Borrow and Return Books: Record borrowing and return transactions, with late fees applied automatically.
-Search and Filter: Search books by title or author.
-Data Visualization: Graphical data on borrowing trends using Matplotlib.
-Responsive UI: User-friendly design with HTML, CSS, JavaScript, and Bootstrap.
-
-
-**Requirements
-Make sure you have the following installed:
-
-Python 3.8+
-Flask for the backend
-SQLite as the database
-Matplotlib for data visualization
-HTML, CSS, JavaScript, and Bootstrap for frontend
-
-
-**Sign in with the administrator account you created. Administrators can add librarians from **Staff accounts**. Previously registered accounts start inactive and can be reactivated with a new password using `create-staff --reset`.
-
-Usage
-Access the Application:
-
-Open a web browser and go to http://127.0.0.1:5000.
-Manage Books:
-
-Add, update, or delete books in the library with validation to avoid duplicates.
-Manage Members:
-
-Register or remove members as needed.
-Borrow and Return Books:
-
-Record borrowing and returning of books.
-Late fees are calculated at $1 per day after the due date.
-Search and View Data:
-
-Search books by title or author.
-View borrowing trends and data visualizations.
-
-
-
-
-
+A staff-operated library system for schools, colleges, and libraries. It tracks physical copies, member records, loans, returns, loan rules, and circulation history.
 
 ## Run locally
 
-```sh
-git clone https://github.com/sartaj05/Library-Management-System-Flask-.git
-cd Library-Management-System-Flask-
-python -m venv .venv
-```
-
-Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or
-`source .venv/bin/activate` on macOS or Linux. Then run these commands from the
-repository root.
+Use Python 3.11 or newer. Create a virtual environment with `python -m venv .venv`, then activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -69,30 +13,58 @@ python -m flask --app app create-staff
 python -m flask --app app run
 ```
 
-Usage
-Access the Application:
+Open http://127.0.0.1:5000 and sign in. The default local database is `instance/library.db`. Use `LIBRARY_DATABASE` to select another database.
 
-Open a web browser and go to http://127.0.0.1:5000.
-Manage Books:
+## Staff workflow
 
-Add, update, or delete books in the library with validation to avoid duplicates.
-Manage Members:
+- An administrator creates librarian accounts from **Staff accounts**. Only admins manage accounts, loan rules, imports, copy withdrawals, checkout corrections, and member deactivation.
+- From **Add Book**, add a title and its initial copies. Use **Manage copies** to assign more accession numbers or update shelf locations.
+- Check out by library ID or school ID and copy accession. Return by accession or loan ID. The borrowing history links to loan details, renewals, and audited checkout corrections.
+- **Loan rules** controls lending days, limits, renewals, and fines for General, Student, and Staff memberships. New installations default to 14 days, 5 open loans, 1 renewal, and zero fines. Loan dates follow the server's local calendar.
+- Use **Import records** to preview CSV or Excel .xlsx data before confirming. Import books before copies. Write IDs as text in Excel to keep leading zeros.
+- Member profiles support institutional ID, type, class, section, department, and expiry. Inactive or expired members can return existing loans.
 
-Register or remove members as needed.
-Borrow and Return Books:
+## Deploy one private installation per institution
 
-Record borrowing and returning of books.
-Late fees are calculated at $1 per day after the due date.
-Search and View Data:
+Set a distinct Compose project name per institution. Each project has its own database and backup volumes. Set a unique port for each project on a shared host.
 
-Search books by title or author.
-View borrowing trends and data visualizations.
-Rules and Conditions
-Adding Books: Book names must be unique. Attempting to add a duplicate book will show a validation error.
-Member Registration: Each member has a unique member ID.
-Borrowing and Returning Books: Late fees are automatically calculated if a book is returned late at a rate of $1 per day.
-Data Visualization: The application uses Matplotlib to show borrowing patterns and other insights.
-Responsive Design: The interface is mobile-friendly and adapts to different screen sizes.
+1. Copy `.env.example` to `.env`. Generate a random value for `LIBRARY_SECRET_KEY` with `python -c "import secrets; print(secrets.token_hex(32))"`. Store it privately.
+2. Configure a private HTTPS reverse proxy to the loopback port in `.env`. Require HTTPS for session cookies. Restrict access to the institution's network and apply login request throttling at the proxy. The Compose port binds to `127.0.0.1`. To test on the same machine over HTTP, set `LIBRARY_SECURE_COOKIE=0` for that local test only.
+3. Create the first administrator and start the services.
 
+```sh
+docker compose -p library-school-a run --build --rm web python -m flask --app app create-staff
+docker compose -p library-school-a up --build -d
+```
 
-Run the Project
+The web container runs Waitress. For a native installation, set `LIBRARY_SECRET_KEY`, `LIBRARY_DATABASE`, and `LIBRARY_SECURE_COOKIE=1` and run `python serve.py` behind the same private HTTPS proxy. The default native listener is `127.0.0.1:8000`. The interfaces use Bootstrap and chart assets from CDNs.
+
+### Back up and restore
+
+The Compose backup service takes a checked SQLite snapshot at startup and every 24 hours by default, with `LIBRARY_BACKUP_HOURS` controlling the interval. For a native installation, run `python maintenance.py backup --directory backups --interval-hours 24` as a supervised background service, or schedule the same command without the interval for one backup per invocation.
+
+```sh
+docker compose -p library-school-a cp backup:/backup/. ./backups
+python maintenance.py restore backups/library-TIMESTAMP.sqlite3 --destination instance/restore-test.db
+```
+
+Point a separate test installation at the restored file and verify login, inventory, member records, and open loans. Keep a protected copy of backups outside the deployment host. Restore refuses to replace an existing database. To recover a Compose installation from a snapshot already in its backup volume, stop both services and restore into a new file.
+
+```sh
+docker compose -p library-school-a stop web backup
+docker compose -p library-school-a run --rm web python maintenance.py restore /backup/library-TIMESTAMP.sqlite3 --destination /data/recovered.db
+```
+
+Set `LIBRARY_DATABASE_FILE=recovered.db` in `.env` and start the services again.
+
+### Upgrade from the old repository database
+
+The previously tracked `library.db` is no longer shipped. If you have existing data, copy it into a new instance with `python maintenance.py restore library.db` before initialization. If your new database already exists, choose a different destination and set `LIBRARY_DATABASE` to that file. Run `init-db` to upgrade the restored database.
+
+Previously registered staff start inactive because the old application allowed public signup. After verifying the account owner, provision a new administrator or use `create-staff --reset` to activate a specific legacy account with a new password. Older open loans get a due date 14 days after checkout and a zero fine rate when upgraded.
+
+## Tests
+
+```sh
+python -m unittest discover -s tests -v
+```

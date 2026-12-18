@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-DEFAULT_DATABASE = Path(__file__).with_name("library.db")
+DEFAULT_DATABASE = Path(__file__).parent / "instance" / "library.db"
 
 
 def connect_db(path=None):
@@ -139,6 +139,8 @@ MIGRATIONS = (
 
 
 def create_tables(path=None):
+    path = Path(path or os.environ.get("LIBRARY_DATABASE") or DEFAULT_DATABASE)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with closing(connect_db(path)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()

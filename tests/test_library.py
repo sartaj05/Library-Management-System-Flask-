@@ -10,6 +10,7 @@ from openpyxl import Workbook
 
 from app import app
 from database import add_staff_roles, connect_db, create_tables
+from maintenance import write_snapshot
 
 
 class LibraryTest(unittest.TestCase):
@@ -151,3 +152,30 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(self.post(f"/members/{member_id}/activation", data={"active": "1"}).status_code, 302)
         self.assertEqual(self.post(f"/members/{member_id}/edit", data={**fields, "expires_on": "2000-01-01"}).status_code, 302)
         self.assertEqual(self.post("/borrow", json={"member_id": member_id, "accession": "BOOK-1-002"}).status_code, 409)
+
+
+    def test_backup_and_restore_keep_the_snapshot_and_refuse_overwrite(self):
+        self.add_book_and_members()
+        before = self.post("/borrow", json={"member_id": 1, "book_id": 1})
+        self.assertEqual(before.status_code, 201)
+        snapshot = self.database.with_name("snapshot.db")
+        recovered = self.database.with_name("recovered.db")
+        write_snapshot(self.database, snapshot)
+        self.post("/return", json={"borrow_id": before.json["borrow_id"]})
+        write_snapshot(snapshot, recovered)
+        with closing(connect_db(recovered)) as conn:
+            loan = conn.execute("SELECT return_date FROM borrowing").fetchone()
+            self.assertIsNone(loan["return_date"])
+            self.assertEqual(conn.execute("SELECT status FROM book_copies WHERE copy_id = 1").fetchone()[0], "loaned")
+        with self.assertRaises(FileExistsError):
+            write_snapshot(snapshot, self.database)
+        with self.assertRaises(FileExistsError):
+            write_snapshot(snapshot, recovered)
+
+    def test_public_health_and_protected_chart(self):
+        client = app.test_client()
+        self.assertEqual(client.get("/healthz").status_code, 204)
+        self.assertEqual(client.get("/generate_chart").status_code, 401)
+        chart = self.client.get("/generate_chart")
+        self.assertEqual(chart.mimetype, "image/png")
+        self.assertTrue(chart.data.startswith(b"\x89PNG"))
