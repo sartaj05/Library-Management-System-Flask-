@@ -6,6 +6,7 @@ from flask import Blueprint, abort, current_app, g, redirect, render_template, r
 
 from audit import reason_from_form, staff_event
 from database import connect_db
+from finance import payment_token
 from members import eligibility_error
 from reservations import refresh_title
 from staff import admin_required
@@ -38,14 +39,15 @@ def loan_details(borrow_id):
             SELECT e.*, u.username FROM loan_events e JOIN users u ON u.user_id = e.staff_id
             WHERE e.borrow_id = ? ORDER BY event_id DESC
         """, (borrow_id,)).fetchall()
-        fine = conn.execute("""
-            SELECT f.fees, w.reason, w.waived_at FROM latefee f LEFT JOIN fine_waivers w USING (borrow_id)
-            WHERE f.borrow_id = ?
-        """, (borrow_id,)).fetchone()
+        fine = conn.execute("SELECT * FROM fine_balances WHERE borrow_id = ?", (borrow_id,)).fetchone()
+        payments = conn.execute("""
+            SELECT * FROM fine_payments WHERE borrow_id = ? ORDER BY payment_id DESC
+        """, (borrow_id,)).fetchall()
         member_renewals = conn.execute("""
             SELECT * FROM member_renewals WHERE borrow_id = ? ORDER BY renewal_id DESC
         """, (borrow_id,)).fetchall()
-    return render_template("loan.html", loan=loan, events=events, fine=fine, member_renewals=member_renewals)
+    return render_template("loan.html", loan=loan, events=events, fine=fine, member_renewals=member_renewals,
+                           payments=payments, submission=payment_token())
 
 
 @circulation.post("/loans/<int:borrow_id>/void")

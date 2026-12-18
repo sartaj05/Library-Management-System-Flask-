@@ -28,7 +28,7 @@ def reason_from_form():
 def history():
     page = request.args.get("page", 1, type=int)
     kind = request.args.get("kind", "")
-    if not 1 <= page <= 100000 or kind not in ("", "loan", "fine", "copy", "stocktake"):
+    if not 1 <= page <= 100000 or kind not in ("", "loan", "fine", "copy", "stocktake", "finance"):
         abort(400)
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         events = conn.execute("""
@@ -43,9 +43,10 @@ def history():
 def waive_fine(borrow_id):
     reason = reason_from_form()
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
         changed = conn.execute("""
-            INSERT OR IGNORE INTO fine_waivers (borrow_id, staff_id, reason)
-            SELECT borrow_id, ?, ? FROM latefee WHERE borrow_id = ? AND fees > 0
+            INSERT OR IGNORE INTO fine_waivers (borrow_id, staff_id, reason, waived_cents)
+            SELECT borrow_id, ?, ?, balance_cents FROM fine_balances WHERE borrow_id = ? AND balance_cents > 0
         """, (g.staff["user_id"], reason, borrow_id))
         if not changed.rowcount:
             abort(409, "There is no outstanding fine to waive.")

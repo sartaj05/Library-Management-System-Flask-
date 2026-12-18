@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Fine payment receipt</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    <main class="container py-3">
+        <div class="d-print-none mb-3">
+            {% if g.staff %}<a href="{{ url_for('circulation.loan_details', borrow_id=payment.borrow_id) }}">Back to loan</a>
+            {% else %}<a href="{{ url_for('portal.dashboard') }}">My library account</a>{% endif %}
+            <button class="btn btn-outline-primary ml-3" onclick="window.print()">Print receipt</button>
+        </div>
+        <h1>Library payment receipt {{ payment.payment_id }}</h1>
+        <dl>
+            <dt>Received (UTC)</dt><dd>{{ payment.paid_at }}</dd>
+            <dt>Member</dt><dd>{{ payment.name or "?" }}{% if payment.institution_id %} ? {{ payment.institution_id }}{% endif %}</dd>
+            <dt>Loan</dt><dd>{{ payment.borrow_id }} ? {{ payment.title or "?" }}</dd>
+            <dt>Received by</dt><dd>{{ payment.username }}</dd>
+            <dt>Amount paid</dt><dd>{{ "%.2f" | format(payment.amount_cents / 100) }}</dd>
+            <dt>Payment method</dt><dd>{{ payment.method | capitalize }}</dd>
+            {% if payment.reference %}<dt>Reference</dt><dd>{{ payment.reference }}</dd>{% endif %}
+            <dt>Current outstanding balance</dt><dd>{{ "%.2f" | format(payment.balance_cents / 100) }}</dd>
+        </dl>
+    </main>
+</body>
+</html>

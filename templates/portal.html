@@ -26,7 +26,7 @@
                 <tr>
                     <td>{{ loan.title }}</td><td>{{ loan.due_date or "?" }}</td>
                     <td>{{ "Voided" if loan.voided_at else "Returned" if loan.return_date else "Overdue" if loan.due_date and loan.due_date < today else "Open" }}</td>
-                    <td>{{ "Waived" if loan.waived_at else "%.2f"|format(loan.fees or 0) }}</td>
+                    <td>{{ "Waived" if loan.waived_at else "%.2f"|format((loan.balance_cents or 0)/100) }}</td>
                     <td>{% if eligible and not loan.voided_at and not loan.return_date and loan.due_date and loan.due_date >= today and loan.renewals < loan.renewal_limit %}
                         <form method="post" action="{{ url_for('portal.renew', borrow_id=loan.borrow_id) }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -37,6 +37,10 @@
                 {% else %}<tr><td colspan="5">No loans yet.</td></tr>{% endfor %}
             </tbody>
         </table></div>
+        {% if receipts %}
+        <h2>Payment receipts</h2>
+        <ul>{% for payment in receipts %}<li><a href="{{ url_for('portal.payment_receipt', payment_id=payment.payment_id) }}">Receipt {{ payment.payment_id }}</a> ? {{ "%.2f"|format(payment.amount_cents/100) }}</li>{% endfor %}</ul>
+        {% endif %}
         <h2>Change password</h2>
         <form method="post" action="{{ url_for('portal.password') }}" class="col-md-6 px-0">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

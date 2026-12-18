@@ -7,6 +7,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from circulation import extend_loan
 from database import connect_db
+from finance import receipt_record
 from members import eligibility_error
 from reservations import refresh_title, refresh_waitlists
 
@@ -49,15 +50,18 @@ def dashboard():
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         loans = conn.execute("""
             SELECT l.*, COALESCE(b.title, '(Archived title)') AS title, c.accession,
-                   f.fees, w.waived_at
+                   f.balance_cents, f.waived_at
             FROM borrowing l LEFT JOIN books b USING (book_id)
             LEFT JOIN book_copies c USING (copy_id)
-            LEFT JOIN latefee f USING (borrow_id)
-            LEFT JOIN fine_waivers w USING (borrow_id)
+            LEFT JOIN fine_balances f USING (borrow_id)
             WHERE l.member_id = ? ORDER BY l.borrow_id DESC
         """, (g.member["member_id"],)).fetchall()
-        total = sum(loan["fees"] for loan in loans if loan["fees"] and not loan["waived_at"])
-    return render_template("portal.html", loans=loans, balance=total, today=date.today().isoformat(),
+        total = sum(loan["balance_cents"] or 0 for loan in loans) / 100
+        receipts = conn.execute("""
+            SELECT p.* FROM fine_payments p JOIN borrowing l USING (borrow_id)
+            WHERE l.member_id = ? ORDER BY p.payment_id DESC
+        """, (g.member["member_id"],)).fetchall()
+    return render_template("portal.html", loans=loans, balance=total, receipts=receipts, today=date.today().isoformat(),
                            eligible=not eligibility_error(g.member))
 
 
@@ -166,3 +170,12 @@ def cancel_reservation(reservation_id):
         conn.execute("UPDATE reservations SET status = 'cancelled' WHERE reservation_id = ?", (reservation_id,))
         refresh_title(conn, reservation["book_id"])
     return redirect(url_for("portal.reservations"))
+
+
+@portal.get("/member/payments/<int:payment_id>")
+def payment_receipt(payment_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        payment = receipt_record(conn, payment_id, g.member["member_id"])
+    if payment is None:
+        abort(404)
+    return render_template("receipt.html", payment=payment)

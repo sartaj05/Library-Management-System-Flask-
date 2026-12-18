@@ -12,6 +12,7 @@ from audit import audit
 from catalog import book_metadata, catalog, insert_copy
 from circulation import circulation, record_event
 from database import DEFAULT_DATABASE, MIGRATIONS, connect_db
+from finance import finance, fines_enabled
 from imports import imports
 from labels import labels, scanned_id
 from members import eligibility_error, members
@@ -35,6 +36,7 @@ app.config.update(
 register_staff(app)
 app.register_blueprint(catalog)
 app.register_blueprint(audit)
+app.register_blueprint(finance)
 app.register_blueprint(circulation)
 app.register_blueprint(imports)
 app.register_blueprint(labels)
@@ -54,7 +56,7 @@ def calculate_late_fee(due_date, return_date, daily_fee_cents):
     if not due_date:
         return 0
     days_overdue = (date.fromisoformat(return_date[:10]) - date.fromisoformat(due_date)).days
-    return max(0, days_overdue) * daily_fee_cents / 100
+    return max(0, days_overdue) * daily_fee_cents
 
 
 # Example route for homepage
@@ -213,7 +215,7 @@ def borrow_book():
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             str(member_id), copy["book_id"], copy["copy_id"], now.isoformat(sep=" ", timespec="seconds"),
-            due_date, policy["loan_days"], policy["renewal_limit"], policy["daily_fee_cents"],
+            due_date, policy["loan_days"], policy["renewal_limit"], policy["daily_fee_cents"] if fines_enabled(conn) else 0,
         ))
         conn.execute("UPDATE book_copies SET status = 'loaned' WHERE copy_id = ?", (copy["copy_id"],))
         conn.execute("""
@@ -250,12 +252,16 @@ def return_book():
         if loan is None:
             return jsonify(message="Loan not found or already returned."), 404
         borrow_id = loan["borrow_id"]
-        late_fee = calculate_late_fee(loan["due_date"], return_date, loan["daily_fee_cents"])
+        charge_cents = calculate_late_fee(loan["due_date"], return_date, loan["daily_fee_cents"]) if fines_enabled(conn) else 0
+        late_fee = charge_cents / 100
         conn.execute("UPDATE borrowing SET return_date = ? WHERE borrow_id = ?", (return_date, borrow_id))
         if loan["copy_id"] is not None:
             conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ? AND status = 'loaned'", (loan["copy_id"],))
         if late_fee:
-            conn.execute("INSERT INTO latefee (borrow_id, date, fees) VALUES (?, ?, ?)", (borrow_id, return_date, late_fee))
+            conn.execute(
+                "INSERT INTO latefee (borrow_id, date, fees, charge_cents) VALUES (?, ?, ?, ?)",
+                (borrow_id, return_date, late_fee, charge_cents),
+            )
         refresh_title(conn, loan["book_id"])
         record_event(conn, borrow_id, "Returned")
     return jsonify(message="Book returned successfully.", borrow_date=loan["borrow_date"], return_date=return_date, late_fee=late_fee)
@@ -411,8 +417,8 @@ def get_stats():
 def get_feehistory():
     with closing(get_db_connection()) as conn:
         fees = conn.execute("""
-            SELECT f.*, CASE WHEN w.borrow_id IS NULL THEN 0 ELSE 1 END AS waived
-            FROM latefee f LEFT JOIN fine_waivers w USING (borrow_id) ORDER BY f.date DESC
+            SELECT f.*, charge_cents / 100.0 AS fees, waived_at IS NOT NULL AS waived
+            FROM fine_balances f ORDER BY f.date DESC
         """).fetchall()
     return jsonify([dict(row) for row in fees]), 200
 

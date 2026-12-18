@@ -340,3 +340,28 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(self.post("/stocktaking/1/scan", data={"copy": "LIB-C-1"}).status_code, 409)
         self.assertEqual(self.post("/copies/2/restore", data={"reason": "Repaired"}).status_code, 302)
         self.assertEqual(self.client.get("/books").json[0]["availableCopies"], 2)
+
+    def test_payments_are_idempotent_waive_remainders_and_disable_new_fines(self):
+        self.add_book_and_members()
+        loan = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE borrowing SET due_date = ?, daily_fee_cents = 250 WHERE borrow_id = ?",
+                         ((date.today() - timedelta(days=2)).isoformat(), loan))
+        self.assertEqual(self.post("/return", json={"borrow_id": loan}).json["late_fee"], 5)
+        form = {"amount": "1.25", "method": "cash", "submission": "A" * 32}
+        paid = self.post(f"/loans/{loan}/payments", data=form)
+        self.assertEqual(paid.status_code, 302, paid.text)
+        self.assertEqual(self.post(f"/loans/{loan}/payments", data=form).location, paid.location)
+        self.assertEqual(self.post(f"/loans/{loan}/payments", data={**form, "amount": "4.00", "submission": "B" * 32}).status_code, 409)
+        self.assertIn("1.25", self.client.get(paid.location).text)
+        self.assertEqual(self.post(f"/loans/{loan}/waive-fine", data={"reason": "Approved remainder"}).status_code, 302)
+        balance = self.client.get("/feehistory").json[0]
+        self.assertEqual((balance["paid_cents"], balance["waived_cents"], balance["balance_cents"]), (125, 375, 0))
+        reader, _ = self.member_client(2)
+        self.assertEqual(reader.get("/member/payments/1").status_code, 404)
+        second = self.post("/borrow", json={"member_id": 2, "book_id": 1}).json["borrow_id"]
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE borrowing SET due_date = ?, daily_fee_cents = 100 WHERE borrow_id = ?",
+                         ((date.today() - timedelta(days=1)).isoformat(), second))
+        self.assertEqual(self.post("/fines/settings", data={"enabled": "0"}).status_code, 302)
+        self.assertEqual(self.post("/return", json={"borrow_id": second}).json["late_fee"], 0)

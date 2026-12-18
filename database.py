@@ -271,10 +271,53 @@ def add_stocktaking(conn):
     """)
 
 
+def add_fine_payments(conn):
+    conn.execute("ALTER TABLE latefee ADD COLUMN charge_cents INTEGER")
+    conn.execute("UPDATE latefee SET charge_cents = CAST(ROUND(fees * 100) AS INTEGER)")
+    conn.execute("ALTER TABLE fine_waivers ADD COLUMN waived_cents INTEGER")
+    conn.execute("""
+        UPDATE fine_waivers SET waived_cents = (
+            SELECT charge_cents FROM latefee WHERE latefee.borrow_id = fine_waivers.borrow_id
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE fine_payments (
+            payment_id INTEGER PRIMARY KEY,
+            borrow_id INTEGER NOT NULL REFERENCES latefee(borrow_id),
+            staff_id INTEGER NOT NULL REFERENCES users(user_id),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            method TEXT NOT NULL CHECK (method IN ('cash', 'card', 'bank', 'other')),
+            reference TEXT NOT NULL DEFAULT '',
+            submission TEXT NOT NULL UNIQUE,
+            paid_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("CREATE INDEX fine_payments_by_loan ON fine_payments(borrow_id)")
+    conn.execute("""
+        CREATE TABLE finance_settings (
+            settings_id INTEGER PRIMARY KEY CHECK (settings_id = 1),
+            fines_enabled INTEGER NOT NULL CHECK (fines_enabled IN (0, 1))
+        )
+    """)
+    conn.execute("INSERT INTO finance_settings VALUES (1, 1)")
+    conn.execute("""
+        CREATE VIEW fine_balances AS
+        SELECT f.borrow_id, f.date, COALESCE(f.charge_cents, CAST(ROUND(f.fees * 100) AS INTEGER)) AS charge_cents,
+               COALESCE(p.paid_cents, 0) AS paid_cents, COALESCE(w.waived_cents, 0) AS waived_cents,
+               w.waived_at, w.reason, MAX(0,
+                   COALESCE(f.charge_cents, CAST(ROUND(f.fees * 100) AS INTEGER))
+                   - COALESCE(p.paid_cents, 0) - COALESCE(w.waived_cents, 0)
+               ) AS balance_cents
+        FROM latefee f LEFT JOIN (
+            SELECT borrow_id, SUM(amount_cents) AS paid_cents FROM fine_payments GROUP BY borrow_id
+        ) p USING (borrow_id) LEFT JOIN fine_waivers w USING (borrow_id)
+    """)
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments,
 )
 
 

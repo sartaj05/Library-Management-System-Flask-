@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Fines and payments</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <h1>Fines and payments</h1>
+        {% if g.staff.role == "admin" %}
+        <form method="post" action="{{ url_for('finance.settings') }}" class="mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Generate overdue fines <select name="enabled" class="form-control">
+                <option value="1"{% if enabled %} selected{% endif %}>Enabled</option>
+                <option value="0"{% if not enabled %} selected{% endif %}>Disabled</option>
+            </select></label>
+            <button class="btn btn-primary">Save</button>
+        </form>
+        {% endif %}
+        <p>New fine generation is {{ "enabled" if enabled else "disabled" }}. Existing payments and balances remain on the ledger.</p>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Loan</th><th>Member</th><th>Title</th><th>Charge</th><th>Paid</th><th>Waived</th><th>Outstanding</th></tr></thead>
+            <tbody>{% for fine in items %}
+            <tr><th><a href="{{ url_for('circulation.loan_details', borrow_id=fine.borrow_id) }}">{{ fine.borrow_id }}</a></th><td>{{ fine.name or "?" }}</td><td>{{ fine.title or "?" }}</td>
+            {% for value in (fine.charge_cents, fine.paid_cents, fine.waived_cents, fine.balance_cents) %}<td>{{ "%.2f" | format(value / 100) }}</td>{% endfor %}</tr>
+            {% else %}<tr><td colspan="7">No fines recorded.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </main>
+</body>
+</html>

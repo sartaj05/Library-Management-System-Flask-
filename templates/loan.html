@@ -40,13 +40,29 @@
         {% endif %}
         {% if fine %}
         <h2>Late fine</h2>
-        <p>{{ "%.2f"|format(fine.fees) }}{% if fine.waived_at %} ? Waived on {{ fine.waived_at }} UTC ? {{ fine.reason }}{% endif %}</p>
-        {% if g.staff.role == "admin" and not fine.waived_at %}
+        <p>Charge {{ "%.2f"|format(fine.charge_cents/100) }} ? Paid {{ "%.2f"|format(fine.paid_cents/100) }} ? Waived {{ "%.2f"|format(fine.waived_cents/100) }} ? Outstanding {{ "%.2f"|format(fine.balance_cents/100) }}</p>
+        {% if fine.waived_at %}<p>Waived on {{ fine.waived_at }} UTC ? {{ fine.reason }}</p>{% endif %}
+        {% if payments %}
+        <ul>{% for payment in payments %}<li><a href="{{ url_for('finance.receipt', payment_id=payment.payment_id) }}">Receipt {{ payment.payment_id }}</a> ? {{ "%.2f"|format(payment.amount_cents/100) }} ? {{ payment.method }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if fine.balance_cents %}
+        <form method="post" action="{{ url_for('finance.record_payment', borrow_id=loan.borrow_id) }}" class="form-row mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="submission" value="{{ submission }}">
+            <label class="col-sm">Amount<input name="amount" type="number" min=".01" max="{{ fine.balance_cents/100 }}" step=".01" class="form-control" required></label>
+            <label class="col-sm">Method<select name="method" class="form-control">
+                <option value="cash">Cash</option><option value="card">Card</option><option value="bank">Bank transfer</option><option value="other">Other</option>
+            </select></label>
+            <label class="col-sm">Receipt reference<input name="reference" maxlength="100" class="form-control"></label>
+            <div class="col-auto align-self-end mb-2"><button class="btn btn-outline-primary">Record payment</button></div>
+        </form>
+        {% endif %}
+        {% if g.staff.role == "admin" and fine.balance_cents %}
         <form method="post" action="{{ url_for('audit.waive_fine', borrow_id=loan.borrow_id) }}" class="mb-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label for="waiverReason">Waiver reason</label>
             <input id="waiverReason" name="reason" maxlength="500" class="form-control mb-2" required>
-            <button class="btn btn-outline-danger">Waive fine</button>
+            <button class="btn btn-outline-danger">Waive remaining balance</button>
         </form>
         {% endif %}
         {% endif %}
