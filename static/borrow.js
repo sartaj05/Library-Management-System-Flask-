@@ -35,7 +35,7 @@ async function loadBorrowHistory() {
       data.forEach(borrow => {
           const row = document.createElement('tr');
           row.innerHTML = `
-              <td>${borrow.borrow_id}</td>
+              <td><a href="/loans/${borrow.borrow_id}">${borrow.borrow_id}</a></td>
               <td>${borrow.member_id}</td>
               <td>${escapeHtml(borrow.accession || borrow.book_id)}</td>
               <td>${borrow.borrow_date}</td>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Loan {{ loan.borrow_id }}</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <a href="{{ url_for('history') }}">Borrowing history</a>
+        <h1>Loan {{ loan.borrow_id }}</h1>
+        <dl>
+            <dt>Book</dt><dd>{{ loan.title or loan.book_id }}</dd>
+            <dt>Accession</dt><dd>{{ loan.accession or "Unavailable for this record" }}</dd>
+            <dt>Member</dt><dd>{{ loan.member or loan.member_id }}</dd>
+            <dt>Checked out</dt><dd>{{ loan.borrow_date }}</dd>
+            {% if loan.voided_at %}
+            <dt>Voided</dt><dd>{{ loan.voided_at }} UTC</dd>
+            {% elif loan.return_date %}
+            <dt>Returned</dt><dd>{{ loan.return_date }}</dd>
+            {% endif %}
+        </dl>
+        {% if g.staff.role == "admin" and not loan.return_date and not loan.voided_at %}
+        <form method="post" action="{{ url_for('circulation.void_checkout', borrow_id=loan.borrow_id) }}" class="mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="reason">Correction reason</label>
+            <input id="reason" class="form-control mb-2" name="reason" maxlength="500" required>
+            <button class="btn btn-outline-danger">Void checkout</button>
+        </form>
+        {% endif %}
+        <h2>Loan history</h2>
+        <ul>
+            {% for event in events %}
+            <li>{{ event.event_date }} UTC ? {{ event.action }} ? {{ event.username }}{% if event.note %} ? {{ event.note }}{% endif %}</li>
+            {% else %}
+            <li>No staff events have been recorded for this loan.</li>
+            {% endfor %}
+        </ul>
+    </main>
+</body>
+</html>

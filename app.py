@@ -8,6 +8,7 @@ from flask import Flask, jsonify, render_template, request, send_from_directory
 import matplotlib.pyplot as plt
 
 from catalog import catalog, insert_copy
+from circulation import circulation, record_event
 from database import DEFAULT_DATABASE, connect_db
 from staff import register_staff
 
@@ -23,6 +24,7 @@ app.config.update(
 )
 register_staff(app)
 app.register_blueprint(catalog)
+app.register_blueprint(circulation)
 
 
 def get_db_connection():
@@ -194,27 +196,39 @@ def borrow_book():
             (str(member_id), copy["book_id"], copy["copy_id"], datetime.now().isoformat(sep=" ", timespec="seconds")),
         )
         conn.execute("UPDATE book_copies SET status = 'loaned' WHERE copy_id = ?", (copy["copy_id"],))
+        record_event(conn, loan.lastrowid, "Checked out")
     return jsonify(message="Book borrowed successfully.", borrow_id=loan.lastrowid, accession=copy["accession"]), 201
 
 
 @app.post("/return")
 def return_book():
     data = request.get_json(silent=True)
-    if not isinstance(data, dict) or not str(data.get("borrow_id")).isdigit():
-        return jsonify(message="Enter a valid loan ID."), 400
-    borrow_id = str(data["borrow_id"])
+    reference = data.get("borrow_id") if isinstance(data, dict) else None
+    accession = data.get("accession") if isinstance(data, dict) else None
+    if not str(reference).isdigit() and not (isinstance(accession, str) and accession.strip()):
+        return jsonify(message="Enter a loan ID or copy accession number."), 400
+
     return_date = datetime.now().isoformat(sep=" ", timespec="seconds")
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
-        loan = conn.execute("SELECT * FROM borrowing WHERE borrow_id = ? AND return_date IS NULL", (borrow_id,)).fetchone()
+        open_loan = "SELECT l.* FROM borrowing l WHERE l.return_date IS NULL AND l.voided_at IS NULL"
+        if isinstance(accession, str) and accession.strip():
+            loan = conn.execute(
+                open_loan + " AND l.copy_id = (SELECT copy_id FROM book_copies WHERE accession = ?)",
+                (accession.strip(),),
+            ).fetchone()
+        else:
+            loan = conn.execute(open_loan + " AND l.borrow_id = ?", (str(reference),)).fetchone()
         if loan is None:
             return jsonify(message="Loan not found or already returned."), 404
+        borrow_id = loan["borrow_id"]
         late_fee = calculate_late_fee(loan["borrow_date"], return_date)
         conn.execute("UPDATE borrowing SET return_date = ? WHERE borrow_id = ?", (return_date, borrow_id))
         if loan["copy_id"] is not None:
             conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ?", (loan["copy_id"],))
         if late_fee:
             conn.execute("INSERT INTO latefee (borrow_id, date, fees) VALUES (?, ?, ?)", (borrow_id, return_date, late_fee))
+        record_event(conn, borrow_id, "Returned")
     return jsonify(message="Book returned successfully.", borrow_date=loan["borrow_date"], return_date=return_date, late_fee=late_fee)
 
 
@@ -226,7 +240,7 @@ def get_borrowing_history():
     try:
         # Query to retrieve borrowing history, including return dates
         cursor.execute('''
-            SELECT borrow_id, member_id, book_id, borrow_date, return_date
+            SELECT borrow_id, member_id, book_id, borrow_date, return_date, voided_at
             FROM borrowing
             ORDER BY borrow_date DESC
         ''')
@@ -252,6 +266,7 @@ def borrow_history():
     cursor.execute("""
         SELECT borrowing.*, book_copies.accession FROM borrowing
         LEFT JOIN book_copies USING (copy_id)
+        WHERE borrowing.return_date IS NULL AND borrowing.voided_at IS NULL
         ORDER BY borrow_id DESC
     """)
     borrow_history = cursor.fetchall()
@@ -272,6 +287,7 @@ def borrowing_stats():
     cursor.execute("""
         SELECT strftime('%Y-%m', borrow_date) AS borrow_month, COUNT(*) AS borrow_count 
         FROM borrowing 
+        WHERE voided_at IS NULL
         GROUP BY borrow_month 
         ORDER BY borrow_month
     """)
@@ -295,6 +311,7 @@ def generate_chart():
     cursor.execute("""
         SELECT strftime('%Y-%m', borrow_date) AS borrow_month, COUNT(*) AS borrow_count 
         FROM borrowing 
+        WHERE voided_at IS NULL
         GROUP BY borrow_month 
         ORDER BY borrow_month
     """)
@@ -326,7 +343,7 @@ def borrowing_history():
 
     # Query for borrowing history
     cursor.execute("""
-        SELECT borrow_id, member_id, book_id, borrow_date, return_date 
+        SELECT borrow_id, member_id, book_id, borrow_date, return_date, voided_at
         FROM borrowing 
         ORDER BY borrow_date DESC
     """)
@@ -358,7 +375,7 @@ def get_stats():
         stats['total_members'] = cursor.fetchone()['total_members']
 
         # Query borrowed books (not returned)
-        cursor.execute("SELECT COUNT(*) AS borrowed_books FROM borrowing WHERE return_date IS NULL")
+        cursor.execute("SELECT COUNT(*) AS borrowed_books FROM borrowing WHERE return_date IS NULL AND voided_at IS NULL")
         stats['borrowed_books'] = cursor.fetchone()['borrowed_books']
 
         # Query returned books
@@ -380,19 +397,6 @@ def get_feehistory():
     
     return jsonify([dict(row) for row in fees]), 200
 
-@app.route('/removehistory/<int:borrow_id>', methods=['DELETE'])
-def remove_history(borrow_id):
-    conn = get_db_connection()
-    try:
-        conn.execute('DELETE FROM latefee WHERE borrow_id = ?', (borrow_id,))
-        conn.commit()
-        return jsonify({'message': 'History removed successfully'}), 200
-    except Exception as e:
-        print(f'Error removing History: {e}')
-        return jsonify({'error': 'Error removing History'}), 500
-    finally:
-        conn.close()
-        
 
 if __name__ == "__main__":
     app.run()

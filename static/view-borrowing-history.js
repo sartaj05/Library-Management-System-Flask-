@@ -12,11 +12,11 @@ async function fetchBorrowingHistory() {
       historyData.forEach(record => {
           const row = document.createElement("tr");
           row.innerHTML = `
-              <td>${record.borrow_id}</td>
+              <td><a href="/loans/${record.borrow_id}">${record.borrow_id}</a></td>
               <td>${record.member_id}</td>
               <td>${record.book_id}</td>
               <td>${record.borrow_date}</td>
-              <td>${record.return_date || 'Not Returned'}</td>
+              <td>${record.voided_at ? 'Voided' : (record.return_date || 'Open')}</td>
           `;
           tableBody.appendChild(row);
       });

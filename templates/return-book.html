@@ -118,22 +118,12 @@
           <!-- Return Book Form -->
           <form id="returnBookForm" onsubmit="return returnBook(event)">
             <div class="form-group">
-              <label for="borrowId">Borrow ID</label>
-              <input
-                type="number"
-                class="form-control"
-                id="borrowId"
-                required
-              />
-            </div>
-            <div class="form-group">
-              <label for="returnDate">Return Date</label>
-              <input
-                type="date"
-                class="form-control"
-                id="returnDate"
-                required
-              />
+              <label for="returnReference">Identify the loan</label>
+              <select id="returnMode" aria-label="Return lookup" class="form-control mb-2">
+                <option value="accession">Copy accession</option>
+                <option value="borrow_id">Loan ID</option>
+              </select>
+              <input type="text" class="form-control" id="returnReference" required />
             </div>
             <button type="submit" class="btn btn-primary">Return Book</button>
           </form>
@@ -142,7 +132,7 @@
           
 
           <!-- Returned Books Table -->
-          <h2 class="mt-5">Returned Books</h2>
+          <h2 class="mt-5">Recorded late fees</h2>
           <div class="card">
             <div class="card-body">
               <table class="table table-striped mt-3">
@@ -151,7 +141,6 @@
                     <th>Borrow ID</th>
                     <th>Return Date</th>
                     <th>Fee</th>
-                    <th>Remove</th>
                   </tr>
                 </thead>
                 <tbody id="returnTableBody">

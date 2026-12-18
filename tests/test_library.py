@@ -70,3 +70,14 @@ class LibraryTest(unittest.TestCase):
             copies = conn.execute("SELECT status FROM book_copies ORDER BY copy_id").fetchall()
             self.assertEqual([row["status"] for row in copies], ["loaned", "available"])
             self.assertEqual(conn.execute("SELECT copy_id FROM borrowing").fetchone()[0], 1)
+
+    def test_void_checkout_keeps_history_and_releases_copy(self):
+        self.add_book_and_members()
+        loan = self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001"}).json["borrow_id"]
+        self.assertEqual(self.post(f"/loans/{loan}/void", data={"reason": "Wrong member"}).status_code, 302)
+        self.assertEqual(self.post(f"/loans/{loan}/void", data={"reason": "Repeated"}).status_code, 409)
+        self.assertEqual(self.post("/return", json={"borrow_id": loan}).status_code, 404)
+        self.assertIn("Wrong member", self.client.get(f"/loans/{loan}").text)
+        self.assertEqual(self.post("/borrow", json={"member_id": 2, "accession": "BOOK-1-001"}).status_code, 201)
+        self.assertEqual(self.post("/return", json={"accession": "BOOK-1-001"}).status_code, 200)
+        self.assertEqual(self.post("/return", json={"accession": "BOOK-1-001"}).status_code, 404)

@@ -56,7 +56,27 @@ def add_book_copies(conn):
                 )
 
 
-MIGRATIONS = (add_staff_roles, add_book_copies)
+def add_circulation_history(conn):
+    conn.execute("ALTER TABLE borrowing ADD COLUMN voided_at TEXT")
+    conn.execute("DROP INDEX one_live_loan_per_copy")
+    conn.execute("""
+        CREATE UNIQUE INDEX one_live_loan_per_copy ON borrowing(copy_id)
+        WHERE return_date IS NULL AND voided_at IS NULL AND copy_id IS NOT NULL
+    """)
+    conn.execute("""
+        CREATE TABLE loan_events (
+            event_id INTEGER PRIMARY KEY,
+            borrow_id INTEGER NOT NULL REFERENCES borrowing(borrow_id),
+            staff_id INTEGER NOT NULL REFERENCES users(user_id),
+            action TEXT NOT NULL,
+            event_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            note TEXT NOT NULL DEFAULT ''
+        )
+    """)
+    conn.execute("CREATE INDEX events_by_loan ON loan_events(borrow_id, event_id)")
+
+
+MIGRATIONS = (add_staff_roles, add_book_copies, add_circulation_history)
 
 
 def create_tables(path=None):
