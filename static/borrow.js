@@ -2,6 +2,7 @@ async function borrowBook(event) {
   event.preventDefault(); // Prevent default form submission
   const memberId = document.getElementById("memberId").value;
   const memberLookup = document.getElementById("memberLookup").value;
+  const copyLookup = document.getElementById("copyLookup").value;
   const accession = document.getElementById("accession").value;
 
   try {
@@ -10,14 +11,16 @@ async function borrowBook(event) {
           headers: {
               'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ [memberLookup]: memberId, accession })
+          body: JSON.stringify({ [memberLookup]: memberId, [copyLookup]: accession })
       });
 
       if (response.ok) {
           const loan = await response.json();
           alert('Book borrowed. Due ' + loan.due_date + '.');
           loadBorrowHistory(); // Refresh the borrow history table
-          document.getElementById("borrowBookForm").reset(); // Clear the form
+          document.getElementById("memberId").value = "";
+          document.getElementById("accession").value = "";
+          document.getElementById("memberId").focus();
       } else {
           alert((await response.json()).message);
       }
@@ -52,3 +55,10 @@ async function loadBorrowHistory() {
 
 // Load borrow history when the page loads
 window.onload = loadBorrowHistory;
+
+document.getElementById("memberId").addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        document.getElementById("accession").focus();
+    }
+});

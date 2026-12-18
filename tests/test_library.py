@@ -179,3 +179,14 @@ class LibraryTest(unittest.TestCase):
         chart = self.client.get("/generate_chart")
         self.assertEqual(chart.mimetype, "image/png")
         self.assertTrue(chart.data.startswith(b"\x89PNG"))
+
+    def test_barcode_scan_and_print(self):
+        self.add_book_and_members()
+        self.assertIn("LIB-C-1", self.client.get("/labels?book_id=1").text)
+        self.assertIn("LIB-M-1", self.client.get("/labels?kind=member&item=1").text)
+        self.assertEqual(self.client.get("/labels/copy/1.svg").mimetype, "image/svg+xml")
+        invalid = self.post("/borrow", json={"member_label": "LIB-C-1", "copy_label": "LIB-C-1"})
+        self.assertEqual(invalid.status_code, 400)
+        checkout = self.post("/borrow", json={"member_label": "LIB-M-1", "copy_label": "LIB-C-1"})
+        self.assertEqual(checkout.status_code, 201, checkout.text)
+        self.assertEqual(self.post("/return", json={"copy_label": "LIB-C-1"}).status_code, 200)

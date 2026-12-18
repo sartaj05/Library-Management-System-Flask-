@@ -12,7 +12,8 @@ async function returnBook(event) {
         const body = await response.json();
         alert(body.message || body.error);
         if (response.ok) {
-            form.reset();
+            form.querySelector("#returnReference").value = "";
+            form.querySelector("#returnReference").focus();
             await loadFees();
         }
     } catch (error) {

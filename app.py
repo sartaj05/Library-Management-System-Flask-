@@ -12,6 +12,7 @@ from catalog import catalog, insert_copy
 from circulation import circulation, record_event
 from database import DEFAULT_DATABASE, MIGRATIONS, connect_db
 from imports import imports
+from labels import labels, scanned_id
 from members import eligibility_error, members
 from staff import register_staff
 
@@ -29,6 +30,7 @@ register_staff(app)
 app.register_blueprint(catalog)
 app.register_blueprint(circulation)
 app.register_blueprint(imports)
+app.register_blueprint(labels)
 app.register_blueprint(members)
 
 
@@ -124,6 +126,13 @@ def borrow_book():
     if not isinstance(data, dict):
         return jsonify(message="Enter a member ID and accession number."), 400
     member_id = data.get("member_id")
+    if "member_label" in data:
+        member_id = scanned_id("member", data["member_label"])
+        if member_id is None:
+            return jsonify(message="Scan a valid library member card."), 400
+    copy_id = scanned_id("copy", data.get("copy_label"))
+    if "copy_label" in data and copy_id is None:
+        return jsonify(message="Scan a valid library copy label."), 400
     institution_id = data.get("institution_id", "")
     accession = data.get("accession", "")
     book_id = data.get("book_id")
@@ -152,7 +161,9 @@ def borrow_book():
         """, (str(member_id),)).fetchone()[0]
         if open_loans >= policy["loan_limit"]:
             return jsonify(message="This member has reached their open loan limit."), 409
-        if accession.strip():
+        if copy_id is not None:
+            copy = conn.execute("SELECT * FROM book_copies WHERE copy_id = ?", (copy_id,)).fetchone()
+        elif accession.strip():
             copy = conn.execute(
                 "SELECT * FROM book_copies WHERE accession = ?", (accession.strip(),)
             ).fetchone()
@@ -187,14 +198,17 @@ def return_book():
     data = request.get_json(silent=True)
     reference = data.get("borrow_id") if isinstance(data, dict) else None
     accession = data.get("accession") if isinstance(data, dict) else None
-    if not str(reference).isdigit() and not (isinstance(accession, str) and accession.strip()):
+    copy_id = scanned_id("copy", data.get("copy_label")) if isinstance(data, dict) else None
+    if copy_id is None and not str(reference).isdigit() and not (isinstance(accession, str) and accession.strip()):
         return jsonify(message="Enter a loan ID or copy accession number."), 400
 
     return_date = datetime.now().isoformat(sep=" ", timespec="seconds")
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         open_loan = "SELECT l.* FROM borrowing l WHERE l.return_date IS NULL AND l.voided_at IS NULL"
-        if isinstance(accession, str) and accession.strip():
+        if copy_id is not None:
+            loan = conn.execute(open_loan + " AND l.copy_id = ?", (copy_id,)).fetchone()
+        elif isinstance(accession, str) and accession.strip():
             loan = conn.execute(
                 open_loan + " AND l.copy_id = (SELECT copy_id FROM book_copies WHERE accession = ?)",
                 (accession.strip(),),
