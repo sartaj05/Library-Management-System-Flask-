@@ -30,7 +30,7 @@ async function loadFees() {
         table.replaceChildren();
         for (const fee of fees) {
             const row = table.insertRow();
-            for (const value of [fee.borrow_id, fee.date, fee.fees]) {
+            for (const value of [fee.borrow_id, fee.date, fee.fees, fee.waived ? "Waived" : "Outstanding"]) {
                 row.insertCell().textContent = value;
             }
         }

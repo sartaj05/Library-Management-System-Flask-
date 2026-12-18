@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Staff audit log</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <a href="{{ url_for('index') }}">Dashboard</a>
+        <h1>Staff audit log</h1>
+        <form method="get" class="form-inline mb-3">
+            <label class="mr-2">Record <select name="kind" class="form-control ml-2">
+                {% for value in ("", "loan", "fine", "copy") %}
+                <option value="{{ value }}"{% if value == kind %} selected{% endif %}>{{ value|capitalize or "All records" }}</option>
+                {% endfor %}
+            </select></label>
+            <button class="btn btn-outline-primary">Filter</button>
+        </form>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Time (UTC)</th><th>Staff member</th><th>Action</th><th>Record</th><th>Reason</th></tr></thead>
+            <tbody>
+                {% for event in events %}
+                <tr><td>{{ event.event_date }}</td><td>{{ event.username }}</td><td>{{ event.action }}</td><td>
+                    {% if event.record_kind in ("loan", "fine") %}<a href="{{ url_for('circulation.loan_details', borrow_id=event.record_id) }}">{{ event.record_kind }} {{ event.record_id }}</a>
+                    {% else %}{{ event.record_kind }} {{ event.record_id }}{% endif %}
+                </td><td>{{ event.reason }}</td></tr>
+                {% else %}<tr><td colspan="5">No matching events.</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+        {% if page > 1 %}<a href="{{ url_for('audit.history', kind=kind, page=page-1) }}">Previous page</a>{% endif %}
+        {% if more %}<a href="{{ url_for('audit.history', kind=kind, page=page+1) }}">Next page</a>{% endif %}
+    </main>
+</body>
+</html>

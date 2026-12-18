@@ -38,6 +38,18 @@
             <button class="btn btn-outline-danger">Void checkout</button>
         </form>
         {% endif %}
+        {% if fine %}
+        <h2>Late fine</h2>
+        <p>{{ "%.2f"|format(fine.fees) }}{% if fine.waived_at %} ? Waived on {{ fine.waived_at }} UTC ? {{ fine.reason }}{% endif %}</p>
+        {% if g.staff.role == "admin" and not fine.waived_at %}
+        <form method="post" action="{{ url_for('audit.waive_fine', borrow_id=loan.borrow_id) }}" class="mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="waiverReason">Waiver reason</label>
+            <input id="waiverReason" name="reason" maxlength="500" class="form-control mb-2" required>
+            <button class="btn btn-outline-danger">Waive fine</button>
+        </form>
+        {% endif %}
+        {% endif %}
         <h2>Loan history</h2>
         <ul>
             {% for event in events %}

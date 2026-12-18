@@ -8,6 +8,7 @@ from secrets import token_hex
 from flask import Flask, jsonify, render_template, request, send_file
 from matplotlib.figure import Figure
 
+from audit import audit
 from catalog import catalog, insert_copy
 from circulation import circulation, record_event
 from database import DEFAULT_DATABASE, MIGRATIONS, connect_db
@@ -29,6 +30,7 @@ app.config.update(
 )
 register_staff(app)
 app.register_blueprint(catalog)
+app.register_blueprint(audit)
 app.register_blueprint(circulation)
 app.register_blueprint(imports)
 app.register_blueprint(labels)
@@ -223,7 +225,7 @@ def return_book():
         late_fee = calculate_late_fee(loan["due_date"], return_date, loan["daily_fee_cents"])
         conn.execute("UPDATE borrowing SET return_date = ? WHERE borrow_id = ?", (return_date, borrow_id))
         if loan["copy_id"] is not None:
-            conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ?", (loan["copy_id"],))
+            conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ? AND status = 'loaned'", (loan["copy_id"],))
         if late_fee:
             conn.execute("INSERT INTO latefee (borrow_id, date, fees) VALUES (?, ?, ?)", (borrow_id, return_date, late_fee))
         record_event(conn, borrow_id, "Returned")
@@ -378,10 +380,11 @@ def get_stats():
         
 @app.route('/feehistory', methods=['GET'])
 def get_feehistory():
-    conn = get_db_connection()
-    fees = conn.execute('SELECT * FROM latefee').fetchall()
-    conn.close()
-    
+    with closing(get_db_connection()) as conn:
+        fees = conn.execute("""
+            SELECT f.*, CASE WHEN w.borrow_id IS NULL THEN 0 ELSE 1 END AS waived
+            FROM latefee f LEFT JOIN fine_waivers w USING (borrow_id) ORDER BY f.date DESC
+        """).fetchall()
     return jsonify([dict(row) for row in fees]), 200
 
 

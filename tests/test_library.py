@@ -207,3 +207,22 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual(deliver_reminders(self.database, today, send), (2, 0))
             self.assertEqual(deliver_reminders(self.database, today, send), (0, 0))
             self.assertEqual({args.args[0] for args in send.call_args_list}, {"one@example.test", "two@example.test"})
+
+    def test_staff_audit_keeps_fines_and_lost_copies_out_of_circulation(self):
+        self.add_book_and_members()
+        loan = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        self.assertEqual(self.post("/copies/1/lost", data={"reason": "Inventory confirmed missing"}).status_code, 302)
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute(
+                "UPDATE borrowing SET due_date = ?, daily_fee_cents = 100 WHERE borrow_id = ?",
+                ((date.today() - timedelta(days=2)).isoformat(), loan),
+            )
+        self.assertEqual(self.post("/return", json={"borrow_id": loan}).json["late_fee"], 2)
+        self.assertEqual(self.post(f"/loans/{loan}/waive-fine", data={"reason": "Approved correction"}).status_code, 302)
+        self.assertEqual(self.post(f"/loans/{loan}/waive-fine", data={"reason": "Retry"}).status_code, 409)
+        self.assertEqual(self.client.get("/feehistory").json[0]["waived"], 1)
+        self.assertEqual(self.client.get("/feehistory").json[0]["fees"], 2)
+        self.assertEqual(self.client.get("/books").json[0]["availableCopies"], 1)
+        page = self.client.get("/staff/audit").text
+        for entry in ("Checked out", "Returned", "Inventory confirmed missing", "Approved correction", "Admin"):
+            self.assertIn(entry, page)

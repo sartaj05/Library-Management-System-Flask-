@@ -1,0 +1,71 @@
+from contextlib import closing
+
+from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
+
+from database import connect_db
+from staff import admin_required
+
+audit = Blueprint("audit", __name__)
+
+
+def staff_event(conn, action, record_kind, record_id, reason):
+    conn.execute(
+        "INSERT INTO staff_audit (staff_id, action, record_kind, record_id, reason) VALUES (?, ?, ?, ?, ?)",
+        (g.staff["user_id"], action, record_kind, record_id, reason),
+    )
+
+
+def reason_from_form():
+    reason = request.form.get("reason", "").strip()
+    if not 1 <= len(reason) <= 500:
+        abort(400, "Enter a reason of 1 to 500 characters.")
+    return reason
+
+
+@audit.get("/staff/audit")
+@admin_required
+def history():
+    page = request.args.get("page", 1, type=int)
+    kind = request.args.get("kind", "")
+    if not 1 <= page <= 100000 or kind not in ("", "loan", "fine", "copy"):
+        abort(400)
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        events = conn.execute("""
+            SELECT a.*, u.username FROM staff_audit a JOIN users u ON u.user_id = a.staff_id
+            WHERE (? = '' OR a.record_kind = ?) ORDER BY a.audit_id DESC LIMIT 51 OFFSET ?
+        """, (kind, kind, (page - 1) * 50)).fetchall()
+    return render_template("audit.html", events=events[:50], more=len(events) > 50, page=page, kind=kind)
+
+
+@audit.post("/loans/<int:borrow_id>/waive-fine")
+@admin_required
+def waive_fine(borrow_id):
+    reason = reason_from_form()
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        changed = conn.execute("""
+            INSERT OR IGNORE INTO fine_waivers (borrow_id, staff_id, reason)
+            SELECT borrow_id, ?, ? FROM latefee WHERE borrow_id = ? AND fees > 0
+        """, (g.staff["user_id"], reason, borrow_id))
+        if not changed.rowcount:
+            abort(409, "There is no outstanding fine to waive.")
+        staff_event(conn, "Fine waived", "fine", borrow_id, reason)
+    return redirect(url_for("circulation.loan_details", borrow_id=borrow_id))
+
+
+@audit.post("/copies/<int:copy_id>/lost")
+@admin_required
+def mark_lost(copy_id):
+    reason = reason_from_form()
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        copy = conn.execute("SELECT book_id, status FROM book_copies WHERE copy_id = ?", (copy_id,)).fetchone()
+        if copy is None:
+            abort(404)
+        if copy["status"] == "withdrawn":
+            abort(409, "This copy is already out of circulation.")
+        conn.execute(
+            "UPDATE book_copies SET status = 'withdrawn', lost_at = CURRENT_TIMESTAMP WHERE copy_id = ?",
+            (copy_id,),
+        )
+        staff_event(conn, "Copy marked lost", "copy", copy_id, reason)
+    return redirect(url_for("catalog.copies", book_id=copy["book_id"]))

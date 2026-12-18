@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
+from audit import reason_from_form, staff_event
 from database import connect_db
 from members import eligibility_error
 from staff import admin_required
@@ -16,6 +17,7 @@ def record_event(conn, borrow_id, action, note=""):
         "INSERT INTO loan_events (borrow_id, staff_id, action, note) VALUES (?, ?, ?, ?)",
         (borrow_id, g.staff["user_id"], action, note),
     )
+    staff_event(conn, action, "loan", borrow_id, note or action)
 
 
 @circulation.get("/loans/<int:borrow_id>")
@@ -35,15 +37,17 @@ def loan_details(borrow_id):
             SELECT e.*, u.username FROM loan_events e JOIN users u ON u.user_id = e.staff_id
             WHERE e.borrow_id = ? ORDER BY event_id DESC
         """, (borrow_id,)).fetchall()
-    return render_template("loan.html", loan=loan, events=events)
+        fine = conn.execute("""
+            SELECT f.fees, w.reason, w.waived_at FROM latefee f LEFT JOIN fine_waivers w USING (borrow_id)
+            WHERE f.borrow_id = ?
+        """, (borrow_id,)).fetchone()
+    return render_template("loan.html", loan=loan, events=events, fine=fine)
 
 
 @circulation.post("/loans/<int:borrow_id>/void")
 @admin_required
 def void_checkout(borrow_id):
-    note = request.form.get("reason", "").strip()
-    if not 1 <= len(note) <= 500:
-        abort(400, "Enter a correction reason of 1 to 500 characters.")
+    note = reason_from_form()
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         loan = conn.execute(
@@ -54,7 +58,7 @@ def void_checkout(borrow_id):
             abort(409, "Only an open checkout can be voided.")
         conn.execute("UPDATE borrowing SET voided_at = CURRENT_TIMESTAMP WHERE borrow_id = ?", (borrow_id,))
         if loan["copy_id"] is not None:
-            conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ?", (loan["copy_id"],))
+            conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ? AND status = 'loaned'", (loan["copy_id"],))
         record_event(conn, borrow_id, "Checkout voided", note)
     return redirect(url_for("circulation.loan_details", borrow_id=borrow_id))
 

@@ -153,9 +153,37 @@ def add_reminders(conn):
     """)
 
 
+def add_staff_audit(conn):
+    conn.execute("ALTER TABLE book_copies ADD COLUMN lost_at TEXT")
+    conn.execute("""
+        CREATE TABLE fine_waivers (
+            borrow_id INTEGER PRIMARY KEY REFERENCES latefee(borrow_id),
+            staff_id INTEGER NOT NULL REFERENCES users(user_id),
+            reason TEXT NOT NULL,
+            waived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE staff_audit (
+            audit_id INTEGER PRIMARY KEY,
+            staff_id INTEGER NOT NULL REFERENCES users(user_id),
+            action TEXT NOT NULL,
+            record_kind TEXT NOT NULL,
+            record_id INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            event_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("""
+        INSERT INTO staff_audit (staff_id, action, record_kind, record_id, reason, event_date)
+        SELECT staff_id, action, 'loan', borrow_id, COALESCE(NULLIF(note, ''), action), event_date
+        FROM loan_events ORDER BY event_id
+    """)
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
-    add_member_profiles, add_reminders,
+    add_member_profiles, add_reminders, add_staff_audit,
 )
 
 
