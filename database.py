@@ -122,8 +122,19 @@ def add_import_batches(conn):
     conn.execute("CREATE INDEX import_expiration ON import_batches(expires_at)")
 
 
+def add_member_profiles(conn):
+    conn.execute("ALTER TABLE members ADD COLUMN institution_id TEXT COLLATE NOCASE")
+    conn.execute("ALTER TABLE members ADD COLUMN class_name TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE members ADD COLUMN section TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE members ADD COLUMN department TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE members ADD COLUMN expires_on TEXT")
+    conn.execute("ALTER TABLE members ADD COLUMN active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))")
+    conn.execute("CREATE UNIQUE INDEX unique_institution_id ON members(institution_id)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
+    add_member_profiles,
 )
 
 

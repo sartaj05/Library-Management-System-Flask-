@@ -1,117 +1,54 @@
-// Function to add a new member
+let members = [];
+
 async function addMember(event) {
-    event.preventDefault(); // Prevent default form submission
-
-    const memberName = document.getElementById("memberName").value;
-    const memberEmail = document.getElementById("memberEmail").value;
-    const errorMessage = document.getElementById('error-message');
-
-    // Clear previous error message
-    errorMessage.style.display = 'none';
-    errorMessage.textContent = '';
-
-    // Check if form fields are empty
-    if (!memberName || !memberEmail) {
-        errorMessage.style.display = 'block';
-        errorMessage.textContent = 'Please fill in both name and email.';
-        return;
-    }
-
-    const formData = new FormData();
-    formData.append('memberName', memberName);
-    formData.append('memberEmail', memberEmail);
-    formData.append('member_type', document.getElementById('memberType').value);
-
+    event.preventDefault();
+    const form = event.currentTarget;
     try {
-        // Send the form data via POST request
-        let response = await staffFetch('/addmember', {
-            method: 'POST',
-            body: formData
-        });
-
-        // Parse the response as JSON
+        const response = await staffFetch('/addmember', { method: 'POST', body: new FormData(form) });
         const result = await response.json();
-
-        // Check if the response is not OK
-        if (!response.ok) {
-            throw new Error(result.error || 'An unknown error occurred');
+        alert(result.message || result.error);
+        if (response.ok) {
+            form.reset();
+            await fetchMembers();
         }
-
-        // Success: Show success message and refresh the member list
-        alert(result.message || 'Member added successfully!');
-        fetchMembers(); // Refresh the members list after adding
-        document.getElementById("registerMemberForm").reset(); // Clear the form fields
-    } catch (error) {
-        console.error('Error adding member:', error);
-
-        // Display error on the frontend
-        errorMessage.style.display = 'block';
-        errorMessage.textContent = error.message || 'Failed to add member';
+    } catch {
+        alert('Unable to save the member.');
     }
 }
 
-// Function to fetch and display all members
+function searchMembers() {
+    const query = document.getElementById('searchInput').value.trim().toLowerCase();
+    const table = document.getElementById('memberTableBody');
+    table.replaceChildren();
+    for (const member of members) {
+        const searchFields = [member.member_id, member.institution_id, member.name, member.email,
+            member.member_type, member.class_name, member.section, member.department];
+        if (!searchFields.some(value => String(value ?? '').toLowerCase().includes(query))) continue;
+        const row = table.insertRow();
+        const dates = new Date();
+        const today = [dates.getFullYear(), String(dates.getMonth() + 1).padStart(2, '0'),
+            String(dates.getDate()).padStart(2, '0')].join('-');
+        const status = member.active ? (member.expires_on && member.expires_on < today ? 'Expired' : 'Active') : 'Inactive';
+        for (const value of [member.member_id, member.institution_id, member.name, member.member_type,
+            [member.class_name, member.section].filter(Boolean).join(' / '), member.department, member.expires_on, status]) {
+            row.insertCell().textContent = value ?? '';
+        }
+        const edit = document.createElement('a');
+        edit.textContent = 'Edit';
+        edit.href = '/members/' + member.member_id + '/edit';
+        row.insertCell().append(edit);
+    }
+}
+
 async function fetchMembers() {
     try {
-        let response = await fetch('/members');
-        if (!response.ok) throw new Error('Network response was not ok');
-        const members = await response.json();
-        displayMembers(members);
-    } catch (error) {
-        console.error('Error fetching members:', error);
-        alert('Error fetching members: ' + error.message);
+        const response = await fetch('/members');
+        if (!response.ok) throw new Error('Could not load members');
+        members = await response.json();
+        searchMembers();
+    } catch {
+        alert('Unable to load members.');
     }
 }
 
-// Function to display members in the table
-function displayMembers(members) {
-    const tableBody = document.getElementById("memberTableBody");
-    tableBody.innerHTML = ""; // Clear existing rows
-
-    members.forEach(member => {
-        const newRow = tableBody.insertRow();
-        newRow.innerHTML = `
-            <td>${member.member_id}</td>
-            <td>${escapeHtml(member.name)}</td>
-            <td>${escapeHtml(member.email)}</td>
-            <td>
-                <button class="btn btn-danger btn-sm" onclick="removeMember(${member.member_id})">Remove</button>
-            </td>
-        `;
-    });
-}
-
-// Function to remove a member
-async function removeMember(memberId) {
-    if (confirm("Are you sure you want to remove this member?")) {
-        try {
-            let response = await staffFetch(`/removemember/${memberId}`, {
-                method: 'DELETE',
-            });
-
-            // Check if the response was successful
-            if (!response.ok) throw new Error('Network response was not ok');
-            
-            alert('Member removed successfully!');
-            fetchMembers(); // Refresh the members list after removal
-        } catch (error) {
-            console.error('Error removing member:', error);
-            alert('Error removing member: ' + error.message);
-        }
-    }
-}
-function searchMembers() {
-    const searchInput = document.getElementById("searchInput").value.toLowerCase();
-    fetch('/members')
-        .then(response => response.json())
-        .then(data => {
-            const filteredMembers = data.filter(member => 
-                member.name.toLowerCase().includes(searchInput) || 
-                member.email.toLowerCase().includes(searchInput)
-            );
-            displayMembers(filteredMembers ); // Display filtered books
-        })
-        .catch(error => console.error('Error searching members:', error));
-}
-// Fetch members when the page loads
-window.onload = fetchMembers;
+window.addEventListener('load', fetchMembers);

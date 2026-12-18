@@ -2,6 +2,7 @@ import csv
 import json
 import sqlite3
 from contextlib import closing
+from datetime import datetime
 from io import BytesIO, StringIO
 from pathlib import Path
 from secrets import token_urlsafe
@@ -15,15 +16,16 @@ from xml.etree.ElementTree import ParseError
 
 from catalog import insert_copy
 from database import connect_db
+from members import save_member
 from staff import admin_required
 
 imports = Blueprint("imports", __name__)
 REQUIRED_COLUMNS = {
     "books": ("title", "author"),
     "copies": ("title", "author", "accession"),
-    "members": ("name", "email"),
+    "members": ("name",),
 }
-OPTIONAL_COLUMNS = {"books": (), "copies": ("shelf",), "members": ("member_type",)}
+OPTIONAL_COLUMNS = {"books": (), "copies": ("shelf",), "members": ("email", "member_type", "institution_id", "class_name", "section", "department", "expires_on")}
 MAX_ROWS = 2000
 MAX_FILE_BYTES = 1024 * 1024
 MAX_EXPANDED_BYTES = 16 * 1024 * 1024
@@ -52,7 +54,7 @@ def spreadsheet_rows(upload):
         for cells in worksheet.iter_rows(max_col=32):
             if any(cell.data_type == "f" for cell in cells):
                 raise ValueError("Replace Excel formulas with values before importing.")
-            yield tuple(cell.value for cell in cells)
+            yield tuple(cell.value.date() if isinstance(cell.value, datetime) else cell.value for cell in cells)
     finally:
         workbook.close()
 
@@ -86,16 +88,7 @@ def save_row(conn, kind, row):
     if not all(row.get(key) for key in REQUIRED_COLUMNS[kind]):
         raise ValueError("Fill in every required field.")
     if kind == "members":
-        email = row["email"].lower()
-        member_type = row.get("member_type") or "general"
-        if "@" not in email or member_type not in ("general", "student", "staff"):
-            raise ValueError("Enter a valid email and member type.")
-        if conn.execute("SELECT 1 FROM members WHERE email = ? COLLATE NOCASE", (email,)).fetchone():
-            raise ValueError("A member already uses this email address.")
-        conn.execute(
-            "INSERT INTO members (name, email, member_type) VALUES (?, ?, ?)",
-            (row["name"], email, member_type),
-        )
+        save_member(conn, row)
         return
 
     matches = conn.execute(

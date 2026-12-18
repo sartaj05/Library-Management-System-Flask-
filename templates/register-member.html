@@ -121,33 +121,8 @@
 
           <!-- Register Member Form -->
           <form id="registerMemberForm" onsubmit="return addMember(event)">
-            <div class="form-group">
-              <label for="memberName">Name</label>
-              <input
-                type="text"
-                class="form-control"
-                name="memberName"
-                id="memberName"
-                required
-              />
-            </div>
-            <div class="form-group">
-              <label for="memberEmail">Email</label>
-              <input
-                type="email"
-                class="form-control"
-                name="memberEmail"
-                id="memberEmail"
-                required
-              />
-            </div>
-            <div id="error-message" class="error-message" style="display: none;"></div>
-            <div class="form-group">
-              <label for="memberType">Member type</label>
-              <select id="memberType" class="form-control">
-                <option value="general">General</option><option value="student">Student</option><option value="staff">Staff</option>
-              </select>
-            </div>
+            {% set values = {} %}
+            {% include "member-fields.html" %}
             <button type="submit" class="btn btn-primary">Add Member</button>
           </form>
 
@@ -160,7 +135,7 @@
             <input
               type="text"
               id="searchInput"
-              placeholder="Search by name or email"
+              placeholder="Search by name, ID, email, class, or department"
               oninput="searchMembers()"
             />
           </div>
@@ -171,10 +146,15 @@
               <table class="table table-striped mt-3" id="membersTable">
                 <thead>
                   <tr>
-                    <th>Member ID</th>
+                    <th>Library ID</th>
+                    <th>School ID</th>
                     <th>Name</th>
-                    <th>Email</th>
-                    <th>Actions</th>
+                    <th>Type</th>
+                    <th>Class / section</th>
+                    <th>Department</th>
+                    <th>Expiry</th>
+                    <th>Status</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody id="memberTableBody">

@@ -135,3 +135,19 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(self.post("/books/1/copies", data={"accession": "XLSX-2"}).status_code, 302)
         self.assertEqual(self.post("/imports/commit", data={"token": token}).status_code, 409)
         self.assertNotIn("XLSX-1", self.client.get("/books/1/copies").text)
+
+    def test_school_ids_expiry_and_deactivation_preserve_loans(self):
+        self.add_book_and_members()
+        fields = {"name": "Student", "institution_id": "001A", "member_type": "student",
+                  "class_name": "10", "section": "B", "department": "Science"}
+        member_id = self.post("/addmember", data=fields).json["member_id"]
+        self.assertEqual(self.post("/addmember", data={**fields, "institution_id": "001a"}).status_code, 400)
+        self.assertIn("001A", self.client.get(f"/members/{member_id}/edit").text)
+        result = self.post("/borrow", json={"institution_id": "001a", "accession": "BOOK-1-001"})
+        self.assertEqual(result.status_code, 201, result.text)
+        self.assertEqual(self.post(f"/members/{member_id}/activation", data={"active": "0"}).status_code, 302)
+        self.assertEqual(self.post("/borrow", json={"member_id": member_id, "accession": "BOOK-1-002"}).status_code, 409)
+        self.assertEqual(self.post("/return", json={"borrow_id": result.json["borrow_id"]}).status_code, 200)
+        self.assertEqual(self.post(f"/members/{member_id}/activation", data={"active": "1"}).status_code, 302)
+        self.assertEqual(self.post(f"/members/{member_id}/edit", data={**fields, "expires_on": "2000-01-01"}).status_code, 302)
+        self.assertEqual(self.post("/borrow", json={"member_id": member_id, "accession": "BOOK-1-002"}).status_code, 409)

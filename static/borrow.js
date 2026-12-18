@@ -1,6 +1,7 @@
 async function borrowBook(event) {
   event.preventDefault(); // Prevent default form submission
   const memberId = document.getElementById("memberId").value;
+  const memberLookup = document.getElementById("memberLookup").value;
   const accession = document.getElementById("accession").value;
 
   try {
@@ -9,7 +10,7 @@ async function borrowBook(event) {
           headers: {
               'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ member_id: memberId, accession })
+          body: JSON.stringify({ [memberLookup]: memberId, accession })
       });
 
       if (response.ok) {

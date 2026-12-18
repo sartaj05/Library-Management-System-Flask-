@@ -104,8 +104,12 @@
                 <!-- Borrow Book Form -->
                 <form id="borrowBookForm" onsubmit="return borrowBook(event)">
                     <div class="form-group">
-                        <label for="memberId">Member ID</label>
-                        <input type="number" class="form-control" id="memberId" required>
+                        <label for="memberId">Identify the member</label>
+                        <select id="memberLookup" aria-label="Member lookup" class="form-control mb-2">
+                            <option value="member_id">Library ID</option>
+                            <option value="institution_id">School or membership ID</option>
+                        </select>
+                        <input type="text" class="form-control" id="memberId" required>
                     </div>
                     <div class="form-group">
                         <label for="accession">Copy accession number</label>

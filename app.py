@@ -11,6 +11,7 @@ from catalog import catalog, insert_copy
 from circulation import circulation, record_event
 from database import DEFAULT_DATABASE, connect_db
 from imports import imports
+from members import eligibility_error, members
 from staff import register_staff
 
 app = Flask(__name__)
@@ -27,6 +28,7 @@ register_staff(app)
 app.register_blueprint(catalog)
 app.register_blueprint(circulation)
 app.register_blueprint(imports)
+app.register_blueprint(members)
 
 
 def get_db_connection():
@@ -115,79 +117,34 @@ def remove_book(book_id):
     return jsonify(message="Copies withdrawn.")
 
 
-# add members  
-@app.route('/addmember', methods=['POST'])
-def add_member():
-    name = request.form.get('memberName')
-    email = request.form.get('memberEmail')
-    member_type = request.form.get("member_type", "general")
-    if member_type not in ("general", "student", "staff"):
-        return jsonify(error="Choose a valid member type."), 400
-
-    try:
-        # Check if the email already exists in the database
-        conn = get_db_connection()
-        existing_member = conn.execute('SELECT * FROM members WHERE email = ?', (email,)).fetchone()
-        
-        if existing_member:
-            conn.close()
-            return jsonify({'error': 'Member with this email already exists'}), 409  # Conflict status
-        
-        # If email doesn't exist, proceed to add the member
-        conn.execute('INSERT INTO members (name, email, member_type) VALUES (?, ?, ?)', (name, email, member_type))
-        conn.commit()
-        conn.close()
-
-        return jsonify({'message': 'Member added successfully'}), 201
-
-    except Exception as e:
-        print(f'Error adding member: {e}')
-        return jsonify({'error': 'Error adding member'}), 500
-
-
-
-
-@app.route('/members', methods=['GET'])
-def get_members():
-    conn = get_db_connection()
-    members = conn.execute('SELECT * FROM members').fetchall()
-    conn.close()
-
-    return jsonify([dict(row) for row in members]), 200
-
-@app.route('/removemember/<int:member_id>', methods=['DELETE'])
-def remove_member(member_id):
-    conn = get_db_connection()
-    try:
-        conn.execute('DELETE FROM members WHERE member_id = ?', (member_id,))
-        conn.commit()
-        return jsonify({'message': 'Member removed successfully'}), 200
-    except Exception as e:
-        print(f'Error removing member: {e}')
-        return jsonify({'error': 'Error removing member'}), 500
-    finally:
-        conn.close()
-
-
 @app.post("/borrow")
 def borrow_book():
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify(message="Enter a member ID and accession number."), 400
     member_id = data.get("member_id")
+    institution_id = data.get("institution_id", "")
     accession = data.get("accession", "")
     book_id = data.get("book_id")
-    if not str(member_id).isdigit() or not isinstance(accession, str):
+    if (not isinstance(institution_id, str) or not isinstance(accession, str)
+            or not institution_id.strip() and not str(member_id).isdigit()):
         return jsonify(message="Enter a valid member ID and accession number."), 400
 
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
-        policy = conn.execute("""
-            SELECT p.* FROM members m JOIN loan_policies p USING (member_type)
-            WHERE m.member_id = ?
-        """, (str(member_id),)).fetchone()
-        if policy is None:
+        member_query = "SELECT * FROM members WHERE "
+        if institution_id.strip():
+            member = conn.execute(member_query + "institution_id = ?", (institution_id.strip(),)).fetchone()
+        else:
+            member = conn.execute(member_query + "member_id = ?", (str(member_id),)).fetchone()
+        if member is None:
             return jsonify(message="Member ID not found."), 404
+        member_id = member["member_id"]
+        if error := eligibility_error(member):
+            return jsonify(message=error), 409
+        policy = conn.execute(
+            "SELECT * FROM loan_policies WHERE member_type = ?", (member["member_type"],)
+        ).fetchone()
         open_loans = conn.execute("""
             SELECT COUNT(*) FROM borrowing
             WHERE member_id = ? AND return_date IS NULL AND voided_at IS NULL
@@ -209,6 +166,8 @@ def borrow_book():
             return jsonify(message="This copy is unavailable."), 409
         now = datetime.now()
         due_date = (now.date() + timedelta(days=policy["loan_days"])).isoformat()
+        if member["expires_on"]:
+            due_date = min(due_date, member["expires_on"])
         loan = conn.execute("""
             INSERT INTO borrowing (member_id, book_id, copy_id, borrow_date,
                                    due_date, loan_days, renewal_limit, daily_fee_cents)

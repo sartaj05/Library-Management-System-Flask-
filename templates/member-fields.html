@@ -1,0 +1,17 @@
+<div class="form-row">
+    <label class="form-group col-md-6">Name <input class="form-control" name="name" value="{{ values['name'] or '' }}" maxlength="120" required></label>
+    <label class="form-group col-md-6">Email <input class="form-control" type="email" name="email" value="{{ values['email'] or '' }}" maxlength="254"></label>
+    <label class="form-group col-md-4">School or membership ID <input class="form-control" name="institution_id" value="{{ values['institution_id'] or '' }}" maxlength="64"></label>
+    <label class="form-group col-md-4">Member type
+        <select class="form-control" name="member_type">
+            {% for type in ("general", "student", "staff") %}
+            <option value="{{ type }}"{% if values['member_type'] == type %} selected{% endif %}>{{ type | capitalize }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label class="form-group col-md-4">Membership expiry <input class="form-control" name="expires_on" type="date" value="{{ values['expires_on'] or '' }}"></label>
+    <label class="form-group col-md-4">Class <input class="form-control" name="class_name" value="{{ values['class_name'] or '' }}" maxlength="80"></label>
+    <label class="form-group col-md-4">Section <input class="form-control" name="section" value="{{ values['section'] or '' }}" maxlength="80"></label>
+    <label class="form-group col-md-4">Department <input class="form-control" name="department" value="{{ values['department'] or '' }}" maxlength="80"></label>
+</div>
+<p class="small text-muted">Enter a school or membership ID, an email address, or both.</p>

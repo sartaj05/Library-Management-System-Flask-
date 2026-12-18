@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 
 from database import connect_db
+from members import eligibility_error
 from staff import admin_required
 
 circulation = Blueprint("circulation", __name__)
@@ -97,7 +98,14 @@ def renew_loan(borrow_id):
         due_date = date.fromisoformat(loan["due_date"])
         if due_date < date.today() or loan["renewals"] >= loan["renewal_limit"]:
             abort(409, "This loan is overdue or has reached its renewal limit.")
+        member = conn.execute("SELECT * FROM members WHERE member_id = ?", (loan["member_id"],)).fetchone()
+        if member is None or eligibility_error(member):
+            abort(409, "Only active memberships can renew loans.")
         new_due_date = due_date + timedelta(days=loan["loan_days"])
+        if member["expires_on"]:
+            new_due_date = min(new_due_date, date.fromisoformat(member["expires_on"]))
+        if new_due_date <= due_date:
+            abort(409, "Renew the membership before extending this loan.")
         conn.execute(
             "UPDATE borrowing SET due_date = ?, renewals = renewals + 1 WHERE borrow_id = ?",
             (new_due_date.isoformat(), borrow_id),

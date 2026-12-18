@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Edit member</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <a href="{{ url_for('register') }}">Members</a>
+        <h1>Edit member</h1>
+        <p>Library ID {{ member.member_id }} ? {{ "Active" if member.active else "Inactive" }}</p>
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+        <form method="post" class="mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% include "member-fields.html" %}
+            <button class="btn btn-primary">Save changes</button>
+        </form>
+        {% if g.staff.role == "admin" %}
+        <form method="post" action="{{ url_for('member_profiles.activation', member_id=member.member_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="active" value="{{ 0 if member.active else 1 }}">
+            <button class="btn btn-outline-secondary">{{ "Deactivate" if member.active else "Reactivate" }} member</button>
+        </form>
+        {% endif %}
+    </main>
+</body>
+</html>
