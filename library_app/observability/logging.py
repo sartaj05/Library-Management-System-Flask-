@@ -59,4 +59,7 @@ def register_request_logging(app):
                 "remote_addr": request.remote_addr,
             },
         )
+        app.extensions["library_metrics"].observe_request(
+            request.method, request.path, response.status_code, duration
+        )
         return response

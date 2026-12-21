@@ -3,6 +3,7 @@ from flask import Flask
 from .config import default_config
 from .errors import register_error_handlers
 from .observability.logging import register_request_logging
+from .observability.metrics import MetricsRegistry
 from .routes.core import core
 from .routes.acquisitions import acquisitions
 from .routes.audit import audit
@@ -21,6 +22,7 @@ from .routes.reservations import holds
 from .routes.semesters import semesters
 from .routes.staff import register_staff
 from .routes.stocktaking import stock
+from .routes.ops import ops
 
 def create_app(config=None):
     """Create and configure an application instance.
@@ -32,6 +34,7 @@ def create_app(config=None):
     application.config.from_mapping(default_config())
     if config:
         application.config.from_mapping(config)
+    application.extensions["library_metrics"] = MetricsRegistry()
     register_request_logging(application)
     register_error_handlers(application)
 
@@ -39,7 +42,7 @@ def create_app(config=None):
     register_integration(application)
     for blueprint in (
         catalog, audit, branches, acquisitions, finance, circulation, imports,
-        labels, members, portal, reminders, reports, holds, stock, semesters, core,
+        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops,
     ):
         application.register_blueprint(blueprint)
     return application

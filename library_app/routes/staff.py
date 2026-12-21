@@ -12,7 +12,7 @@ from ..database import connect_db, create_tables
 staff = Blueprint("staff", __name__)
 ROLES = ("admin", "librarian")
 ADMIN_ENDPOINTS = {"remove_book"}
-PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "integration.start", "integration.callback"}
+PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics"}
 
 
 def staff_db():
