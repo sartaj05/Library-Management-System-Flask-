@@ -344,11 +344,32 @@ class LibraryTest(unittest.TestCase):
             "section": "C",
             "department": "Science",
         })
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
         with closing(connect_db(self.database)) as conn:
             member = conn.execute("SELECT name, email, member_type, expires_on, class_name FROM members WHERE member_id = 1").fetchone()
         self.assertEqual((member["name"], member["email"], member["class_name"]), ("Updated Reader", "updated@example.test", "11"))
         self.assertEqual((member["member_type"], member["expires_on"]), ("general", None))
+
+    def test_member_email_change_requires_one_time_verification(self):
+        self.add_book_and_members()
+        reader, csrf = self.member_client(1)
+        response = reader.post("/member/profile", data={
+            "csrf_token": csrf,
+            "name": "One",
+            "email": "verified@example.test",
+            "institution_id": "",
+            "class_name": "",
+            "section": "",
+            "department": "",
+        })
+        self.assertEqual(response.status_code, 200)
+        token = re.search(r"/member/verify-email/([A-Za-z0-9_-]+)", response.text)[1]
+        verify = reader.get(f"/member/verify-email/{token}")
+        self.assertEqual(verify.status_code, 200)
+        self.assertIn("Email verified", verify.text)
+        self.assertEqual(reader.get(f"/member/verify-email/{token}").status_code, 410)
+        with closing(connect_db(self.database)) as conn:
+            self.assertTrue(conn.execute("SELECT email_verified_at FROM members WHERE member_id = 1").fetchone()[0])
 
     def test_waitlist_promotes_in_order_and_holds_circulation(self):
         self.add_book_and_members()

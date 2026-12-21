@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from contextlib import closing
 from datetime import date
@@ -11,6 +12,8 @@ from ..database import connect_db
 from .finance import receipt_record
 from .members import eligibility_error, save_member
 from .reservations import refresh_title, refresh_waitlists
+from ..services.email_verification import create_member_email_token, verify_member_email
+from ..services.mailer import send_email
 
 portal = Blueprint("portal", __name__)
 
@@ -71,21 +74,48 @@ def profile():
     editable_fields = ("name", "email", "institution_id", "class_name", "section", "department")
     values = g.member
     error = None
+    verification_url = None
+    message = None
     if request.method == "POST":
         values = {field: request.form.get(field, "").strip() for field in editable_fields}
         values.update({
             "member_type": g.member["member_type"],
             "expires_on": g.member["expires_on"],
         })
+        email_changed = values["email"].lower() != (g.member["email"] or "").lower()
+        token = None
         try:
             with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
                 conn.execute("BEGIN IMMEDIATE")
                 save_member(conn, values, g.member["member_id"])
+                if email_changed:
+                    conn.execute("UPDATE members SET email_verified_at = NULL WHERE member_id = ?", (g.member["member_id"],))
+                    if values["email"]:
+                        token = create_member_email_token(conn, g.member["member_id"], values["email"].lower())
         except ValueError as exc:
             error = str(exc)
         else:
-            return redirect(url_for("portal.dashboard"))
-    return render_template("member-profile.html", values=values, error=error), 400 if error else 200
+            if token:
+                verification_url = url_for("portal.verify_email", token=token, _external=True) if current_app.testing else None
+                if os.environ.get("LIBRARY_SMTP_HOST") and os.environ.get("LIBRARY_SMTP_FROM"):
+                    send_email(
+                        values["email"].lower(), "Verify your library email",
+                        f"Verify your library email address here: {url_for('portal.verify_email', token=token, _external=True)}\nThis link expires in 24 hours.",
+                    )
+                message = "Your email was updated. Check your inbox to verify the new address."
+            else:
+                return redirect(url_for("portal.dashboard"))
+    return render_template("member-profile.html", values=values, error=error, message=message,
+                           verification_url=verification_url, email_verified_at=g.member["email_verified_at"]), 400 if error else 200
+
+
+@portal.get("/member/verify-email/<token>")
+def verify_email(token):
+    if not 32 <= len(token) <= 128:
+        return render_template("portal-email-verified.html", verified=False), 410
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        member_id = verify_member_email(conn, token)
+    return render_template("portal-email-verified.html", verified=member_id is not None), 200 if member_id else 410
 
 
 @portal.post("/member/loans/<int:borrow_id>/renew")
