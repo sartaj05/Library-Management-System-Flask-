@@ -40,6 +40,8 @@ The root `app.py` and `serve.py` files are compatibility entry points. New code 
 
 The application supports SQLite for local development and PostgreSQL for production. Set `LIBRARY_DATABASE` to a `postgresql://` or `postgres://` URL before running `init-db`; the PostgreSQL adapter and schema migration path are included in the pinned dependencies.
 
+Before upgrading an existing SQLite database, the migration runner creates an integrity-checked snapshot under `backups/migrations/`. To restore one into a new database, run `python -m library_app.workers.maintenance rollback backups/migrations/<snapshot>.sqlite3 --destination instance/rollback.db` and point a test instance at the restored file before switching production traffic.
+
 ## Staff workflow
 
 - An administrator creates librarian accounts from **Staff accounts**. Only admins manage accounts, loan rules, imports, copy withdrawals, checkout corrections, and member deactivation.

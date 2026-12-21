@@ -5,9 +5,8 @@ import os
 import sqlite3
 from pathlib import Path
 
-from ..services.maintenance import (
-    database_path, restore_encrypted_snapshot, run_backups, write_snapshot,
-)
+from ..services.maintenance import database_path, restore_encrypted_snapshot, run_backups, write_snapshot
+from ..services.migrations import restore_migration_backup
 
 
 def main():
@@ -21,12 +20,22 @@ def main():
     restore = commands.add_parser("restore")
     restore.add_argument("source", type=Path)
     restore.add_argument("--destination", type=Path)
+    rollback = commands.add_parser("rollback")
+    rollback.add_argument("source", type=Path, help="A pre-migration snapshot created under backups/migrations")
+    rollback.add_argument("--destination", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "backup":
         return run_backups(
             args.directory, (args.interval_hours or 0) * 3600,
             os.environ.get("LIBRARY_BACKUP_KEY"), args.mirror_directory, args.retention_days,
         )
+    if args.command == "rollback":
+        try:
+            restored = restore_migration_backup(args.source, args.destination)
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            parser.exit(1, f"Rollback failed: {exc}\n")
+        print(f"Rolled back {restored}")
+        return 0
     try:
         destination = args.destination or database_path()
         if args.source.name.endswith(".enc"):

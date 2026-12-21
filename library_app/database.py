@@ -654,6 +654,9 @@ def create_tables(path=None):
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if version > len(MIGRATIONS):
             raise RuntimeError("This database requires a newer application version.")
+        if version < len(MIGRATIONS):
+            from .services.migrations import create_pre_migration_backup
+            create_pre_migration_backup(path, version)
         for number, migration in enumerate(MIGRATIONS[version:], start=version + 1):
             migration(conn)
             conn.execute(f"PRAGMA user_version = {number}")
