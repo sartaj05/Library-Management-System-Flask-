@@ -8,6 +8,8 @@ from .branching import branch_options, owning_branch, transfer_pending
 from ..services.branch_access import can_access_branch
 from ..database import connect_db
 from ..services.book_metadata import MetadataLookupError, lookup_isbn
+from ..services.catalog_duplicates import CatalogMergeError, find_duplicate_groups, merge_catalog_records
+from .audit import reason_from_form, staff_event
 from .reservations import refresh_title
 from .staff import admin_required
 
@@ -18,6 +20,34 @@ SORT_OPTIONS = {
     "author": "b.author COLLATE NOCASE, b.title COLLATE NOCASE, b.book_id",
     "availability": "available DESC, b.title COLLATE NOCASE, b.book_id",
 }
+
+
+@catalog.get("/catalog/duplicates")
+@admin_required
+def duplicates():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        groups = find_duplicate_groups(conn)
+    return render_template("catalog-duplicates.html", groups=groups)
+
+
+@catalog.post("/catalog/duplicates/<int:source_id>/merge/<int:target_id>")
+@admin_required
+def merge_duplicates(source_id, target_id):
+    reason = reason_from_form()
+    try:
+        with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            copies_moved = merge_catalog_records(conn, source_id, target_id, g.staff["user_id"], reason)
+            refresh_title(conn, target_id)
+            staff_event(
+                conn, "Catalog records merged", "catalog", target_id,
+                f"{reason} ({copies_moved} copies moved)",
+            )
+    except CatalogMergeError as exc:
+        abort(409, str(exc))
+    except sqlite3.IntegrityError:
+        abort(409, "The records have conflicting active circulation data and were not merged.")
+    return redirect(url_for("catalog.duplicates"))
 
 
 def insert_copy(conn, book_id, accession, shelf, branch_id=1):

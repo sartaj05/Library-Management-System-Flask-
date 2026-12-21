@@ -10,7 +10,7 @@ from .reservations import refresh_title
 from .staff import admin_required
 
 audit = Blueprint("audit", __name__)
-RECORD_KINDS = ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition", "integration", "branch", "transfer")
+RECORD_KINDS = ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition", "integration", "branch", "transfer", "catalog")
 
 
 def audit_filters():

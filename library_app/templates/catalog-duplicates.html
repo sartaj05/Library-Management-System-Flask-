@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Catalog duplicates</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <h1>Catalog duplicates</h1>
+        <p class="text-muted">Review matching ISBN or title/author records before choosing the canonical record to keep.</p>
+        {% for group in groups %}
+        <section class="card mb-4" aria-labelledby="duplicate-{{ loop.index }}">
+            <div class="card-header">
+                <h2 id="duplicate-{{ loop.index }}" class="h5 mb-0">{{ group.label }}{% if group.kind == "isbn" %}: {{ group.value }}{% endif %}</h2>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead><tr><th>Record</th><th>ISBN</th><th>Copies</th><th>Open loans</th><th>Reservations</th><th>Action</th></tr></thead>
+                        <tbody>
+                        {% for book in group.books %}
+                        <tr>
+                            <th scope="row">{{ book.title }}<br><small class="text-muted">{{ book.author }} · ID {{ book.book_id }}</small></th>
+                            <td>{{ book.isbn or "—" }}</td>
+                            <td>{{ book.copy_count }}</td>
+                            <td>{{ book.open_loan_count }}</td>
+                            <td>{{ book.reservation_count }}</td>
+                            <td>
+                                {% for source in group.books if source.book_id != book.book_id %}
+                                <form method="post" action="{{ url_for('catalog.merge_duplicates', source_id=source.book_id, target_id=book.book_id) }}" class="mb-2">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <label class="sr-only" for="reason-{{ source.book_id }}-{{ book.book_id }}">Merge reason</label>
+                                    <input id="reason-{{ source.book_id }}-{{ book.book_id }}" name="reason" class="form-control form-control-sm mb-1" maxlength="500" placeholder="Merge reason" required>
+                                    <button class="btn btn-sm btn-primary">Keep this record; merge ID {{ source.book_id }}</button>
+                                </form>
+                                {% endfor %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="small text-muted mb-0">Merging preserves circulation history and copies under the record you keep. Redundant live reservations are cancelled and recorded in the merge history.</p>
+            </div>
+        </section>
+        {% else %}
+        <p class="alert alert-success" role="status">No duplicate catalog candidates were found.</p>
+        {% endfor %}
+    </main>
+</body>
+</html>
