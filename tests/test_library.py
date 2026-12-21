@@ -337,6 +337,19 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("staff-nav.css", page.text)
         self.assertIn("staff-nav.js", page.text)
 
+    def test_staff_locale_and_timezone_preferences(self):
+        page = self.client.get("/staff/preferences")
+        self.assertEqual(page.status_code, 200)
+        response = self.post("/staff/preferences", data={"locale": "hi", "timezone": "Asia/Kolkata"})
+        self.assertEqual(response.status_code, 302)
+        page = self.client.get("/index")
+        self.assertIn("ऑनलाइन कैटलॉग", page.text)
+        with closing(connect_db(self.database)) as conn:
+            staff = conn.execute("SELECT locale, timezone FROM users WHERE user_id = 1").fetchone()
+        self.assertEqual((staff["locale"], staff["timezone"]), ("hi", "Asia/Kolkata"))
+        invalid = self.post("/staff/preferences", data={"locale": "fr", "timezone": "Mars/Olympus"})
+        self.assertEqual(invalid.status_code, 400)
+
     def test_barcode_scan_and_print(self):
         self.add_book_and_members()
         self.assertIn("LIB-C-1", self.client.get("/labels?book_id=1").text)

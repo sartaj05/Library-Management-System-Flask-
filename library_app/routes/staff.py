@@ -11,6 +11,7 @@ from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_te
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..database import connect_db, create_tables
+from ..i18n import SUPPORTED_LOCALES, SUPPORTED_TIMEZONES, local_datetime, translate
 from ..security import LoginRateLimiter
 from ..security_mfa import new_secret, provisioning_uri, verify_totp
 from ..services.mailer import send_email
@@ -81,7 +82,7 @@ def protect_staff_routes():
     if "staff_id" in session:
         with closing(staff_db()) as conn:
             g.staff = conn.execute(
-                """SELECT user_id, username, email, role FROM users
+                """SELECT user_id, username, email, role, locale, timezone FROM users
                    WHERE user_id = ? AND active = 1 AND session_version = ?
                    AND (? IS NULL OR EXISTS (SELECT 1 FROM institutional_identities i
                        WHERE i.identity_id = ? AND i.issuer = ? AND i.session_version = ? AND i.staff_id = users.user_id))""",
@@ -89,6 +90,9 @@ def protect_staff_routes():
             ).fetchone()
         if g.staff is None:
             session.clear()
+
+    g.locale = g.staff["locale"] if g.staff else current_app.config.get("DEFAULT_LOCALE", "en")
+    g.timezone = g.staff["timezone"] if g.staff else current_app.config.get("DEFAULT_TIMEZONE", "UTC")
 
     g.member = None
     is_portal = request.blueprint == "portal"
@@ -510,9 +514,34 @@ def accounts():
     return render_template("staff.html", accounts=users, error=error), 400 if error else 200
 
 
+@staff.route("/staff/preferences", methods=("GET", "POST"))
+def preferences():
+    error = None
+    if request.method == "POST":
+        locale = request.form.get("locale", "")
+        timezone_name = request.form.get("timezone", "")
+        if locale not in SUPPORTED_LOCALES:
+            error = "Choose a supported language."
+        elif timezone_name not in SUPPORTED_TIMEZONES:
+            error = "Choose a supported timezone."
+        else:
+            with closing(staff_db()) as conn, conn:
+                conn.execute(
+                    "UPDATE users SET locale = ?, timezone = ? WHERE user_id = ?",
+                    (locale, timezone_name, g.staff["user_id"]),
+                )
+            return redirect(url_for("staff.preferences"))
+    return render_template(
+        "staff-preferences.html", locales=SUPPORTED_LOCALES, timezones=SUPPORTED_TIMEZONES,
+        selected_locale=g.staff["locale"], selected_timezone=g.staff["timezone"], error=error,
+    ), 400 if error else 200
+
+
 def register_staff(app):
     app.register_blueprint(staff)
     app.jinja_env.globals["csrf_token"] = csrf_token
+    app.jinja_env.globals["t"] = lambda text: translate(text, getattr(g, "locale", "en"))
+    app.jinja_env.filters["local_datetime"] = lambda value: local_datetime(value, getattr(g, "timezone", "UTC"))
 
     @app.cli.command("init-db")
     def init_db():

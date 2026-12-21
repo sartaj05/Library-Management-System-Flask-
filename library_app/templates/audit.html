@@ -31,7 +31,7 @@
             <thead><tr><th>Time (UTC)</th><th>Staff member</th><th>Action</th><th>Record</th><th>Reason</th></tr></thead>
             <tbody>
                 {% for event in events %}
-                <tr><td>{{ event.event_date }}</td><td>{{ event.username }}</td><td>{{ event.action }}</td><td>
+                <tr><td>{{ event.event_date|local_datetime }}</td><td>{{ event.username }}</td><td>{{ event.action }}</td><td>
                     {% if event.record_kind in ("loan", "fine") %}<a href="{{ url_for('circulation.loan_details', borrow_id=event.record_id) }}">{{ event.record_kind }} {{ event.record_id }}</a>
                     {% else %}{{ event.record_kind }} {{ event.record_id }}{% endif %}
                 </td><td>{{ event.reason }}</td></tr>

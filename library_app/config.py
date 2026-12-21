@@ -14,6 +14,8 @@ class BaseConfig:
     PERMANENT_SESSION_LIFETIME = 8 * 60 * 60
     MAX_CONTENT_LENGTH = 2 * 1024 * 1024
     MEMBER_RETENTION_DAYS = int(os.environ.get("LIBRARY_MEMBER_RETENTION_DAYS", "1095"))
+    DEFAULT_LOCALE = os.environ.get("LIBRARY_LOCALE", "en")
+    DEFAULT_TIMEZONE = os.environ.get("LIBRARY_TIMEZONE", "UTC")
 
 
 class DevelopmentConfig(BaseConfig):
