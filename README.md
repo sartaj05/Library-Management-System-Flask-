@@ -149,3 +149,15 @@ python -m unittest discover -s tests -v
 ```
 
 Every push and pull request runs the Python matrix, migration/backup checks, Docker build, and Trivy scan through GitHub Actions. A version tag such as `v1.0.0` publishes the verified image to GitHub Container Registry as `ghcr.io/<owner>/<repository>`.
+
+### End-to-end browser tests
+
+Install Node.js, then install the pinned Playwright test runner and Chromium:
+
+```sh
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+The suite starts a disposable Flask server with seeded test data, checks the public catalog search, signs in as staff, verifies the dashboard, and exercises the responsive staff navigation. Use `npm run test:e2e:ui` for interactive debugging. CI installs Chromium system dependencies and runs the same suite on every change.
