@@ -4,7 +4,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO, StringIO
 
-from flask import Blueprint, abort, current_app, g, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, send_file, url_for
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 
@@ -68,6 +68,28 @@ def filter_dates():
 
 def date_range(field):
     return f"((? IS NULL OR {field} >= ?) AND (? IS NULL OR {field} <= ?))"
+
+
+def parse_report_filters(conn, source):
+    kind = str(source.get("kind", ""))
+    if kind not in DATE_LABELS:
+        raise ValueError("Choose a supported report.")
+    try:
+        start = date.fromisoformat(str(source.get("start", ""))) if source.get("start") else None
+        end = date.fromisoformat(str(source.get("end", ""))) if source.get("end") else None
+    except ValueError as exc:
+        raise ValueError("Enter valid report dates.") from exc
+    if start and end and start > end:
+        raise ValueError("The start date must be on or before the end date.")
+    branch_value = source.get("branch_id", "")
+    branch_id = owning_branch(conn, branch_value, capability="view") if branch_value else None
+    return kind, {
+        "start": start.isoformat() if start else None,
+        "end": end.isoformat() if end else None,
+        "class_name": str(source.get("class_name", "")).strip()[:80],
+        "department": str(source.get("department", "")).strip()[:80],
+        "branch_id": branch_id,
+    }
 
 
 def report_query(kind, start, end, class_name, department, branch_id=None):
@@ -230,3 +252,35 @@ def toggle_schedule(schedule_id):
         if not changed.rowcount:
             abort(404)
     return redirect(url_for("reports.schedules"))
+
+
+@reports.post("/reports/export")
+@permission_required("reports")
+def queue_export():
+    data = request.get_json(silent=True) or request.form
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        try:
+            kind, filters = parse_report_filters(conn, data)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+    format_name = str(data.get("format", ""))
+    if format_name not in ("csv", "xlsx"):
+        return jsonify(error="Choose CSV or Excel format."), 400
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        job_id = conn.execute(
+            "INSERT INTO export_jobs (staff_id, kind, format, filters) VALUES (?, ?, ?, ?)",
+            (g.staff["user_id"], kind, format_name, json.dumps(filters)),
+        ).lastrowid
+    if request.is_json:
+        return jsonify(job_id=job_id, status="queued"), 202
+    return redirect(url_for("reports.export_jobs"))
+
+
+@reports.get("/report-export-jobs")
+@permission_required("reports")
+def export_jobs():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        rows = conn.execute(
+            "SELECT * FROM export_jobs WHERE staff_id = ? ORDER BY job_id DESC LIMIT 100", (g.staff["user_id"],)
+        ).fetchall()
+    return render_template("export-jobs.html", jobs=rows)

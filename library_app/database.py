@@ -668,10 +668,31 @@ def add_report_schedules(conn):
     conn.execute("CREATE INDEX report_schedules_due ON report_schedules(active, next_run_at)")
 
 
+def add_export_jobs(conn):
+    conn.execute("""
+        CREATE TABLE export_jobs (
+            job_id INTEGER PRIMARY KEY,
+            staff_id INTEGER NOT NULL REFERENCES users(user_id),
+            kind TEXT NOT NULL CHECK (kind IN ('overdue', 'circulation', 'inventory')),
+            format TEXT NOT NULL CHECK (format IN ('csv', 'xlsx')),
+            filters TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'queued'
+                CHECK (status IN ('queued', 'running', 'completed', 'failed')),
+            file_path TEXT,
+            error TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            started_at TEXT,
+            completed_at TEXT
+        )
+    """)
+    conn.execute("CREATE INDEX export_jobs_by_staff ON export_jobs(staff_id, created_at DESC)")
+    conn.execute("CREATE INDEX export_jobs_queue ON export_jobs(status, created_at)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs,
 )
 
 

@@ -672,3 +672,24 @@ class LibraryTest(unittest.TestCase):
         self.assertIn(b"BOOK-1-001", circulation)
         self.assertIn(b"North library", circulation)
         self.assertNotIn(b"BOOK-1-002", circulation)
+
+    def test_background_export_job_completes(self):
+        response = self.post("/reports/export", data={
+            "kind": "overdue", "format": "csv", "start": "", "end": "",
+            "class_name": "", "department": "", "branch_id": "",
+        })
+        self.assertEqual(response.status_code, 302, response.text)
+        with closing(connect_db(self.database)) as conn:
+            job = conn.execute("SELECT job_id, status FROM export_jobs").fetchone()
+        self.assertEqual(job["status"], "queued")
+
+        from library_app.workers.exports import run_export_jobs
+        output = self.database.parent / "exports"
+        files = run_export_jobs(self.database, output)
+
+        self.assertEqual(len(files), 1)
+        with closing(connect_db(self.database)) as conn:
+            job = conn.execute("SELECT status, file_path FROM export_jobs WHERE job_id = ?", (job["job_id"],)).fetchone()
+        self.assertEqual(job["status"], "completed")
+        self.assertTrue(Path(job["file_path"]).exists())
+        self.assertIn("Loan ID", Path(job["file_path"]).read_text(encoding="utf-8-sig"))
