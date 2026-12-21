@@ -331,6 +331,25 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(reader.post(f"/member/loans/{one}/renew", data={"csrf_token": csrf}).status_code, 409)
         self.assertIn("Member renewed", self.client.get(f"/loans/{one}").text)
 
+    def test_member_can_edit_own_profile_without_changing_staff_fields(self):
+        self.add_book_and_members()
+        reader, csrf = self.member_client(1)
+        self.assertEqual(reader.get("/member/profile").status_code, 200)
+        response = reader.post("/member/profile", data={
+            "csrf_token": csrf,
+            "name": "Updated Reader",
+            "email": "updated@example.test",
+            "institution_id": "R-001",
+            "class_name": "11",
+            "section": "C",
+            "department": "Science",
+        })
+        self.assertEqual(response.status_code, 302)
+        with closing(connect_db(self.database)) as conn:
+            member = conn.execute("SELECT name, email, member_type, expires_on, class_name FROM members WHERE member_id = 1").fetchone()
+        self.assertEqual((member["name"], member["email"], member["class_name"]), ("Updated Reader", "updated@example.test", "11"))
+        self.assertEqual((member["member_type"], member["expires_on"]), ("general", None))
+
     def test_waitlist_promotes_in_order_and_holds_circulation(self):
         self.add_book_and_members()
         third = self.post("/addmember", data={"name": "Three", "email": "three@example.test"}).json["member_id"]

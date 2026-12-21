@@ -9,7 +9,7 @@ from .branching import owning_branch
 from .circulation import extend_loan
 from ..database import connect_db
 from .finance import receipt_record
-from .members import eligibility_error
+from .members import eligibility_error, save_member
 from .reservations import refresh_title, refresh_waitlists
 
 portal = Blueprint("portal", __name__)
@@ -64,6 +64,28 @@ def dashboard():
         """, (g.member["member_id"],)).fetchall()
     return render_template("portal.html", loans=loans, balance=total, receipts=receipts, today=date.today().isoformat(),
                            eligible=not eligibility_error(g.member))
+
+
+@portal.route("/member/profile", methods=("GET", "POST"))
+def profile():
+    editable_fields = ("name", "email", "institution_id", "class_name", "section", "department")
+    values = g.member
+    error = None
+    if request.method == "POST":
+        values = {field: request.form.get(field, "").strip() for field in editable_fields}
+        values.update({
+            "member_type": g.member["member_type"],
+            "expires_on": g.member["expires_on"],
+        })
+        try:
+            with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+                conn.execute("BEGIN IMMEDIATE")
+                save_member(conn, values, g.member["member_id"])
+        except ValueError as exc:
+            error = str(exc)
+        else:
+            return redirect(url_for("portal.dashboard"))
+    return render_template("member-profile.html", values=values, error=error), 400 if error else 200
 
 
 @portal.post("/member/loans/<int:borrow_id>/renew")
