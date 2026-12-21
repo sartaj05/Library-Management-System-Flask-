@@ -4,8 +4,8 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from library_app.app import app
-from library_app.database import connect_db, create_tables
+from backend.library_app.app import app
+from backend.library_app.database import connect_db, create_tables
 
 
 class AuthorityRecordsTest(unittest.TestCase):

@@ -6,9 +6,9 @@ from unittest.mock import Mock, patch
 
 from werkzeug.security import generate_password_hash
 
-from library_app.app import create_app
-from library_app.database import connect_db, create_tables
-from library_app.services.book_metadata import MetadataLookupError, lookup_isbn
+from backend.library_app.app import create_app
+from backend.library_app.database import connect_db, create_tables
+from backend.library_app.services.book_metadata import MetadataLookupError, lookup_isbn
 
 
 class BookMetadataTest(unittest.TestCase):
@@ -50,7 +50,7 @@ class BookMetadataTest(unittest.TestCase):
                 "url": "http://openlibrary.org/works/OL1W",
             }
         }
-        with patch("library_app.services.book_metadata.requests.get", return_value=response):
+        with patch("backend.library_app.services.book_metadata.requests.get", return_value=response):
             result = lookup_isbn("978-0140328721")
         response.raise_for_status.assert_called_once_with()
         self.assertEqual(result["isbn"], "9780140328721")
@@ -60,7 +60,7 @@ class BookMetadataTest(unittest.TestCase):
     def test_unknown_isbn_is_reported(self):
         response = Mock()
         response.json.return_value = {}
-        with patch("library_app.services.book_metadata.requests.get", return_value=response):
+        with patch("backend.library_app.services.book_metadata.requests.get", return_value=response):
             with self.assertRaises(MetadataLookupError):
                 lookup_isbn("9780140328721")
 
@@ -74,7 +74,7 @@ class BookMetadataTest(unittest.TestCase):
                 "cover": {"large": "https://covers.example.test/large.jpg"},
             }
         }
-        with patch("library_app.services.book_metadata.requests.get", return_value=response):
+        with patch("backend.library_app.services.book_metadata.requests.get", return_value=response):
             result = self.client.post(
                 "/books/1/metadata/lookup",
                 data={"isbn": "978-0140328721", "overwrite": "1"},

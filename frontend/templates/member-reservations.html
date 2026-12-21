@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My reservations</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    <main class="container py-4">
+        <a href="{{ url_for('portal.dashboard') }}">My library account</a>
+        <a class="ml-3" href="{{ url_for('catalog.search') }}">Online catalog</a>
+        <h1>My reservations</h1>
+        <ul class="list-group">
+            {% for hold in reservations %}
+            <li class="list-group-item">
+                <strong>{{ hold.title }}</strong> ? {{ hold.branch }} ? {{ "Ready for pickup" if hold.status == "ready" else hold.status|capitalize }}
+                {% if hold.status == "waiting" %}<p class="mb-1">Waitlist position: <strong>{{ hold.queue_position }}</strong>. The queue is allocated in request order as copies become available.</p>{% endif %}
+                {% if hold.status == "ready" %}<p>Pick up by {{ hold.expires_at }} UTC.</p>{% endif %}
+                {% if hold.status == "waiting" and branches_by_book.get(hold.book_id)|length > 1 %}
+                <form method="post" action="{{ url_for('portal.move_reservation', reservation_id=hold.reservation_id) }}" class="form-inline mb-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label class="mr-2">Change pickup branch <select name="branch_id" class="form-control form-control-sm ml-2">
+                        {% for branch in branches_by_book[hold.book_id] %}<option value="{{ branch.branch_id }}"{% if branch.branch_id == hold.branch_id %} selected{% endif %}>{{ branch.name }}</option>{% endfor %}
+                    </select></label>
+                    <button class="btn btn-sm btn-outline-primary">Move in waitlist</button>
+                </form>
+                {% endif %}
+                {% if hold.status in ("waiting", "ready") %}
+                <form method="post" action="{{ url_for('portal.cancel_reservation', reservation_id=hold.reservation_id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-sm btn-outline-secondary">Cancel reservation</button>
+                </form>
+                {% endif %}
+            </li>
+            {% else %}<li class="list-group-item">No reservations yet.</li>{% endfor %}
+        </ul>
+    </main>
+</body>
+</html>

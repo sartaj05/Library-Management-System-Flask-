@@ -25,9 +25,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install dependencies
-        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+        run: python -m pip install --upgrade pip && python -m pip install -r backend/requirements.txt
       - name: Compile Python modules
-        run: python -m compileall -q app.py library_app tests
+        run: python -m compileall -q app.py backend tests
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Check repository diff formatting
@@ -38,7 +38,7 @@ jobs:
           python - <<'PY'
           import tempfile
           from pathlib import Path
-          from library_app.database import create_tables
+          from backend.library_app.database import create_tables
 
           with tempfile.TemporaryDirectory() as directory:
               database = Path(directory) / "migration-check.db"
@@ -51,8 +51,8 @@ jobs:
           import tempfile
           from pathlib import Path
           from cryptography.fernet import Fernet
-          from library_app.database import create_tables
-          from library_app.services.maintenance import write_encrypted_snapshot, restore_encrypted_snapshot
+          from backend.library_app.database import create_tables
+          from backend.library_app.services.maintenance import write_encrypted_snapshot, restore_encrypted_snapshot
 
           with tempfile.TemporaryDirectory() as directory:
               root = Path(directory)
@@ -104,17 +104,21 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install Python dependencies
-        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+        run: python -m pip install --upgrade pip && python -m pip install -r backend/requirements.txt
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Install Playwright dependencies
         run: npm ci
+        working-directory: frontend
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+        working-directory: frontend
       - name: Run browser tests
         run: npm run test:e2e
+        working-directory: frontend
 
   release:
     name: Publish tagged image

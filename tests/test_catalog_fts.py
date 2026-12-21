@@ -4,7 +4,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from library_app.database import connect_db, create_tables
+from backend.library_app.database import connect_db, create_tables
 
 
 class CatalogFtsTest(unittest.TestCase):

@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from library_app.app import create_app
-from library_app.database import create_tables
+from backend.library_app.app import create_app
+from backend.library_app.database import create_tables
 
 
 class ApiContractTest(unittest.TestCase):

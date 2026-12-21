@@ -2,9 +2,9 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const root = path.resolve(__dirname, '..', '..');
+const root = path.resolve(__dirname, '..', '..', '..');
 const pidFile = path.join(root, 'instance', 'playwright-e2e.pid');
-const serverScript = path.join(root, 'tests', 'e2e', 'server.py');
+const serverScript = path.join(root, 'frontend', 'tests', 'e2e', 'server.py');
 
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
@@ -15,7 +15,7 @@ module.exports = async function setup() {
     env: {
       ...process.env,
       LIBRARY_ENV: 'test',
-      LIBRARY_E2E_DATABASE: 'instance/playwright-e2e.db',
+      LIBRARY_E2E_DATABASE: path.join(root, 'instance', 'playwright-e2e.db'),
       LIBRARY_SECRET_KEY: 'playwright-e2e-secret',
     },
     stdio: 'ignore',

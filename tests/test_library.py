@@ -13,11 +13,11 @@ from urllib.parse import parse_qs, urlsplit
 
 from openpyxl import Workbook, load_workbook
 
-from library_app.app import app
-from library_app.database import add_staff_roles, connect_db, create_tables
-from library_app.services.maintenance import write_snapshot
-from library_app.routes.reminders import deliver_reminders
-from library_app.routes.reservations import deliver_ready_holds
+from backend.library_app.app import app
+from backend.library_app.database import add_staff_roles, connect_db, create_tables
+from backend.library_app.services.maintenance import write_snapshot
+from backend.library_app.routes.reminders import deliver_reminders
+from backend.library_app.routes.reservations import deliver_ready_holds
 
 
 class LibraryTest(unittest.TestCase):
@@ -69,7 +69,7 @@ class LibraryTest(unittest.TestCase):
 
     def test_legacy_inventory_migration(self):
         legacy_path = self.database.with_name("legacy.db")
-        with patch("library_app.database.MIGRATIONS", (add_staff_roles,)):
+        with patch("backend.library_app.database.MIGRATIONS", (add_staff_roles,)):
             create_tables(legacy_path)
         with closing(connect_db(legacy_path)) as conn, conn:
             conn.execute("INSERT INTO books VALUES (1, 'Legacy', 'Author', 2)")
@@ -151,7 +151,7 @@ class LibraryTest(unittest.TestCase):
             "id": "cs_test", "status": "complete", "payment_status": "paid",
             "amount_total": 100, "payment_intent": "pi_test",
         }
-        with patch("library_app.routes.portal.StripeCheckoutProvider", return_value=provider):
+        with patch("backend.library_app.routes.portal.StripeCheckoutProvider", return_value=provider):
             checkout = reader.post(f"/member/payments/{loan_id}/checkout", data={"csrf_token": csrf})
             self.assertEqual(checkout.status_code, 302)
             self.assertIn("checkout.example.test", checkout.location)
@@ -172,7 +172,7 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(response.status_code, 302, response.text)
         with closing(connect_db(self.database)) as conn, conn:
             conn.execute("UPDATE report_schedules SET next_run_at = '2000-01-01 00:00:00'")
-        from library_app.workers.reports import run_due_schedules
+        from backend.library_app.workers.reports import run_due_schedules
         output = self.database.parent / "scheduled-reports"
         files = run_due_schedules(self.database, output)
         self.assertEqual(len(files), 1)
@@ -387,7 +387,7 @@ class LibraryTest(unittest.TestCase):
             conn.execute("UPDATE borrowing SET due_date = ? WHERE borrow_id = ?", (today.isoformat(), second))
         self.assertEqual(self.post("/overdue/settings", data={"due_lead_days": 0, "overdue_repeat_days": 7}).status_code, 302)
         self.assertIn("one@example.test", self.client.get("/overdue").text)
-        with patch("library_app.routes.reminders.send_email") as send:
+        with patch("backend.library_app.routes.reminders.send_email") as send:
             self.assertEqual(deliver_reminders(self.database, today, send), (2, 0))
             self.assertEqual(deliver_reminders(self.database, today, send), (0, 0))
             self.assertEqual({args.args[0] for args in send.call_args_list}, {"one@example.test", "two@example.test"})
@@ -431,7 +431,7 @@ class LibraryTest(unittest.TestCase):
         reader, csrf = self.member_client(1)
         self.assertEqual(reader.get("/member/notifications").status_code, 200)
         self.assertEqual(reader.post("/member/notifications", data={"csrf_token": csrf, "email_due_soon": "on", "email_hold_ready": "on"}).status_code, 302)
-        with patch("library_app.routes.reminders.send_email") as send:
+        with patch("backend.library_app.routes.reminders.send_email") as send:
             self.assertEqual(deliver_reminders(self.database, today, send), (1, 0))
             self.assertEqual(send.call_args.args[0], "two@example.test")
 
@@ -444,7 +444,7 @@ class LibraryTest(unittest.TestCase):
             conn.execute("UPDATE borrowing SET due_date = ? WHERE borrow_id = ?", ((today - timedelta(days=1)).isoformat(), loan))
             conn.execute("INSERT INTO member_notification_preferences (member_id, sms_enabled) VALUES (?, 1)", (1,))
         self.assertEqual(self.post("/overdue/settings", data={"due_lead_days": 0, "overdue_repeat_days": 7}).status_code, 302)
-        with patch("library_app.routes.reminders.send_message") as send:
+        with patch("backend.library_app.routes.reminders.send_message") as send:
             self.assertEqual(deliver_reminders(self.database, today), (1, 0))
             self.assertEqual(send.call_args.args[:2], ("+919876543210", "Library reminder - overdue\n\nHello One,\n\nYour loan for Sample was due on " + (today - timedelta(days=1)).isoformat() + "."))
         with closing(connect_db(self.database)) as conn:
@@ -467,8 +467,8 @@ class LibraryTest(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *args): return False
 
-        from library_app.workers.webhooks import run_webhook_deliveries
-        with patch("library_app.workers.webhooks.urlopen", return_value=Response()) as send:
+        from backend.library_app.workers.webhooks import run_webhook_deliveries
+        with patch("backend.library_app.workers.webhooks.urlopen", return_value=Response()) as send:
             self.assertEqual(run_webhook_deliveries(self.database), (1, 0))
         request = send.call_args.args[0]
         self.assertEqual(request.headers["X-library-event"], "loan.checked_out")
@@ -482,7 +482,7 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(response.json["queue"], {"configured": False, "available": False})
 
     def test_redis_job_queue_serializes_payloads(self):
-        from library_app.queue import RedisJobQueue
+        from backend.library_app.queue import RedisJobQueue
 
         class FakeRedis:
             def __init__(self): self.values = []
@@ -499,7 +499,7 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("Register this device", self.client.get("/staff/passkeys").text)
         self.assertEqual(self.client.post("/passkey/options").status_code, 503)
         self.assertEqual(self.client.get("/alerts").status_code, 200)
-        from library_app.services.alerts import record_alert
+        from backend.library_app.services.alerts import record_alert
         with closing(connect_db(self.database)) as conn, conn:
             alert_id = record_alert(conn, "deployment", "warning", "Redis is unavailable", {"component": "queue"})
         self.assertIn("Redis is unavailable", self.client.get("/alerts").text)
@@ -508,14 +508,14 @@ class LibraryTest(unittest.TestCase):
             self.assertIsNotNone(conn.execute("SELECT acknowledged_at FROM system_alerts WHERE alert_id = ?", (alert_id,)).fetchone()[0])
 
     def test_sso_role_mapping_accepts_configured_claim_values(self):
-        from library_app.routes.integration import mapped_role
+        from backend.library_app.routes.integration import mapped_role
         with app.app_context(), patch.dict(app.config, {"INSTITUTION_ROLE_CLAIM": "groups", "INSTITUTION_ROLE_MAP": {"library-admin": "admin"}}):
             self.assertEqual(mapped_role({"groups": ["library-admin"]}), "admin")
             self.assertIsNone(mapped_role({"groups": ["unknown"]}))
 
     def test_deployment_preflight_reports_ready_and_production_failures(self):
         self.assertEqual(self.client.get("/preflight").status_code, 200)
-        from library_app.services.preflight import run_preflight
+        from backend.library_app.services.preflight import run_preflight
         result = run_preflight({**app.config, "ENVIRONMENT": "production", "SECRET_KEY": "short", "SESSION_COOKIE_SECURE": False, "WEBAUTHN_ORIGIN": "http://localhost:8000"})
         self.assertEqual(result["status"], "not_ready")
         failed = {item["name"] for item in result["checks"] if not item["ok"]}
@@ -618,7 +618,7 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("Ready for pickup", second_reader.get("/member/reservations").text)
         self.assertIn("Waiting", third_reader.get("/member/reservations").text)
         self.assertEqual(self.post("/borrow", json={"member_id": third, "accession": "BOOK-1-001"}).status_code, 409)
-        with patch("library_app.routes.reservations.send_email") as send:
+        with patch("backend.library_app.routes.reservations.send_email") as send:
             self.assertEqual(deliver_ready_holds(self.database, send), (1, 0))
             self.assertEqual(deliver_ready_holds(self.database, send), (0, 0))
             self.assertEqual(send.call_args.args[0], "two@example.test")
@@ -845,7 +845,7 @@ class LibraryTest(unittest.TestCase):
             job = conn.execute("SELECT job_id, status FROM export_jobs").fetchone()
         self.assertEqual(job["status"], "queued")
 
-        from library_app.workers.exports import run_export_jobs
+        from backend.library_app.workers.exports import run_export_jobs
         output = self.database.parent / "exports"
         files = run_export_jobs(self.database, output)
 

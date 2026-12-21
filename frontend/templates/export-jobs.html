@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Export jobs</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <h1>Export jobs</h1>
+        <p>The export worker processes queued jobs. Refresh this page after the worker runs.</p>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Job</th><th>Report</th><th>Format</th><th>Status</th><th>Created</th><th>Completed</th><th>File</th></tr></thead>
+            <tbody>{% for job in jobs %}<tr><td>{{ job.job_id }}</td><td>{{ job.kind|capitalize }}</td><td>{{ job.format|upper }}</td><td>{{ job.status|capitalize }}{% if job.error %}<br><small class="text-danger">{{ job.error }}</small>{% endif %}</td><td>{{ job.created_at }}</td><td>{{ job.completed_at or "—" }}</td><td>{{ job.file_path or "—" }}</td></tr>{% else %}<tr><td colspan="7">No export jobs yet.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </main>
+</body>
+</html>

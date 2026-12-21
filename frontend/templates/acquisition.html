@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Acquisition details</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('acquisitions.overview') }}">Purchases and donations</a>
+        <h1>{{ item.title }}</h1>
+        <p>{{ item.author }} ? {{ item.source }} ? {{ item.kind }}{% if item.cancelled_at %} ? Remainder cancelled{% endif %}</p>
+        <p>{{ item.received_qty }} of {{ item.requested_qty }} received ? Actual cost {{ "%.2f"|format(item.total_cents/100) }}</p>
+        {% if item.note %}<p>{{ item.note }}</p>{% endif %}
+        {% if item.book_id %}<p><a href="{{ url_for('catalog.copies', book_id=item.book_id) }}">Catalog copies</a></p>{% endif %}
+        {% if not item.cancelled_at and item.received_qty < item.requested_qty %}
+        <form method="post" action="{{ url_for('acquisitions.receive', acquisition_id=item.acquisition_id) }}" class="mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="d-block">Received accessions, one per line<textarea name="accessions" class="form-control" required></textarea></label>
+            <label>Owning branch<select class="form-control" name="branch_id">{% for branch in branches %}<option value="{{ branch.branch_id }}">{{ branch.name }}</option>{% endfor %}</select></label>
+            <label>Shelf<input name="shelf" maxlength="80" class="form-control"></label>
+            <label>Actual unit cost<input name="unit_cost" class="form-control" type="number" min="0" step=".01" value="{{ "%.2f"|format(item.estimated_unit_cents/100) }}"></label>
+            <button class="btn btn-primary">Receive copies</button>
+        </form>
+        {% if g.staff.role == "admin" %}
+        <form method="post" action="{{ url_for('acquisitions.cancel', acquisition_id=item.acquisition_id) }}" class="mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Cancellation reason<input name="reason" class="form-control" maxlength="500" required></label>
+            <button class="btn btn-outline-danger">Cancel remaining quantity</button>
+        </form>
+        {% endif %}
+        {% endif %}
+        <h2>Receiving history</h2>
+        <ul>{% for receipt in receipts %}
+            <li>{{ receipt.received_at }} UTC ? {{ receipt.username }} ? {{ receipt.quantity }} copies at {{ "%.2f"|format(receipt.unit_cents/100) }} each ? {{ receipt.accessions }}</li>
+        {% else %}<li>No copies received.</li>{% endfor %}</ul>
+    </main>
+</body>
+</html>

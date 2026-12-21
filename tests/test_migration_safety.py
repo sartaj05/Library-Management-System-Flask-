@@ -4,7 +4,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from library_app.services.migrations import create_pre_migration_backup
+from backend.library_app.services.migrations import create_pre_migration_backup
 
 
 class MigrationSafetyTest(unittest.TestCase):

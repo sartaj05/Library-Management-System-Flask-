@@ -5,7 +5,7 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 database = Path(os.environ.get("LIBRARY_E2E_DATABASE", ROOT / "instance" / "playwright-e2e.db"))
@@ -16,9 +16,9 @@ if database.exists():
 os.environ["LIBRARY_DATABASE"] = str(database)
 os.environ.setdefault("LIBRARY_ENV", "test")
 
-from library_app.app import app  # noqa: E402
-from library_app.database import connect_db, create_tables  # noqa: E402
-from library_app.routes.staff import save_staff  # noqa: E402
+from backend.library_app.app import app  # noqa: E402
+from backend.library_app.database import connect_db, create_tables  # noqa: E402
+from backend.library_app.routes.staff import save_staff  # noqa: E402
 
 
 def seed_database():

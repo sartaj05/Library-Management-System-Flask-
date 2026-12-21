@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ code }} - Library Management System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <main class="container py-5 text-center">
+        <h1>{{ code }}</h1>
+        <p>{{ message }}</p>
+        <a class="btn btn-primary" href="{{ url_for('core.index') }}">Return to dashboard</a>
+    </main>
+</body>
+</html>

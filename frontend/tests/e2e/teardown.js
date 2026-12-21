@@ -3,7 +3,8 @@ const fs = require('fs');
 const path = require('path');
 
 module.exports = async function teardown() {
-  const pidFile = path.resolve('instance', 'playwright-e2e.pid');
+  const root = path.resolve(__dirname, '..', '..', '..');
+  const pidFile = path.join(root, 'instance', 'playwright-e2e.pid');
   if (!fs.existsSync(pidFile)) return;
 
   const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());

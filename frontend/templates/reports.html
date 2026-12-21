@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Library reports</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
+        <h1>Library reports</h1>
+        <form method="get" class="mb-4">
+            <div class="form-row">
+                <label class="form-group col-sm">Report<select name="kind" class="form-control">
+                    {% for option in labels %}<option value="{{ option }}"{% if option == kind %} selected{% endif %}>{{ option|capitalize }}</option>{% endfor %}
+                </select></label>
+                <label class="form-group col-sm">Branch<select name="branch_id" class="form-control">
+                    <option value="">All branches</option>
+                    {% for branch in branches %}<option value="{{ branch.branch_id }}"{% if branch_id == branch.branch_id %} selected{% endif %}>{{ branch.name }}</option>{% endfor %}
+                </select></label>
+                <label class="form-group col-sm">From<input class="form-control" type="date" name="start" value="{{ start or '' }}"></label>
+                <label class="form-group col-sm">To<input class="form-control" type="date" name="end" value="{{ end or '' }}"></label>
+                <label class="form-group col-sm">Class<input class="form-control" name="class_name" list="report-classes" value="{{ class_name }}" maxlength="80"></label>
+                <label class="form-group col-sm">Department<input class="form-control" name="department" list="report-departments" value="{{ department }}" maxlength="80"></label>
+                <datalist id="report-classes">{% for option in classes %}<option value="{{ option }}">{% endfor %}</datalist>
+                <datalist id="report-departments">{% for option in departments %}<option value="{{ option }}">{% endfor %}</datalist>
+            </div>
+            <button class="btn btn-primary">View report</button>
+            <button class="btn btn-outline-primary" name="format" value="csv">Export CSV</button>
+            <button class="btn btn-outline-primary" name="format" value="xlsx">Export Excel</button>
+        </form>
+        <form method="post" action="{{ url_for('reports.queue_export') }}" class="card card-body mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="kind" value="{{ kind }}">
+            <input type="hidden" name="format" value="csv">
+            <input type="hidden" name="start" value="{{ start or '' }}">
+            <input type="hidden" name="end" value="{{ end or '' }}">
+            <input type="hidden" name="class_name" value="{{ class_name }}">
+            <input type="hidden" name="department" value="{{ department }}">
+            <input type="hidden" name="branch_id" value="{{ branch_id or '' }}">
+            <div class="d-flex align-items-center justify-content-between"><span>Large exports run in the background and appear in the export queue.</span><span><button class="btn btn-outline-primary mr-2">Queue CSV export</button><button class="btn btn-outline-primary" name="format" value="xlsx">Queue Excel export</button><a class="ml-3" href="{{ url_for('reports.export_jobs') }}">View export jobs</a></span></div>
+        </form>
+        <h2>{{ kind|capitalize }}</h2>
+        <p>Date filter uses {{ labels[kind]|lower }}. Branch filter uses the {{ 'current owning' if kind == 'inventory' else 'checkout' }} branch.
+            {% if kind == "inventory" %}Group filters use the current borrower's class or department. Older copies with an unknown added date appear only when the date fields are blank.{% endif %}
+        </p>
+        {% if more %}<p>Showing the first 100 rows. Exports include every matching row.</p>{% endif %}
+        <div class="table-responsive"><table class="table">
+            <thead><tr>{% for label in columns %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+            <tbody>
+                {% for row in rows %}<tr>{% for value in row %}<td>{{ value if value is not none else "?" }}</td>{% endfor %}</tr>
+                {% else %}<tr><td colspan="{{ columns|length }}">No matching records.</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+    </main>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>School integration</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <h1>School integration</h1>
+        <h2>Student and staff roster</h2>
+        <p>Required columns are institution_id, name, and member_type. Optional columns are email, class_name, section, department, expires_on, and active. Use student or staff for type, and 0 or 1 for active. Records missing from an upload are kept.</p>
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+        {% if summary %}<p class="alert alert-success" role="status">{{ "Synced" if apply else "Preview" }} ? {{ summary[0] }} new, {{ summary[1] }} existing.</p>{% endif %}
+        <form method="post" enctype="multipart/form-data" class="mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="d-block">CSV or Excel roster <input type="file" name="roster" class="form-control-file" accept=".csv,.xlsx" required></label>
+            <button class="btn btn-outline-primary" name="mode" value="preview">Preview roster</button>
+            <button class="btn btn-primary" name="mode" value="apply">Sync roster</button>
+        </form>
+        <h2>Institutional sign-in</h2>
+        {% if issuer %}
+        <p>Provider {{ issuer }}</p>
+        <form method="post" action="{{ url_for('integration.link') }}" class="mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Account type<select class="form-control" name="kind"><option value="member">Member</option><option value="staff">Staff</option></select></label>
+            <label>Library account ID<input class="form-control" name="account" type="number" min="1" required></label>
+            <label>Provider subject<input class="form-control" name="subject" maxlength="255" required></label>
+            <button class="btn btn-primary">Link identity</button>
+        </form>
+        <p>Active staff IDs {% for account in staff %}{{ account.user_id }} ({{ account.username }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+        <ul>{% for identity in links %}<li>{{ identity.username or identity.name }} ? {{ identity.subject }}
+            <form method="post" class="d-inline" action="{{ url_for('integration.unlink', identity_id=identity.identity_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-danger">Unlink</button>
+            </form>
+        </li>{% endfor %}</ul>
+        {% else %}<p>Institutional sign-in is disabled for this installation.</p>{% endif %}
+    </main>
+</body>
+</html>

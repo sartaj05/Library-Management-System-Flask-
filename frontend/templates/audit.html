@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Staff audit log</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
+        <h1>Staff audit log</h1>
+        <form method="get" class="mb-3">
+            <div class="form-row align-items-end">
+            <label class="form-group col-md-2">Record <select name="kind" class="form-control">
+                {% for value in ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition", "integration", "branch", "transfer") %}
+                <option value="{{ value }}"{% if value == filters.kind %} selected{% endif %}>{{ value|capitalize or "All records" }}</option>
+                {% endfor %}
+            </select></label>
+            <label class="form-group col-md-2">Action<input class="form-control" name="action" value="{{ filters.action }}" placeholder="Exact action"></label>
+            <label class="form-group col-md-2">Staff<select name="staff" class="form-control"><option value="">All staff</option>{% for member in staff_members %}<option{% if member.username == filters.staff %} selected{% endif %}>{{ member.username }}</option>{% endfor %}</select></label>
+            <label class="form-group col-md-2">From<input class="form-control" type="date" name="start" value="{{ filters.start }}"></label>
+            <label class="form-group col-md-2">To<input class="form-control" type="date" name="end" value="{{ filters.end }}"></label>
+            <label class="form-group col-md-2">Search<input class="form-control" name="q" value="{{ filters.q }}" placeholder="Reason or record"></label>
+            </div>
+            <button class="btn btn-outline-primary mr-2">Filter</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('audit.export', **filters) }}">Export CSV</a>
+        </form>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Time (UTC)</th><th>Staff member</th><th>Action</th><th>Record</th><th>Reason</th></tr></thead>
+            <tbody>
+                {% for event in events %}
+                <tr><td>{{ event.event_date|local_datetime }}</td><td>{{ event.username }}</td><td>{{ event.action }}</td><td>
+                    {% if event.record_kind in ("loan", "fine") %}<a href="{{ url_for('circulation.loan_details', borrow_id=event.record_id) }}">{{ event.record_kind }} {{ event.record_id }}</a>
+                    {% else %}{{ event.record_kind }} {{ event.record_id }}{% endif %}
+                </td><td>{{ event.reason }}</td></tr>
+                {% else %}<tr><td colspan="5">No matching events.</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+        {% if page > 1 %}<a href="{{ url_for('audit.history', kind=filters.kind, action=filters.action, staff=filters.staff, q=filters.q, start=filters.start, end=filters.end, page=page-1) }}">Previous page</a>{% endif %}
+        {% if more %}<a href="{{ url_for('audit.history', kind=filters.kind, action=filters.action, staff=filters.staff, q=filters.q, start=filters.start, end=filters.end, page=page+1) }}">Next page</a>{% endif %}
+    </main>
+</body>
+</html>

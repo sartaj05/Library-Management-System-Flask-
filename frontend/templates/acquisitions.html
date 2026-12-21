@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Purchases and donations</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <h1>Purchases and donations</h1>
+        <details class="mb-4"><summary>Add a supplier or donor</summary>
+            <form method="post" action="{{ url_for('acquisitions.add_source') }}" class="mt-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label>Type <select name="kind" class="form-control"><option value="purchase">Supplier</option><option value="donation">Donor</option></select></label>
+                <label>Name <input name="name" class="form-control" maxlength="120" required></label>
+                <label>Contact <input name="contact" class="form-control" maxlength="254"></label>
+                <button class="btn btn-outline-primary">Add supplier or donor</button>
+            </form>
+        </details>
+        {% if sources %}
+        <details class="mb-4"><summary>Request a title</summary>
+            <form method="post" class="mt-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-row">
+                    <label class="col-sm">Supplier or donor<select name="source_id" class="form-control" required>
+                        {% for source in sources %}<option value="{{ source.source_id }}">{{ source.name }} ? {{ source.kind }}</option>{% endfor %}
+                    </select></label>
+                    <label class="col-sm">Title<input name="title" class="form-control" maxlength="254" required></label>
+                    <label class="col-sm">Author<input name="author" class="form-control" maxlength="254" required></label>
+                </div>
+                <div class="form-row">
+                    <label class="col-sm">ISBN<input name="isbn" class="form-control"></label>
+                    <label class="col-sm">Subject<input name="subject" class="form-control" maxlength="120"></label>
+                    <label class="col-sm">Quantity<input name="quantity" type="number" min="1" max="500" class="form-control" required></label>
+                    <label class="col-sm">Estimated unit cost<input name="estimated_cost" type="number" min="0" step=".01" value="0" class="form-control"></label>
+                </div>
+                <label class="d-block">Note<input name="note" maxlength="500" class="form-control"></label>
+                <button class="btn btn-primary">Save request</button>
+            </form>
+        </details>
+        {% else %}<p>Add a supplier or donor before requesting a title.</p>{% endif %}
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Requested title</th><th>Source</th><th>Received / Requested</th><th>Cost recorded</th><th>Status</th></tr></thead>
+            <tbody>{% for item in items %}
+                <tr><th><a href="{{ url_for('acquisitions.details', acquisition_id=item.acquisition_id) }}">{{ item.title }}</a></th>
+                    <td>{{ item.source }} ? {{ item.kind }}</td><td>{{ item.received_qty }} / {{ item.requested_qty }}</td><td>{{ "%.2f"|format(item.total_cents/100) }}</td>
+                    <td>{{ "Cancelled" if item.cancelled_at else "Received" if item.received_qty == item.requested_qty else "Partially received" if item.received_qty else "Requested" }}</td></tr>
+            {% else %}<tr><td colspan="5">No acquisitions yet.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </main>
+</body>
+</html>

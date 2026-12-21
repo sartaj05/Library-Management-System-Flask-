@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Spreadsheet import</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
+        <h1>Spreadsheet import</h1>
+        {% if success %}<p class="alert alert-success" role="status">{{ success }}</p>{% endif %}
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+        <form method="post" action="{{ url_for('imports.upload') }}" enctype="multipart/form-data" class="mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-row">
+                <label class="form-group col-sm">
+                    Record type
+                    <select name="kind" class="form-control">
+                        {% for name in required %}<option value="{{ name }}"{% if name == kind %} selected{% endif %}>{{ name | capitalize }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label class="form-group col-sm">Spreadsheet<input name="sheet" type="file" accept=".csv,.xlsx" class="form-control-file" required></label>
+            </div>
+            <button type="submit" class="btn btn-primary" name="mode" value="preview">Preview import</button>
+            <button type="submit" class="btn btn-outline-secondary" name="mode" value="dry-run">Validate dry run</button>
+        </form>
+        {% if errors %}
+        <h2>Rows to fix</h2>
+        <ul>{% for number, description in errors %}<li>Row {{ number }} ? {{ description }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if rows %}
+        <h2>Preview of {{ count }} {{ kind }}</h2>
+        <div class="table-responsive">
+            {% set headers = required[kind] + optional[kind] %}
+            <table class="table">
+                <thead><tr><th>Row</th>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                    {% for number, row in rows %}
+                    <tr><th scope="row">{{ number }}</th>{% for header in headers %}<td>{{ row.get(header, "") }}</td>{% endfor %}</tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+        {% if token %}
+        <form method="post" action="{{ url_for('imports.confirm') }}" class="mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="token" value="{{ token }}">
+            <button type="submit" class="btn btn-success">Import all {{ count }} rows</button>
+        </form>
+        {% endif %}
+        {% if dry_run %}<p class="text-muted">Dry-run mode only validates rows and never creates an import batch.</p>{% endif %}
+        <h2>Spreadsheet columns</h2>
+        <p>Use a UTF-8 CSV or the first sheet of an Excel .xlsx file. Maximum 2,000 rows and 1 MB per upload. Import books before copies. Inventory updates require an existing accession number and may change shelf, branch code, or status. Loaned and in-transit copies are protected. Member rows need an email address or institution ID. Format IDs as text in Excel to preserve leading zeros.</p>
+        <ul>
+            {% for name, headers in required.items() %}
+            <li><strong>{{ name | capitalize }}</strong> requires {{ headers | join(", ") }}{% if optional[name] %}, with optional {{ optional[name] | join(", ") }}{% endif %}.</li>
+            {% endfor %}
+        </ul>
+    </main>
+</body>
+</html>

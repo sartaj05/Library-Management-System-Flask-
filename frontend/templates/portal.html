@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My library account</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    <main class="container py-4">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <a href="{{ url_for('catalog.search') }}">Online catalog</a>
+            <form method="post" action="{{ url_for('portal.sign_out') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-secondary">Sign out</button>
+            </form>
+        </div>
+        <h1>My library account</h1>
+        <p>{{ g.member.name }} ? Outstanding fines {{ "%.2f"|format(balance) }}</p>
+        <p><a href="{{ url_for('portal.profile') }}">Edit my profile</a> <span class="mx-2">·</span> <a href="{{ url_for('portal.reservations') }}">My reservations</a> <span class="mx-2">·</span> <a href="{{ url_for('portal.notification_preferences') }}">Email preferences</a></p>
+        <h2>My loans</h2>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Title</th><th>Due date</th><th>Status</th><th>Fine</th><th>Renewal</th></tr></thead>
+            <tbody>
+                {% for loan in loans %}
+                <tr>
+                    <td>{{ loan.title }}</td><td>{{ loan.due_date or "?" }}</td>
+                    <td>{{ "Voided" if loan.voided_at else "Returned" if loan.return_date else "Overdue" if loan.due_date and loan.due_date < today else "Open" }}</td>
+                    <td>{{ "Waived" if loan.waived_at else "%.2f"|format((loan.balance_cents or 0)/100) }}{% if loan.balance_cents %}
+                        <form method="post" action="{{ url_for('portal.online_payment', borrow_id=loan.borrow_id) }}" class="mt-1">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-sm btn-outline-success">Pay online</button>
+                        </form>{% endif %}</td>
+                    <td>{% if loan.renewal_request_status == "pending" %}<span class="text-muted">Renewal pending approval</span>
+                    {% elif eligible and not loan.voided_at and not loan.return_date and loan.due_date and loan.due_date >= today and loan.renewals < loan.renewal_limit %}
+                        <form method="post" action="{{ url_for('portal.renew', borrow_id=loan.borrow_id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-sm btn-outline-primary">Renew</button>
+                        </form>
+                    {% endif %}</td>
+                </tr>
+                {% else %}<tr><td colspan="5">No loans yet.</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+        {% if receipts %}
+        <h2>Payment receipts</h2>
+        <ul>{% for payment in receipts %}<li><a href="{{ url_for('portal.payment_receipt', payment_id=payment.payment_id) }}">Receipt {{ payment.payment_id }}</a> ? {{ "%.2f"|format(payment.amount_cents/100) }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if not session.get('oidc_link') %}
+        <h2>Change password</h2>
+        <form method="post" action="{{ url_for('portal.password') }}" class="col-md-6 px-0">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="d-block">Current password<input type="password" name="current_password" autocomplete="current-password" class="form-control" required></label>
+            <label class="d-block">New password<input type="password" name="new_password" autocomplete="new-password" minlength="12" maxlength="256" class="form-control" required></label>
+            <button class="btn btn-outline-secondary">Change password</button>
+        </form>
+        {% endif %}
+    </main>
+</body>
+</html>

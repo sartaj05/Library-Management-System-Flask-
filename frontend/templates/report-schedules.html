@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Scheduled reports</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('reports.overview') }}">Reports</a>
+        <h1>Scheduled reports</h1>
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+        <form method="post" class="card card-body mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-row">
+                <label class="form-group col-sm-3">Name<input name="name" class="form-control" maxlength="100" required></label>
+                <label class="form-group col-sm-2">Report<select name="kind" class="form-control">{% for kind in labels %}<option value="{{ kind }}">{{ kind|capitalize }}</option>{% endfor %}</select></label>
+                <label class="form-group col-sm-2">Format<select name="format" class="form-control"><option value="csv">CSV</option><option value="xlsx">Excel</option></select></label>
+                <label class="form-group col-sm-2">Frequency<select name="frequency" class="form-control"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+                <label class="form-group col-sm-3">Branch<select name="branch_id" class="form-control"><option value="">All accessible branches</option>{% for branch in branches %}<option value="{{ branch.branch_id }}">{{ branch.name }}</option>{% endfor %}</select></label>
+                <label class="form-group col-sm-3">From<input type="date" name="start" class="form-control"></label>
+                <label class="form-group col-sm-3">To<input type="date" name="end" class="form-control"></label>
+                <label class="form-group col-sm-3">Class<input name="class_name" class="form-control" maxlength="80"></label>
+                <label class="form-group col-sm-3">Department<input name="department" class="form-control" maxlength="80"></label>
+            </div>
+            <button class="btn btn-primary align-self-start">Create schedule</button>
+        </form>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Name</th><th>Report</th><th>Format</th><th>Frequency</th><th>Next run (UTC)</th><th>Status</th><th></th></tr></thead>
+            <tbody>{% for item in schedules %}<tr>
+                <td>{{ item.name }}</td><td>{{ item.kind|capitalize }}</td><td>{{ item.format|upper }}</td><td>{{ item.frequency|capitalize }}</td><td>{{ item.next_run_at }}</td><td>{{ "Active" if item.active else "Paused" }}</td>
+                <td><form method="post" action="{{ url_for('reports.toggle_schedule', schedule_id=item.schedule_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">{{ "Pause" if item.active else "Resume" }}</button></form></td>
+            </tr>{% else %}<tr><td colspan="7">No schedules yet.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </main>
+</body>
+</html>

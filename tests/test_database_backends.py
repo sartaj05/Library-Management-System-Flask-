@@ -2,8 +2,8 @@ import os
 import unittest
 from unittest.mock import patch
 
-from library_app.config import default_config
-from library_app.database_backends import _translate_sql, is_postgresql_database
+from backend.library_app.config import default_config
+from backend.library_app.database_backends import _translate_sql, is_postgresql_database
 
 
 class DatabaseBackendTest(unittest.TestCase):

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reserve {{ book.title }}</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    <main class="container py-4">
+        <a href="{{ url_for('catalog.search') }}">Online catalog</a>
+        <h1>Reserve {{ book.title }}</h1>
+        <p>Check My reservations for your pickup deadline once a copy is assigned.</p>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Pickup branch<select class="form-control mb-2" name="branch_id" required>
+                {% for branch in branches %}<option value="{{ branch.branch_id }}"{% if selected == branch.branch_id %} selected{% endif %}>{{ branch.name }}</option>{% endfor %}
+            </select></label>
+            <button class="btn btn-primary">Confirm reservation</button>
+        </form>
+    </main>
+</body>
+</html>

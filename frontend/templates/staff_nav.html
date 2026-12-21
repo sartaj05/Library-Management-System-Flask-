@@ -1,0 +1,50 @@
+<link rel="stylesheet" href="{{ url_for('static', filename='staff-nav.css') }}">
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<nav class="staff-nav" data-staff-nav aria-label="Staff navigation" style="--library-primary: {{ branding.primary_color }}; --library-accent: {{ branding.accent_color }};">
+    <div class="staff-nav-bar container">
+        <span class="staff-nav-brand">{% if branding.logo_url %}<img class="staff-nav-logo" src="{{ branding.logo_url }}" alt="">{% endif %}{{ branding.name }}</span>
+        <button class="staff-nav-toggle" type="button" aria-expanded="false" aria-controls="staff-nav-links" data-staff-nav-toggle>
+            <span aria-hidden="true">☰</span> {{ t("Menu") }}
+        </button>
+    </div>
+    <div class="staff-nav-links container" id="staff-nav-links" data-staff-nav-links>
+        <div class="staff-nav-items">
+            <a href="{{ url_for('catalog.search') }}">{{ t("Online catalog") }}</a>
+            <a href="{{ url_for('labels.print_labels') }}">{{ t("Labels") }}</a>
+            <a href="{{ url_for('reminders.queue') }}">{{ t("Overdue") }}</a>
+            <a href="{{ url_for('finance.ledger') }}">{{ t("Fines") }}</a>
+            <a href="{{ url_for('holds.desk') }}">{{ t("Reservations") }}</a>
+            <a href="{{ url_for('reports.overview') }}">{{ t("Reports") }}</a>
+            <a href="{{ url_for('core.dashboard_analytics') }}">{{ t("Analytics") }}</a>
+            <a href="{{ url_for('reports.export_jobs') }}">{{ t("Export jobs") }}</a>
+            {% if g.staff.role == "admin" %}<a href="{{ url_for('reports.schedules') }}">{{ t("Scheduled reports") }}</a>{% endif %}
+            <a href="{{ url_for('stock.sessions') }}">{{ t("Stocktaking") }}</a>
+            <a href="{{ url_for('acquisitions.overview') }}">{{ t("Acquisitions") }}</a>
+            <a href="{{ url_for('semesters.overview') }}">{{ t("Semesters") }}</a>
+            <a href="{{ url_for('branches.overview') }}">{{ t("Branches") }}</a>
+            {% if g.staff.role == "admin" %}
+            <a href="{{ url_for('branding.settings') }}">Branding</a>
+            <a href="{{ url_for('webhooks.settings') }}">Webhooks</a>
+            <a href="{{ url_for('alerts.history') }}">Alerts</a>
+            <a href="{{ url_for('staff.accounts') }}">{{ t("Staff accounts") }}</a>
+            <a href="{{ url_for('staff.permission_screen') }}">{{ t("Permissions") }}</a>
+            <a href="{{ url_for('audit.history') }}">{{ t("Audit log") }}</a>
+            <a href="{{ url_for('circulation.policies') }}">{{ t("Loan rules") }}</a>
+            <a href="{{ url_for('circulation.renewal_requests') }}">{{ t("Renewal requests") }}</a>
+            <a href="{{ url_for('imports.upload') }}">{{ t("Import records") }}</a>
+            <a href="{{ url_for('catalog.duplicates') }}">Catalog duplicates</a>
+            <a href="{{ url_for('authority.records') }}">Authority records</a>
+            <a href="{{ url_for('integration.settings') }}">{{ t("School integration") }}</a>
+            {% endif %}
+            <a href="{{ url_for('staff.preferences') }}">{{ t("Staff preferences") }}</a>
+        </div>
+        <div class="staff-nav-account">
+            <span>{{ g.staff.username }} · {{ g.staff.role }}</span>
+            <form method="post" action="{{ url_for('staff.sign_out') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">{{ t("Sign out") }}</button>
+            </form>
+        </div>
+    </div>
+</nav>
+<script src="{{ url_for('static', filename='staff-nav.js') }}" defer></script>

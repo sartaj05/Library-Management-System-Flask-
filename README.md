@@ -7,7 +7,7 @@ A staff-operated library system for schools, colleges, and libraries. It tracks 
 Use Python 3.11 or newer. Create a virtual environment with `python -m venv .venv`, then activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux.
 
 ```sh
-python -m pip install -r requirements.txt
+python -m pip install -r backend/requirements.txt
 python -m flask --app app init-db
 python -m flask --app app create-staff
 python -m flask --app app run
@@ -17,30 +17,27 @@ Open http://127.0.0.1:5000 and sign in. The default local database is `instance/
 
 ## Project layout
 
-The application is packaged under `library_app/`:
+The application is organized into separate `backend/` and `frontend/` folders. The backend owns Python code, routes, services, workers, and dependencies. The frontend owns Jinja templates, static CSS/JavaScript, and Playwright browser tests.
 
 ```text
 .
-├── library_app/
-│   ├── app.py          # Flask application and core API routes
-│   ├── config.py       # Environment-based application settings
-│   ├── database.py     # SQLite schema and migrations
-│   ├── routes/         # Feature blueprints and route-level logic
-│   ├── services/       # Reusable email and maintenance services
-│   ├── workers/        # Backup, holds, and reminder processes
+├── backend/
+│   ├── library_app/    # Flask application, routes, services, and workers
+│   └── requirements.txt # Backend Python dependencies
+├── frontend/
 │   ├── static/         # CSS and JavaScript assets
-│   └── templates/      # Jinja templates
-├── tests/              # Application test suite
-├── wsgi.py             # Canonical WSGI import target
+│   ├── templates/      # Jinja templates
+│   └── tests/e2e/      # Playwright browser tests
+├── tests/              # Shared Python test suite
 ├── Dockerfile          # Production image
 └── compose.yaml        # Web and worker services
 ```
 
-The root `app.py` and `serve.py` files are compatibility entry points. New code should import from `library_app.app`, `library_app.routes`, `library_app.services`, or `library_app.workers`.
+The root `app.py`, `serve.py`, `wsgi.py`, and `requirements.txt` files are compatibility entry points. New backend code should import from `backend.library_app.app`, `backend.library_app.routes`, `backend.library_app.services`, or `backend.library_app.workers`.
 
 The application supports SQLite for local development and PostgreSQL for production. Set `LIBRARY_DATABASE` to a `postgresql://` or `postgres://` URL before running `init-db`; the PostgreSQL adapter and schema migration path are included in the pinned dependencies.
 
-Before upgrading an existing SQLite database, the migration runner creates an integrity-checked snapshot under `backups/migrations/`. To restore one into a new database, run `python -m library_app.workers.maintenance rollback backups/migrations/<snapshot>.sqlite3 --destination instance/rollback.db` and point a test instance at the restored file before switching production traffic.
+Before upgrading an existing SQLite database, the migration runner creates an integrity-checked snapshot under `backups/migrations/`. To restore one into a new database, run `python -m backend.library_app.workers.maintenance rollback backups/migrations/<snapshot>.sqlite3 --destination instance/rollback.db` and point a test instance at the restored file before switching production traffic.
 
 ## Staff workflow
 
@@ -68,43 +65,43 @@ The web container runs Waitress. For a native installation, set `LIBRARY_SECRET_
 
 ### Back up and restore
 
-The Compose backup service takes an encrypted, integrity-checked SQLite snapshot at startup and every 24 hours by default. Set `LIBRARY_BACKUP_KEY` to a Fernet key, `LIBRARY_BACKUP_HOURS` for the interval, and `LIBRARY_BACKUP_RETENTION_DAYS` for retention. The backup service mirrors encrypted files to the `/offsite` volume; mount that volume to protected off-host storage in production. For a native installation, run `python -m library_app.workers.maintenance backup --directory backups --mirror-directory offsite --interval-hours 24` with `LIBRARY_BACKUP_KEY` set.
+The Compose backup service takes an encrypted, integrity-checked SQLite snapshot at startup and every 24 hours by default. Set `LIBRARY_BACKUP_KEY` to a Fernet key, `LIBRARY_BACKUP_HOURS` for the interval, and `LIBRARY_BACKUP_RETENTION_DAYS` for retention. The backup service mirrors encrypted files to the `/offsite` volume; mount that volume to protected off-host storage in production. For a native installation, run `python -m backend.library_app.workers.maintenance backup --directory backups --mirror-directory offsite --interval-hours 24` with `LIBRARY_BACKUP_KEY` set.
 
 ```sh
 docker compose -p library-school-a cp backup:/backup/. ./backups
-python -m library_app.workers.maintenance restore backups/library-TIMESTAMP.sqlite3.enc --destination instance/restore-test.db
+python -m backend.library_app.workers.maintenance restore backups/library-TIMESTAMP.sqlite3.enc --destination instance/restore-test.db
 ```
 
 Point a separate test installation at the restored file and verify login, inventory, member records, and open loans. Keep a protected copy of backups outside the deployment host. Restore refuses to replace an existing database. To recover a Compose installation from a snapshot already in its backup volume, stop both services and restore into a new file.
 
 ```sh
 docker compose -p library-school-a stop web backup holds reminders
-docker compose -p library-school-a run --rm web python -m library_app.workers.maintenance restore /backup/library-TIMESTAMP.sqlite3 --destination /data/recovered.db
+docker compose -p library-school-a run --rm web python -m backend.library_app.workers.maintenance restore /backup/library-TIMESTAMP.sqlite3 --destination /data/recovered.db
 ```
 
 Set `LIBRARY_DATABASE_FILE=recovered.db` in `.env` and start the services again.
 
 ### Upgrade from the old repository database
 
-The previously tracked `library.db` is no longer shipped. If you have existing data, copy it into a new instance with `python -m library_app.workers.maintenance restore library.db` before initialization. If your new database already exists, choose a different destination and set `LIBRARY_DATABASE` to that file. Run `init-db` to upgrade the restored database.
+The previously tracked `library.db` is no longer shipped. If you have existing data, copy it into a new instance with `python -m backend.library_app.workers.maintenance restore library.db` before initialization. If your new database already exists, choose a different destination and set `LIBRARY_DATABASE` to that file. Run `init-db` to upgrade the restored database.
 
 Previously registered staff start inactive because the old application allowed public signup. After verifying the account owner, provision a new administrator or use `create-staff --reset` to activate a specific legacy account with a new password. Older open loans get a due date 14 days after checkout and a zero fine rate when upgraded.
 
 ## Overdue email
 
-Administrators configure due-soon and overdue reminders from **Overdue**. Both are disabled initially. To enable email, set `LIBRARY_SMTP_HOST`, `LIBRARY_SMTP_FROM`, and any required SMTP credentials in the private deployment environment. Set `LIBRARY_SMTP_MODE=ssl` for implicit TLS or use the default STARTTLS. Run `python -m library_app.workers.reminders` to preview eligible loans. Schedule `python -m library_app.workers.reminders --send` or enable the Compose `email` profile for hourly delivery. Review delivery status from the overdue screen.
+Administrators configure due-soon and overdue reminders from **Overdue**. Both are disabled initially. To enable email, set `LIBRARY_SMTP_HOST`, `LIBRARY_SMTP_FROM`, and any required SMTP credentials in the private deployment environment. Set `LIBRARY_SMTP_MODE=ssl` for implicit TLS or use the default STARTTLS. Run `python -m backend.library_app.workers.reminders` to preview eligible loans. Schedule `python -m backend.library_app.workers.reminders --send` or enable the Compose `email` profile for hourly delivery. Review delivery status from the overdue screen.
 
 Members can opt into SMS or WhatsApp reminders from **Email preferences** after adding an international-format phone number. Configure `LIBRARY_TWILIO_ACCOUNT_SID`, `LIBRARY_TWILIO_AUTH_TOKEN`, `LIBRARY_TWILIO_FROM`, and optionally `LIBRARY_TWILIO_WHATSAPP_FROM` to enable Twilio delivery. Every channel attempt is written to the notification delivery log; use the admin **Overdue** screen to send a test message.
 
-Administrators can register HTTPS webhook endpoints from **Webhooks** for `loan.checked_out`, `loan.returned`, or all events. Each JSON request includes an `X-Library-Signature: sha256=...` HMAC header. Run `python -m library_app.workers.webhooks` on a schedule to deliver the durable queue with retries.
+Administrators can register HTTPS webhook endpoints from **Webhooks** for `loan.checked_out`, `loan.returned`, or all events. Each JSON request includes an `X-Library-Signature: sha256=...` HMAC header. Run `python -m backend.library_app.workers.webhooks` on a schedule to deliver the durable queue with retries.
 
 ## Member privacy
 
-Administrators can export an individual member as JSON or CSV, archive the account, or irreversibly anonymize personal data after confirming `ANONYMIZE`. Set `LIBRARY_MEMBER_RETENTION_DAYS` (default 1,095 days) and schedule `python -m library_app.workers.privacy` to anonymize inactive members past the retention period. Historical loans remain linked to an anonymized member so circulation reports stay consistent.
+Administrators can export an individual member as JSON or CSV, archive the account, or irreversibly anonymize personal data after confirming `ANONYMIZE`. Set `LIBRARY_MEMBER_RETENTION_DAYS` (default 1,095 days) and schedule `python -m backend.library_app.workers.privacy` to anonymize inactive members past the retention period. Historical loans remain linked to an anonymized member so circulation reports stay consistent.
 
 ## Member reservations
 
-An admin sets a portal password from the member's record. Readers can sign in through the online catalog, reserve a title, and check or cancel holds in **My reservations**. The next eligible reader gets a two-day pickup window when a copy becomes available. The Compose holds worker expires unclaimed reservations every 15 minutes. On a native installation run `python -m library_app.workers.reservations --interval-minutes 15`. The optional email worker also sends pickup notices to members with email addresses.
+An admin sets a portal password from the member's record. Readers can sign in through the online catalog, reserve a title, and check or cancel holds in **My reservations**. The next eligible reader gets a two-day pickup window when a copy becomes available. The Compose holds worker expires unclaimed reservations every 15 minutes. On a native installation run `python -m backend.library_app.workers.reservations --interval-minutes 15`. The optional email worker also sends pickup notices to members with email addresses.
 
 ## Desk scanning and reports
 
@@ -112,13 +109,13 @@ Open **Labels** to print inventory labels and member cards, or print a single ca
 
 **Reports** exports overdue loans, circulation, and inventory to CSV or Excel. Filter by date, class, or department. Inventory group filters match the current borrower. Older copies have no recorded added date. **Audit log** shows staff checkout, return, renewal, correction, waiver, and lost-copy actions.
 
-Administrators can create daily, weekly, or monthly custom report schedules from **Scheduled reports**. Run `python -m library_app.workers.reports --directory reports` from a scheduler; due files are written as CSV or Excel and the next run is advanced only after successful rendering.
+Administrators can create daily, weekly, or monthly custom report schedules from **Scheduled reports**. Run `python -m backend.library_app.workers.reports --directory reports` from a scheduler; due files are written as CSV or Excel and the next run is advanced only after successful rendering.
 
-Large report downloads can be queued from the Reports page. Run `python -m library_app.workers.exports --directory exports` to process queued export jobs; staff can monitor their status in **Export jobs**.
+Large report downloads can be queued from the Reports page. Run `python -m backend.library_app.workers.exports --directory exports` to process queued export jobs; staff can monitor their status in **Export jobs**.
 
 Set `LIBRARY_REDIS_URL=redis://localhost:6379/0` to publish export jobs to Redis. The worker consumes Redis job IDs and still falls back to the durable SQLite/PostgreSQL queue if Redis is unavailable. Check `/queuez` for queue connectivity; `docker compose up` includes a Redis service and a continuously running export worker.
 
-Before launch, run `python -m library_app.workers.preflight --json`. It checks database migrations, production secret and HTTPS requirements, backup encryption, OIDC completeness, WebAuthn origin, and optional Redis availability. The same non-mutating result is available at `/preflight`; it returns HTTP 503 when blocking production checks fail.
+Before launch, run `python -m backend.library_app.workers.preflight --json`. It checks database migrations, production secret and HTTPS requirements, backup encryption, OIDC completeness, WebAuthn origin, and optional Redis availability. The same non-mutating result is available at `/preflight`; it returns HTTP 503 when blocking production checks fail.
 
 SSO role mapping reads the claim named by `LIBRARY_OIDC_ROLE_CLAIM` and maps values using the JSON object in `LIBRARY_OIDC_ROLE_MAP`, for example `{"library-admin":"admin","library-staff":"librarian"}`. Passkeys use the WebAuthn standard and require `LIBRARY_WEBAUTHN_RP_ID` and `LIBRARY_WEBAUTHN_ORIGIN` to match the production hostname. Unexpected server exceptions are persisted under **Alerts** with request IDs so administrators can acknowledge incidents.
 
@@ -152,9 +149,10 @@ Every push and pull request runs the Python matrix, migration/backup checks, Doc
 
 ### End-to-end browser tests
 
-Install Node.js, then install the pinned Playwright test runner and Chromium:
+Install Node.js, then install the pinned Playwright test runner and Chromium from `frontend/`:
 
 ```sh
+cd frontend
 npm ci
 npx playwright install chromium
 npm run test:e2e

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dashboard analytics</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
+        <h1>Dashboard analytics</h1>
+        <p class="text-muted">A live view of circulation, inventory, and upcoming due dates.</p>
+        <div class="row" id="analytics-summary" aria-live="polite">
+            <div class="col-sm-6 col-lg-3 mb-3"><div class="card card-body"><span>Total titles</span><strong id="total-books">Loading…</strong></div></div>
+            <div class="col-sm-6 col-lg-3 mb-3"><div class="card card-body"><span>Open loans</span><strong id="open-loans">Loading…</strong></div></div>
+            <div class="col-sm-6 col-lg-3 mb-3"><div class="card card-body"><span>Due in 7 days</span><strong id="due-soon">Loading…</strong></div></div>
+            <div class="col-sm-6 col-lg-3 mb-3"><div class="card card-body"><span>Overdue</span><strong id="overdue">Loading…</strong></div></div>
+        </div>
+        <div class="row">
+            <section class="col-lg-7 mb-4" aria-labelledby="monthly-heading">
+                <div class="card card-body h-100"><h2 id="monthly-heading" class="h5">Loans by month</h2><canvas id="monthly-loans" height="120" aria-label="Loans by month chart"></canvas></div>
+            </section>
+            <section class="col-lg-5 mb-4" aria-labelledby="inventory-heading">
+                <div class="card card-body h-100"><h2 id="inventory-heading" class="h5">Inventory status</h2><canvas id="inventory-status" height="120" aria-label="Inventory status chart"></canvas></div>
+            </section>
+            <section class="col-lg-6 mb-4" aria-labelledby="popular-heading">
+                <div class="card card-body h-100"><h2 id="popular-heading" class="h5">Most borrowed titles</h2><canvas id="top-titles" height="160" aria-label="Most borrowed titles chart"></canvas></div>
+            </section>
+            <section class="col-lg-6 mb-4" aria-labelledby="reservation-heading">
+                <div class="card card-body h-100"><h2 id="reservation-heading" class="h5">Reservation statuses</h2><div id="reservation-summary" class="pt-2">Loading…</div></div>
+            </section>
+        </div>
+        <p id="analytics-error" class="alert alert-danger d-none" role="alert">Analytics could not be loaded.</p>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="{{ url_for('static', filename='analytics.js') }}"></script>
+</body>
+</html>

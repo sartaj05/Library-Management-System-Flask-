@@ -1,5 +1,5 @@
-"""Canonical WSGI entry point for process managers and deployment tools."""
+"""Compatibility WSGI entry point for process managers and deployment tools."""
 
-from library_app.app import app
+from backend.wsgi import app
 
 __all__ = ["app"]

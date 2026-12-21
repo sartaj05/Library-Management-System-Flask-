@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Branches and transfers</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <h1>Branches and campuses</h1>
+        {% if g.staff.role == "admin" %}
+        <form method="post" class="mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Branch code<input name="code" class="form-control" maxlength="16" required></label>
+            <label>Branch name<input name="name" class="form-control" maxlength="100" required></label>
+            <label>Campus<input name="campus" class="form-control" maxlength="100"></label>
+            <button class="btn btn-primary">Add branch</button>
+        </form>
+        {% endif %}
+        <ul>{% for branch in locations %}
+            <li>{{ branch.code }} ? {{ branch.name }}{% if branch.campus %} ? {{ branch.campus }}{% endif %} ? {{ branch.copies }} owned copies
+                ? <a href="{{ url_for('reports.overview', kind='inventory', branch_id=branch.branch_id) }}">Inventory report</a></li>
+        {% endfor %}</ul>
+        <h2>Copy transfers</h2>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Copy</th><th>From</th><th>To</th><th>Dispatched (UTC)</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>{% for transfer in transfers %}
+                <tr><td>{{ transfer.accession }} ? {{ transfer.title }}</td><td>{{ transfer.origin }}</td><td>{{ transfer.destination }}{% if transfer.destination_shelf %} ? {{ transfer.destination_shelf }}{% endif %}</td>
+                    <td>{{ transfer.opened_at }}</td><td>{{ transfer.state|replace("_", " ")|capitalize }}</td>
+                    <td>{% if transfer.state == "in_transit" %}
+                        {% for action, label in (("received", "Confirm receipt"), ("cancelled", "Cancel transfer")) %}
+                        <form class="d-inline" method="post" action="{{ url_for('branches.finish_transfer', transfer_id=transfer.transfer_id, action=action) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-sm btn-outline-primary">{{ label }}</button>
+                        </form>
+                        {% endfor %}
+                    {% endif %}</td></tr>
+            {% else %}<tr><td colspan="6">No transfers recorded.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </main>
+</body>
+</html>
