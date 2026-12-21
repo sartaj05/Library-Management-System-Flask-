@@ -2,10 +2,11 @@ import re
 import sqlite3
 from contextlib import closing
 
-from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 
 from .branching import branch_options, owning_branch, transfer_pending
 from ..database import connect_db
+from ..services.book_metadata import MetadataLookupError, lookup_isbn
 from .reservations import refresh_title
 from .staff import admin_required
 
@@ -35,7 +36,7 @@ def insert_copy(conn, book_id, accession, shelf, branch_id=1):
 def copies(book_id):
     error = None
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
-        book = conn.execute("SELECT book_id, title, author, isbn, subject FROM books WHERE book_id = ?", (book_id,)).fetchone()
+        book = conn.execute("SELECT book_id, title, author, isbn, subject, cover_url, metadata_source, metadata_checked_at FROM books WHERE book_id = ?", (book_id,)).fetchone()
         if book is None:
             abort(404)
         if request.method == "POST":
@@ -144,7 +145,7 @@ def search():
             "GROUP_CONCAT(DISTINCT CASE WHEN t.transfer_id IS NULL THEN br.name || CASE WHEN c.shelf <> '' THEN ' ? ' || c.shelf ELSE '' END END)"
         )
         sql = f"""
-            SELECT b.book_id, b.title, b.author, b.isbn, b.subject,
+            SELECT b.book_id, b.title, b.author, b.isbn, b.subject, b.cover_url,
                    COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) AS available,
                    {shelf_expression} AS shelves
             FROM books b JOIN book_copies c USING (book_id)
@@ -184,4 +185,38 @@ def update_metadata(book_id):
         changed = conn.execute("UPDATE books SET isbn = ?, subject = ? WHERE book_id = ?", (*values, book_id))
         if not changed.rowcount:
             abort(404)
+    return redirect(url_for("catalog.copies", book_id=book_id))
+
+
+@catalog.post("/books/<int:book_id>/metadata/lookup")
+def lookup_book_metadata(book_id):
+    payload = request.get_json(silent=True) or request.form
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        book = conn.execute("SELECT book_id, title, author, isbn, subject FROM books WHERE book_id = ?", (book_id,)).fetchone()
+    if book is None:
+        abort(404)
+    try:
+        metadata = lookup_isbn(payload.get("isbn") or book["isbn"])
+    except MetadataLookupError as exc:
+        if request.is_json or request.accept_mimetypes.best == "application/json":
+            return jsonify(error=str(exc)), 502
+        abort(502, str(exc))
+
+    overwrite = str(payload.get("overwrite", "")).lower() in {"1", "true", "yes", "on"}
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        if overwrite:
+            conn.execute(
+                """UPDATE books SET isbn = ?, title = ?, author = ?, subject = ?, cover_url = ?,
+                   metadata_source = ?, metadata_checked_at = CURRENT_TIMESTAMP WHERE book_id = ?""",
+                (metadata["isbn"], metadata["title"], metadata["author"], metadata["subject"],
+                 metadata["cover_url"], metadata["source_url"], book_id),
+            )
+        else:
+            conn.execute(
+                """UPDATE books SET isbn = ?, cover_url = ?, metadata_source = ?,
+                   metadata_checked_at = CURRENT_TIMESTAMP WHERE book_id = ?""",
+                (metadata["isbn"], metadata["cover_url"], metadata["source_url"], book_id),
+            )
+    if request.is_json or request.accept_mimetypes.best == "application/json":
+        return jsonify(message="ISBN metadata found.", book_id=book_id, metadata=metadata)
     return redirect(url_for("catalog.copies", book_id=book_id))

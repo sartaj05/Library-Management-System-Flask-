@@ -13,11 +13,18 @@
         <h1>{{ book.title }}</h1>
         <p>{{ book.author }} ? <a href="{{ url_for('labels.print_labels', book_id=book.book_id) }}">Print copy labels</a></p>
         {% if error %}<p role="alert" class="alert alert-danger">{{ error }}</p>{% endif %}
-        <form method="post" action="{{ url_for('catalog.update_metadata', book_id=book.book_id) }}" class="form-row align-items-end mb-4">
+        {% if book.cover_url %}<p><img src="{{ book.cover_url }}" alt="Cover for {{ book.title }}" width="120" height="180" loading="lazy"></p>{% endif %}
+        <form method="post" action="{{ url_for('catalog.update_metadata', book_id=book.book_id) }}" class="form-row align-items-end mb-2">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label class="col">ISBN<input name="isbn" class="form-control" value="{{ book.isbn }}" maxlength="30"></label>
             <label class="col">Subject<input name="subject" class="form-control" value="{{ book.subject }}" maxlength="120"></label>
             <div class="col-auto mb-2"><button class="btn btn-outline-primary">Save catalog details</button></div>
+        </form>
+        <form method="post" action="{{ url_for('catalog.lookup_book_metadata', book_id=book.book_id) }}" class="form-row align-items-end mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="overwrite" value="1">
+            <div class="col-auto mb-2"><button class="btn btn-outline-secondary" {% if not book.isbn %}disabled{% endif %}>Look up ISBN metadata and cover</button></div>
+            {% if book.metadata_source %}<small class="col-form-label text-muted">Last source: {{ book.metadata_source }}</small>{% endif %}
         </form>
         <form method="post" class="form-row align-items-end mb-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

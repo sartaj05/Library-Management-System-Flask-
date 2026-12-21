@@ -30,6 +30,7 @@
         </form>
         {% for book in books %}
         <article class="card card-body mb-3">
+            {% if book.cover_url %}<img src="{{ book.cover_url }}" alt="Cover for {{ book.title }}" width="80" height="120" loading="lazy" class="mb-2 align-self-start">{% endif %}
             <h2 class="h4">{{ book.title }}</h2>
             <p class="mb-2">{{ book.author }}</p>
             {% if book.isbn %}<p class="mb-1">ISBN {{ book.isbn }}</p>{% endif %}
