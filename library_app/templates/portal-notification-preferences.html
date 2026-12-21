@@ -16,6 +16,8 @@
             <label class="custom-control custom-checkbox mb-3"><input class="custom-control-input" type="checkbox" name="email_due_soon"{% if preferences.email_due_soon %} checked{% endif %}><span class="custom-control-label">Due-soon reminders</span></label>
             <label class="custom-control custom-checkbox mb-3"><input class="custom-control-input" type="checkbox" name="email_overdue"{% if preferences.email_overdue %} checked{% endif %}><span class="custom-control-label">Overdue reminders</span></label>
             <label class="custom-control custom-checkbox mb-3"><input class="custom-control-input" type="checkbox" name="email_hold_ready"{% if preferences.email_hold_ready %} checked{% endif %}><span class="custom-control-label">Reservation ready-for-pickup notices</span></label>
+            <label class="custom-control custom-checkbox mb-3"><input class="custom-control-input" type="checkbox" name="sms_enabled"{% if preferences.sms_enabled %} checked{% endif %}><span class="custom-control-label">SMS reminders (requires a phone number and provider setup)</span></label>
+            <label class="custom-control custom-checkbox mb-3"><input class="custom-control-input" type="checkbox" name="whatsapp_enabled"{% if preferences.whatsapp_enabled %} checked{% endif %}><span class="custom-control-label">WhatsApp reminders (requires a phone number and provider setup)</span></label>
             <button class="btn btn-primary">Save email preferences</button>
         </form>
     </main>

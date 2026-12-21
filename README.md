@@ -94,6 +94,8 @@ Previously registered staff start inactive because the old application allowed p
 
 Administrators configure due-soon and overdue reminders from **Overdue**. Both are disabled initially. To enable email, set `LIBRARY_SMTP_HOST`, `LIBRARY_SMTP_FROM`, and any required SMTP credentials in the private deployment environment. Set `LIBRARY_SMTP_MODE=ssl` for implicit TLS or use the default STARTTLS. Run `python -m library_app.workers.reminders` to preview eligible loans. Schedule `python -m library_app.workers.reminders --send` or enable the Compose `email` profile for hourly delivery. Review delivery status from the overdue screen.
 
+Members can opt into SMS or WhatsApp reminders from **Email preferences** after adding an international-format phone number. Configure `LIBRARY_TWILIO_ACCOUNT_SID`, `LIBRARY_TWILIO_AUTH_TOKEN`, `LIBRARY_TWILIO_FROM`, and optionally `LIBRARY_TWILIO_WHATSAPP_FROM` to enable Twilio delivery. Every channel attempt is written to the notification delivery log; use the admin **Overdue** screen to send a test message.
+
 ## Member privacy
 
 Administrators can export an individual member as JSON or CSV, archive the account, or irreversibly anonymize personal data after confirming `ANONYMIZE`. Set `LIBRARY_MEMBER_RETENTION_DAYS` (default 1,095 days) and schedule `python -m library_app.workers.privacy` to anonymize inactive members past the retention period. Historical loans remain linked to an anonymized member so circulation reports stay consistent.

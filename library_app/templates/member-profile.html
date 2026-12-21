@@ -17,6 +17,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-row">
                 <label class="form-group col-md-6">Name <input class="form-control" name="name" value="{{ values['name'] or '' }}" maxlength="120" required></label>
+                <label class="form-group col-md-6">Phone (international format) <input class="form-control" name="phone" value="{{ values['phone'] or '' }}" maxlength="32" placeholder="+919876543210"></label>
                 <label class="form-group col-md-6">Email <input class="form-control" name="email" type="email" value="{{ values['email'] or '' }}" maxlength="254">{% if values['email'] %}<small class="form-text {{ 'text-success' if email_verified_at else 'text-warning' }}">{{ 'Verified' if email_verified_at else 'Verification required' }}</small>{% endif %}</label>
                 <label class="form-group col-md-6">School or membership ID <input class="form-control" name="institution_id" value="{{ values['institution_id'] or '' }}" maxlength="64"></label>
                 <label class="form-group col-md-6">Class <input class="form-control" name="class_name" value="{{ values['class_name'] or '' }}" maxlength="80"></label>

@@ -36,27 +36,36 @@ def render_notification(conn, kind, context):
     return subject.format(**context), body.format(**context)
 
 
-def send_notification(conn, kind, recipient, context, deliver, record_kind, record_id, retries=3):
+def _send(conn, kind, recipient, context, deliver, record_kind, record_id, retries=3, channel="email", text_mode=False):
     subject, body = render_notification(conn, kind, context)
+    content = f"{subject}\n\n{body}" if text_mode else body
     for attempt in range(1, retries + 1):
         try:
-            deliver(recipient, subject, body)
+            deliver(recipient, content) if text_mode else deliver(recipient, subject, body)
         except DELIVERY_ERRORS as exc:
             conn.execute(
                 """INSERT INTO notification_delivery_log
-                   (kind, recipient, subject, status, attempt, error, record_kind, record_id)
-                   VALUES (?, ?, ?, 'failed', ?, ?, ?, ?)""",
-                (kind, recipient, subject, attempt, str(exc)[:500], record_kind, record_id),
+                   (kind, channel, recipient, subject, status, attempt, error, record_kind, record_id)
+                   VALUES (?, ?, ?, ?, 'failed', ?, ?, ?, ?)""",
+                (kind, channel, recipient, subject, attempt, str(exc)[:500], record_kind, record_id),
             )
             if attempt == retries:
                 return False
         else:
             conn.execute(
                 """INSERT INTO notification_delivery_log
-                   (kind, recipient, subject, status, attempt, error, record_kind, record_id)
-                   VALUES (?, ?, ?, 'sent', ?, '', ?, ?)""",
-                (kind, recipient, subject, attempt, record_kind, record_id),
+                   (kind, channel, recipient, subject, status, attempt, error, record_kind, record_id)
+                   VALUES (?, ?, ?, ?, 'sent', ?, '', ?, ?)""",
+                (kind, channel, recipient, subject, attempt, record_kind, record_id),
             )
             return True
     return False
+
+
+def send_notification(conn, kind, recipient, context, deliver, record_kind, record_id, retries=3):
+    return _send(conn, kind, recipient, context, deliver, record_kind, record_id, retries, "email")
+
+
+def send_text_notification(conn, kind, recipient, context, deliver, record_kind, record_id, channel, retries=3):
+    return _send(conn, kind, recipient, context, deliver, record_kind, record_id, retries, channel, True)
 

@@ -6,17 +6,20 @@ from flask import Blueprint, current_app, redirect, render_template, request, ur
 
 from ..database import connect_db
 from ..services.mailer import send_email
-from ..services.notifications import TEMPLATES, send_notification
+from ..services.messaging import send_message
+from ..services.notifications import TEMPLATES, send_notification, send_text_notification
 from .reservations import deliver_ready_holds
 from .staff import admin_required
 
 reminders = Blueprint("reminders", __name__)
 
 OPEN_LOANS = """
-    SELECT l.borrow_id, l.due_date, m.name, m.email, m.class_name, m.department,
+    SELECT l.borrow_id, l.due_date, m.name, m.email, m.phone, m.class_name, m.department,
            COALESCE(b.title, '(Archived title)') AS title, c.accession,
            COALESCE(np.email_due_soon, 1) AS email_due_soon,
-           COALESCE(np.email_overdue, 1) AS email_overdue
+           COALESCE(np.email_overdue, 1) AS email_overdue,
+           COALESCE(np.sms_enabled, 0) AS sms_enabled,
+           COALESCE(np.whatsapp_enabled, 0) AS whatsapp_enabled
     FROM borrowing l JOIN members m USING (member_id)
     LEFT JOIN books b USING (book_id)
     LEFT JOIN book_copies c USING (copy_id)
@@ -65,7 +68,7 @@ def update_settings():
 def candidates(conn, today):
     rules = settings(conn)
     lead, repeat = rules["due_lead_days"], rules["overdue_repeat_days"]
-    for row in conn.execute(OPEN_LOANS + " AND m.email <> '' AND m.active = 1"):
+    for row in conn.execute(OPEN_LOANS + " AND (m.email <> '' OR m.phone <> '') AND m.active = 1"):
         days = (date.fromisoformat(row["due_date"]) - today).days
         if 0 <= days <= lead:
             if not row["email_due_soon"]:
@@ -76,6 +79,8 @@ def candidates(conn, today):
                 continue
             kind, period = "Overdue", (-days - 1) // repeat
         else:
+            continue
+        if not row["email"] and not (row["phone"] and (row["sms_enabled"] or row["whatsapp_enabled"])):
             continue
         key = f"{row['borrow_id']}:{row['due_date']}:{kind}:{period}"
         yield key, kind, row
@@ -93,19 +98,29 @@ def deliver_reminders(path=None, today=None, deliver=send_email):
                     SELECT ?, ?, ?, 'sending' WHERE EXISTS (
                         SELECT 1 FROM borrowing l JOIN members m USING (member_id)
                         WHERE l.borrow_id = ? AND l.due_date = ? AND l.return_date IS NULL
-                        AND l.voided_at IS NULL AND m.active = 1 AND m.email = ?
+                        AND l.voided_at IS NULL AND m.active = 1 AND (m.email = ? OR m.phone = ?)
                     )
                     ON CONFLICT(notice_key) DO UPDATE SET status = 'sending',
                         updated_at = CURRENT_TIMESTAMP, attempts = attempts + 1
                     WHERE reminder_deliveries.status = 'failed' AND reminder_deliveries.attempts < 3
                         AND reminder_deliveries.updated_at <= datetime('now', '-1 hour')
-                """, (key, row["borrow_id"], kind, row["borrow_id"], row["due_date"], row["email"]))
+                """, (key, row["borrow_id"], kind, row["borrow_id"], row["due_date"], row["email"], row["phone"]))
             if not claim.rowcount:
                 continue
             notification_kind = "overdue" if kind == "Overdue" else "due_soon"
-            delivered = send_notification(
-                conn, notification_kind, row["email"], dict(row), deliver, "reminder", row["borrow_id"]
-            )
+            outcomes = []
+            if row["email"]:
+                outcomes.append(send_notification(
+                    conn, notification_kind, row["email"], dict(row), deliver, "reminder", row["borrow_id"]
+                ))
+            for channel, enabled in (("sms", row["sms_enabled"]), ("whatsapp", row["whatsapp_enabled"])):
+                if row["phone"] and enabled:
+                    outcomes.append(send_text_notification(
+                        conn, notification_kind, row["phone"], dict(row),
+                        lambda recipient, body, selected=channel: send_message(recipient, body, selected),
+                        "reminder", row["borrow_id"], channel,
+                    ))
+            delivered = bool(outcomes) and all(outcomes)
             status = "sent" if delivered else "failed"
             if delivered:
                 sent += 1
@@ -128,6 +143,24 @@ def test_email():
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         delivered = send_notification(conn, "test", recipient, {}, send_email, "test", None, retries=1)
     return redirect(url_for("reminders.queue", test="1" if delivered else "0"))
+
+
+@reminders.post("/overdue/test-message")
+@admin_required
+def test_message():
+    recipient = request.form.get("phone", "").strip()
+    channel = request.form.get("channel", "sms")
+    if channel not in ("sms", "whatsapp") or not recipient:
+        return redirect(url_for("reminders.queue", test_message="0"))
+    try:
+        with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+            delivered = send_text_notification(
+                conn, "test", recipient, {},
+                lambda target, body: send_message(target, body, channel), "test", None, channel, retries=1,
+            )
+    except (OSError, ValueError):
+        delivered = False
+    return redirect(url_for("reminders.queue", test_message="1" if delivered else "0"))
 
 
 @reminders.post("/overdue/templates/<kind>")

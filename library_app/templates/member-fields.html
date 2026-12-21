@@ -1,6 +1,7 @@
 <div class="form-row">
     <label class="form-group col-md-6">Name <input class="form-control" name="name" value="{{ values['name'] or '' }}" maxlength="120" required></label>
     <label class="form-group col-md-6">Email <input class="form-control" type="email" name="email" value="{{ values['email'] or '' }}" maxlength="254"></label>
+    <label class="form-group col-md-6">Phone (international format) <input class="form-control" name="phone" value="{{ values['phone'] or '' }}" maxlength="32" placeholder="+919876543210"></label>
     <label class="form-group col-md-4">School or membership ID <input class="form-control" name="institution_id" value="{{ values['institution_id'] or '' }}" maxlength="64"></label>
     <label class="form-group col-md-4">Member type
         <select class="form-control" name="member_type">

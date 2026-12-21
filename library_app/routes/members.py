@@ -15,14 +15,16 @@ from .staff import admin_required
 
 members = Blueprint("member_profiles", __name__)
 MEMBER_TYPES = ("general", "student", "staff")
-MEMBER_FIELDS = ("name", "email", "member_type", "institution_id", "class_name", "section", "department", "expires_on")
+MEMBER_FIELDS = ("name", "email", "phone", "member_type", "institution_id", "class_name", "section", "department", "expires_on")
 
 
 def save_member(conn, values, member_id=None):
-    name, email, member_type, institution_id, class_name, section, department, expires_on = (
+    name, email, phone, member_type, institution_id, class_name, section, department, expires_on = (
         (values.get(field) or "").strip() for field in MEMBER_FIELDS
     )
     email = email.lower()
+    if len(phone) > 32 or any(character not in "+0123456789 ()-" for character in phone):
+        raise ValueError("Enter a phone number using digits, spaces, +, parentheses, or hyphens.")
     member_type = member_type or "general"
     if not 1 <= len(name) <= 120:
         raise ValueError("Enter a name of 1 to 120 characters.")
@@ -45,15 +47,15 @@ def save_member(conn, values, member_id=None):
     ).fetchone():
         raise ValueError("A member already uses this email address.")
 
-    fields = (name, email, member_type, institution_id or None, class_name, section, department, expires_on or None)
+    fields = (name, email, phone, member_type, institution_id or None, class_name, section, department, expires_on or None)
     try:
         if member_id is None:
             return conn.execute("""
-                INSERT INTO members (name, email, member_type, institution_id, class_name, section, department, expires_on)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO members (name, email, phone, member_type, institution_id, class_name, section, department, expires_on)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, fields).lastrowid
         conn.execute("""
-            UPDATE members SET name = ?, email = ?, member_type = ?, institution_id = ?,
+            UPDATE members SET name = ?, email = ?, phone = ?, member_type = ?, institution_id = ?,
                 class_name = ?, section = ?, department = ?, expires_on = ? WHERE member_id = ?
         """, (*fields, member_id))
     except sqlite3.IntegrityError as exc:

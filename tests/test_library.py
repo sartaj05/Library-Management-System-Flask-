@@ -435,6 +435,22 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual(deliver_reminders(self.database, today, send), (1, 0))
             self.assertEqual(send.call_args.args[0], "two@example.test")
 
+    def test_sms_reminder_uses_member_phone_and_channel_log(self):
+        self.add_book_and_members()
+        loan = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        today = date.today()
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE members SET phone = ?, email = '' WHERE member_id = 1", ("+919876543210",))
+            conn.execute("UPDATE borrowing SET due_date = ? WHERE borrow_id = ?", ((today - timedelta(days=1)).isoformat(), loan))
+            conn.execute("INSERT INTO member_notification_preferences (member_id, sms_enabled) VALUES (?, 1)", (1,))
+        self.assertEqual(self.post("/overdue/settings", data={"due_lead_days": 0, "overdue_repeat_days": 7}).status_code, 302)
+        with patch("library_app.routes.reminders.send_message") as send:
+            self.assertEqual(deliver_reminders(self.database, today), (1, 0))
+            self.assertEqual(send.call_args.args[:2], ("+919876543210", "Library reminder - overdue\n\nHello One,\n\nYour loan for Sample was due on " + (today - timedelta(days=1)).isoformat() + "."))
+        with closing(connect_db(self.database)) as conn:
+            log = conn.execute("SELECT channel, status FROM notification_delivery_log ORDER BY log_id DESC LIMIT 1").fetchone()
+        self.assertEqual((log["channel"], log["status"]), ("sms", "sent"))
+
     def test_online_catalog_shows_public_metadata_and_shelf_only(self):
         self.add_book_and_members()
         self.assertEqual(self.post("/books/1/metadata", data={"isbn": "978-0-14-032872-1", "subject": "Science"}).status_code, 302)
