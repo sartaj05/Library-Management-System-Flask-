@@ -420,6 +420,21 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("Approved correction", exported.text)
         self.assertNotIn("Inventory confirmed missing", exported.text)
 
+    def test_member_email_preferences_control_reminders(self):
+        self.add_book_and_members()
+        first = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        second = self.post("/borrow", json={"member_id": 2, "book_id": 1}).json["borrow_id"]
+        today = date.today()
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE borrowing SET due_date = ? WHERE borrow_id IN (?, ?)", ((today - timedelta(days=1)).isoformat(), first, second))
+        self.assertEqual(self.post("/overdue/settings", data={"due_lead_days": 0, "overdue_repeat_days": 7}).status_code, 302)
+        reader, csrf = self.member_client(1)
+        self.assertEqual(reader.get("/member/notifications").status_code, 200)
+        self.assertEqual(reader.post("/member/notifications", data={"csrf_token": csrf, "email_due_soon": "on", "email_hold_ready": "on"}).status_code, 302)
+        with patch("library_app.routes.reminders.send_email") as send:
+            self.assertEqual(deliver_reminders(self.database, today, send), (1, 0))
+            self.assertEqual(send.call_args.args[0], "two@example.test")
+
     def test_online_catalog_shows_public_metadata_and_shelf_only(self):
         self.add_book_and_members()
         self.assertEqual(self.post("/books/1/metadata", data={"isbn": "978-0-14-032872-1", "subject": "Science"}).status_code, 302)

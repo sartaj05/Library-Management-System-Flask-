@@ -211,6 +211,32 @@ def profile():
                            verification_url=verification_url, email_verified_at=g.member["email_verified_at"]), 400 if error else 200
 
 
+@portal.route("/member/notifications", methods=("GET", "POST"))
+def notification_preferences():
+    if request.method == "POST":
+        values = {field: int(field in request.form) for field in ("email_due_soon", "email_overdue", "email_hold_ready")}
+        with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+            conn.execute("""
+                INSERT INTO member_notification_preferences
+                    (member_id, email_due_soon, email_overdue, email_hold_ready)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(member_id) DO UPDATE SET
+                    email_due_soon = excluded.email_due_soon,
+                    email_overdue = excluded.email_overdue,
+                    email_hold_ready = excluded.email_hold_ready,
+                    updated_at = CURRENT_TIMESTAMP
+            """, (g.member["member_id"], values["email_due_soon"], values["email_overdue"], values["email_hold_ready"]))
+        return redirect(url_for("portal.notification_preferences"))
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        preferences = conn.execute(
+            "SELECT email_due_soon, email_overdue, email_hold_ready FROM member_notification_preferences WHERE member_id = ?",
+            (g.member["member_id"],),
+        ).fetchone()
+    return render_template("portal-notification-preferences.html", preferences=preferences or {
+        "email_due_soon": 1, "email_overdue": 1, "email_hold_ready": 1,
+    })
+
+
 @portal.get("/member/verify-email/<token>")
 def verify_email(token):
     if not 32 <= len(token) <= 128:

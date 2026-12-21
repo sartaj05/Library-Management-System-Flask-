@@ -711,10 +711,22 @@ def add_institution_branding(conn):
     )
 
 
+def add_member_notification_preferences(conn):
+    conn.execute("""
+        CREATE TABLE member_notification_preferences (
+            member_id INTEGER PRIMARY KEY REFERENCES members(member_id) ON DELETE CASCADE,
+            email_due_soon INTEGER NOT NULL DEFAULT 1 CHECK (email_due_soon IN (0, 1)),
+            email_overdue INTEGER NOT NULL DEFAULT 1 CHECK (email_overdue IN (0, 1)),
+            email_hold_ready INTEGER NOT NULL DEFAULT 1 CHECK (email_hold_ready IN (0, 1)),
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences,
 )
 
 

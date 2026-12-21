@@ -14,10 +14,13 @@ reminders = Blueprint("reminders", __name__)
 
 OPEN_LOANS = """
     SELECT l.borrow_id, l.due_date, m.name, m.email, m.class_name, m.department,
-           COALESCE(b.title, '(Archived title)') AS title, c.accession
+           COALESCE(b.title, '(Archived title)') AS title, c.accession,
+           COALESCE(np.email_due_soon, 1) AS email_due_soon,
+           COALESCE(np.email_overdue, 1) AS email_overdue
     FROM borrowing l JOIN members m USING (member_id)
     LEFT JOIN books b USING (book_id)
     LEFT JOIN book_copies c USING (copy_id)
+    LEFT JOIN member_notification_preferences np USING (member_id)
     WHERE l.return_date IS NULL AND l.voided_at IS NULL AND l.due_date IS NOT NULL
 """
 
@@ -65,8 +68,12 @@ def candidates(conn, today):
     for row in conn.execute(OPEN_LOANS + " AND m.email <> '' AND m.active = 1"):
         days = (date.fromisoformat(row["due_date"]) - today).days
         if 0 <= days <= lead:
+            if not row["email_due_soon"]:
+                continue
             kind, period = "Due soon", 0
         elif days < 0 and repeat:
+            if not row["email_overdue"]:
+                continue
             kind, period = "Overdue", (-days - 1) // repeat
         else:
             continue

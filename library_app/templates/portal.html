@@ -17,7 +17,7 @@
         </div>
         <h1>My library account</h1>
         <p>{{ g.member.name }} ? Outstanding fines {{ "%.2f"|format(balance) }}</p>
-        <p><a href="{{ url_for('portal.profile') }}">Edit my profile</a> <span class="mx-2">·</span> <a href="{{ url_for('portal.reservations') }}">My reservations</a></p>
+        <p><a href="{{ url_for('portal.profile') }}">Edit my profile</a> <span class="mx-2">·</span> <a href="{{ url_for('portal.reservations') }}">My reservations</a> <span class="mx-2">·</span> <a href="{{ url_for('portal.notification_preferences') }}">Email preferences</a></p>
         <h2>My loans</h2>
         <div class="table-responsive"><table class="table">
             <thead><tr><th>Title</th><th>Due date</th><th>Status</th><th>Fine</th><th>Renewal</th></tr></thead>
