@@ -20,26 +20,28 @@ from .routes.semesters import semesters
 from .routes.staff import register_staff
 from .routes.stocktaking import stock
 
-app = Flask(__name__)
-app.config.from_mapping(default_config())
-register_staff(app)
-register_integration(app)
-app.register_blueprint(catalog)
-app.register_blueprint(audit)
-app.register_blueprint(branches)
-app.register_blueprint(acquisitions)
-app.register_blueprint(finance)
-app.register_blueprint(circulation)
-app.register_blueprint(imports)
-app.register_blueprint(labels)
-app.register_blueprint(members)
-app.register_blueprint(portal)
-app.register_blueprint(reminders)
-app.register_blueprint(reports)
-app.register_blueprint(holds)
-app.register_blueprint(stock)
-app.register_blueprint(semesters)
-app.register_blueprint(core)
+def create_app(config=None):
+    """Create and configure an application instance.
+
+    ``config`` is intended for tests and deployments that need to override
+    environment defaults without mutating the module-level application.
+    """
+    application = Flask(__name__)
+    application.config.from_mapping(default_config())
+    if config:
+        application.config.from_mapping(config)
+
+    register_staff(application)
+    register_integration(application)
+    for blueprint in (
+        catalog, audit, branches, acquisitions, finance, circulation, imports,
+        labels, members, portal, reminders, reports, holds, stock, semesters, core,
+    ):
+        application.register_blueprint(blueprint)
+    return application
+
+
+app = create_app()
 
 
 if __name__ == "__main__":
