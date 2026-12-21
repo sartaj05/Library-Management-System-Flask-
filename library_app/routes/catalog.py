@@ -10,6 +10,12 @@ from .reservations import refresh_title
 from .staff import admin_required
 
 catalog = Blueprint("catalog", __name__)
+CATALOG_PAGE_SIZE = 25
+SORT_OPTIONS = {
+    "title": "b.title COLLATE NOCASE, b.author COLLATE NOCASE, b.book_id",
+    "author": "b.author COLLATE NOCASE, b.title COLLATE NOCASE, b.book_id",
+    "availability": "available DESC, b.title COLLATE NOCASE, b.book_id",
+}
 
 
 def insert_copy(conn, book_id, accession, shelf, branch_id=1):
@@ -103,8 +109,12 @@ def book_metadata(isbn, subject):
 @catalog.get("/catalog")
 def search():
     query = request.args.get("q", "").strip()[:160]
+    author = request.args.get("author", "").strip()[:80]
+    subject = request.args.get("subject", "").strip()[:120]
+    availability = request.args.get("availability", "all")
+    sort = request.args.get("sort", "title")
     page = request.args.get("page", 1, type=int)
-    if not 1 <= page <= 100000:
+    if not 1 <= page <= 100000 or availability not in ("all", "available", "unavailable") or sort not in SORT_OPTIONS:
         abort(400)
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         selected = request.args.get("branch_id", type=int)
@@ -116,7 +126,7 @@ def search():
         locations = branch_options(conn)
         conn.create_function("casefold", 1, str.casefold, deterministic=True)
         terms = query.casefold(), re.sub(r"[\s-]+", "", query.casefold())
-        books = conn.execute("""
+        sql = """
             SELECT b.book_id, b.title, b.author, b.isbn, b.subject,
                    COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) AS available,
                    GROUP_CONCAT(DISTINCT CASE WHEN t.transfer_id IS NULL THEN br.name || CASE WHEN c.shelf <> '' THEN ' ? ' || c.shelf ELSE '' END END) AS shelves
@@ -129,10 +139,20 @@ def search():
                 OR INSTR(casefold(b.subject), ?) > 0
                 OR (? <> '' AND INSTR(casefold(b.isbn), ?) > 0)
             )
-            GROUP BY b.book_id ORDER BY b.title COLLATE NOCASE, b.author COLLATE NOCASE, b.book_id
-            LIMIT 26 OFFSET ?
-        """, (selected, selected, *([terms[0]] * 4), terms[1], terms[1], (page - 1) * 25)).fetchall()
-    return render_template("public-catalog.html", books=books[:25], more=len(books) > 25, q=query, page=page,
+            AND (? = '' OR INSTR(casefold(b.author), casefold(?)) > 0)
+            AND (? = '' OR INSTR(casefold(b.subject), casefold(?)) > 0)
+            GROUP BY b.book_id
+        """
+        params = (selected, selected, *([terms[0]] * 4), terms[1], terms[1],
+                  author, author, subject, subject)
+        if availability == "available":
+            sql += " HAVING COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) > 0"
+        elif availability == "unavailable":
+            sql += " HAVING COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) = 0"
+        sql += f" ORDER BY {SORT_OPTIONS[sort]} LIMIT 26 OFFSET ?"
+        books = conn.execute(sql, (*params, (page - 1) * CATALOG_PAGE_SIZE)).fetchall()
+    return render_template("public-catalog.html", books=books[:CATALOG_PAGE_SIZE], more=len(books) > CATALOG_PAGE_SIZE,
+                           q=query, author=author, subject=subject, availability=availability, sort=sort, page=page,
                            branches=locations, selected=selected)
 
 

@@ -17,6 +17,16 @@
                 <input id="catalog-query" type="search" name="q" value="{{ q }}" maxlength="160" class="form-control">
                 <div class="input-group-append"><button class="btn btn-primary">Search</button></div>
             </div>
+            <div class="form-row mt-2">
+                <label class="col-md-4">Author <input class="form-control" name="author" value="{{ author }}" maxlength="80"></label>
+                <label class="col-md-4">Subject <input class="form-control" name="subject" value="{{ subject }}" maxlength="120"></label>
+                <label class="col-md-2">Availability
+                    <select class="form-control" name="availability"><option value="all"{% if availability == "all" %} selected{% endif %}>All</option><option value="available"{% if availability == "available" %} selected{% endif %}>Available</option><option value="unavailable"{% if availability == "unavailable" %} selected{% endif %}>Unavailable</option></select>
+                </label>
+                <label class="col-md-2">Sort
+                    <select class="form-control" name="sort"><option value="title"{% if sort == "title" %} selected{% endif %}>Title</option><option value="author"{% if sort == "author" %} selected{% endif %}>Author</option><option value="availability"{% if sort == "availability" %} selected{% endif %}>Availability</option></select>
+                </label>
+            </div>
         </form>
         {% for book in books %}
         <article class="card card-body mb-3">
@@ -29,10 +39,10 @@
             {% if book.shelves %}<p class="mb-0">Location {{ book.shelves }}</p>{% endif %}
         </article>
         {% else %}
-        <p>No matching titles.</p>
+        <p class="catalog-empty" role="status">No matching titles. Try clearing a filter or searching by another term.</p>
         {% endfor %}
-        {% if page > 1 %}<a href="{{ url_for('catalog.search', q=q, page=page-1, branch_id=selected) }}">Previous page</a>{% endif %}
-        {% if more %}<a href="{{ url_for('catalog.search', q=q, page=page+1, branch_id=selected) }}">Next page</a>{% endif %}
+        {% if page > 1 %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page-1, branch_id=selected) }}">Previous page</a>{% endif %}
+        {% if more %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page+1, branch_id=selected) }}">Next page</a>{% endif %}
     </main>
 </body>
 </html>
