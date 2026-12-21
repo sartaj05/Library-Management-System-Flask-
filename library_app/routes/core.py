@@ -184,13 +184,7 @@ def borrow_history():
 @core.get("/api/borrowing-stats")
 def borrowing_stats():
     with closing(get_db_connection()) as conn:
-        stats = conn.execute("""
-            SELECT strftime('%Y-%m', borrow_date) AS borrow_month, COUNT(*) AS borrow_count
-            FROM borrowing
-            WHERE voided_at IS NULL
-            GROUP BY borrow_month
-            ORDER BY borrow_month
-        """).fetchall()
+        stats = monthly_borrowing_stats(conn)
     return jsonify({
         "months": [row["month"] for row in stats],
         "counts": [row["count"] for row in stats],

@@ -31,10 +31,16 @@ def borrowing_history(conn):
 
 
 def monthly_borrowing_stats(conn):
-    return conn.execute("""
+    query = """
         SELECT strftime('%Y-%m', borrow_date) AS month, COUNT(*) AS count
         FROM borrowing WHERE voided_at IS NULL GROUP BY month ORDER BY month
-    """).fetchall()
+    """
+    if getattr(conn, "backend", "sqlite") == "postgres":
+        query = """
+            SELECT TO_CHAR(CAST(borrow_date AS TIMESTAMP), 'YYYY-MM') AS month, COUNT(*) AS count
+            FROM borrowing WHERE voided_at IS NULL GROUP BY month ORDER BY month
+        """
+    return conn.execute(query).fetchall()
 
 
 def library_stats(conn):

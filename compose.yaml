@@ -2,7 +2,7 @@ services:
   web:
     build: .
     environment:
-      LIBRARY_DATABASE: "/data/${LIBRARY_DATABASE_FILE:-library.db}"
+      LIBRARY_DATABASE: "${LIBRARY_DATABASE:-/data/${LIBRARY_DATABASE_FILE:-library.db}}"
       LIBRARY_SECRET_KEY: "${LIBRARY_SECRET_KEY:?Set LIBRARY_SECRET_KEY in the deployment environment}"
       LIBRARY_SECURE_COOKIE: "${LIBRARY_SECURE_COOKIE:-1}"
       LIBRARY_HOST: "0.0.0.0"
@@ -26,7 +26,7 @@ services:
     build: .
     command: ["python", "-m", "library_app.workers.maintenance", "backup", "--directory", "/backup", "--mirror-directory", "/offsite", "--retention-days", "${LIBRARY_BACKUP_RETENTION_DAYS:-30}", "--interval-hours", "${LIBRARY_BACKUP_HOURS:-24}"]
     environment:
-      LIBRARY_DATABASE: "/data/${LIBRARY_DATABASE_FILE:-library.db}"
+      LIBRARY_DATABASE: "${LIBRARY_DATABASE:-/data/${LIBRARY_DATABASE_FILE:-library.db}}"
       LIBRARY_BACKUP_KEY: "${LIBRARY_BACKUP_KEY:?Generate a Fernet key for encrypted backups}"
     volumes:
       - data:/data
@@ -41,7 +41,7 @@ services:
     build: .
     command: ["python", "-m", "library_app.workers.reservations", "--interval-minutes", "15"]
     environment:
-      LIBRARY_DATABASE: "/data/${LIBRARY_DATABASE_FILE:-library.db}"
+      LIBRARY_DATABASE: "${LIBRARY_DATABASE:-/data/${LIBRARY_DATABASE_FILE:-library.db}}"
     volumes:
       - data:/data
     restart: unless-stopped
@@ -54,7 +54,7 @@ services:
     profiles: ["email"]
     command: ["python", "-m", "library_app.workers.reminders", "--send", "--interval-minutes", "60"]
     environment:
-      LIBRARY_DATABASE: "/data/${LIBRARY_DATABASE_FILE:-library.db}"
+      LIBRARY_DATABASE: "${LIBRARY_DATABASE:-/data/${LIBRARY_DATABASE_FILE:-library.db}}"
       LIBRARY_SMTP_HOST: "${LIBRARY_SMTP_HOST:-}"
       LIBRARY_SMTP_PORT: "${LIBRARY_SMTP_PORT:-}"
       LIBRARY_SMTP_MODE: "${LIBRARY_SMTP_MODE:-starttls}"

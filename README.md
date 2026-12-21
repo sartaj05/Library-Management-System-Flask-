@@ -38,6 +38,8 @@ The application is packaged under `library_app/`:
 
 The root `app.py` and `serve.py` files are compatibility entry points. New code should import from `library_app.app`, `library_app.routes`, `library_app.services`, or `library_app.workers`.
 
+The application supports SQLite for local development and PostgreSQL for production. Set `LIBRARY_DATABASE` to a `postgresql://` or `postgres://` URL before running `init-db`; the PostgreSQL adapter and schema migration path are included in the pinned dependencies.
+
 ## Staff workflow
 
 - An administrator creates librarian accounts from **Staff accounts**. Only admins manage accounts, loan rules, imports, copy withdrawals, checkout corrections, and member deactivation.

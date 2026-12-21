@@ -32,13 +32,20 @@ def anonymize_inactive_members(path=None, retention_days=1095, actor_id=None):
     if retention_days < 1:
         raise ValueError("Member retention must be at least one day.")
     with closing(connect_db(path)) as conn, conn:
-        rows = conn.execute(
-            """SELECT member_id FROM members
-               WHERE active = 0 AND anonymized_at IS NULL
-               AND deactivated_at IS NOT NULL
-               AND deactivated_at <= datetime('now', ?)""",
-            (f"-{retention_days} days",),
-        ).fetchall()
+        if getattr(conn, "backend", "sqlite") == "postgres":
+            rows = conn.execute(
+                """SELECT member_id FROM members WHERE active = 0 AND anonymized_at IS NULL
+                   AND deactivated_at IS NOT NULL
+                   AND deactivated_at <= CURRENT_TIMESTAMP - (? * INTERVAL '1 day')""",
+                (retention_days,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT member_id FROM members WHERE active = 0 AND anonymized_at IS NULL
+                   AND deactivated_at IS NOT NULL
+                   AND deactivated_at <= datetime('now', ?)""",
+                (f"-{retention_days} days",),
+            ).fetchall()
         for row in rows:
             anonymize_member(conn, row["member_id"], actor_id, "retention policy")
     return len(rows)

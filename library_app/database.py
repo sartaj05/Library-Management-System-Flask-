@@ -3,12 +3,17 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from .database_backends import connect_postgresql, is_postgresql_database
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATABASE = PROJECT_ROOT / "instance" / "library.db"
 
 
 def connect_db(path=None):
-    conn = sqlite3.connect(path or os.environ.get("LIBRARY_DATABASE") or DEFAULT_DATABASE)
+    database = path or os.environ.get("LIBRARY_DATABASE") or DEFAULT_DATABASE
+    if is_postgresql_database(database):
+        return connect_postgresql(database)
+    conn = sqlite3.connect(database)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
@@ -236,6 +241,8 @@ def add_reservations(conn):
 
 def add_report_inventory_dates(conn):
     conn.execute("ALTER TABLE book_copies ADD COLUMN added_on TEXT")
+    if getattr(conn, "backend", "sqlite") == "postgres":
+        return
     conn.execute("""
         CREATE TRIGGER set_copy_added_date AFTER INSERT ON book_copies
         WHEN NEW.added_on IS NULL
@@ -276,6 +283,7 @@ def add_fine_payments(conn):
     conn.execute("ALTER TABLE latefee ADD COLUMN charge_cents INTEGER")
     conn.execute("UPDATE latefee SET charge_cents = CAST(ROUND(fees * 100) AS INTEGER)")
     conn.execute("ALTER TABLE fine_waivers ADD COLUMN waived_cents INTEGER")
+    greatest = "GREATEST" if getattr(conn, "backend", "sqlite") == "postgres" else "MAX"
     conn.execute("""
         UPDATE fine_waivers SET waived_cents = (
             SELECT charge_cents FROM latefee WHERE latefee.borrow_id = fine_waivers.borrow_id
@@ -301,11 +309,11 @@ def add_fine_payments(conn):
         )
     """)
     conn.execute("INSERT INTO finance_settings VALUES (1, 1)")
-    conn.execute("""
+    conn.execute(f"""
         CREATE VIEW fine_balances AS
         SELECT f.borrow_id, f.date, COALESCE(f.charge_cents, CAST(ROUND(f.fees * 100) AS INTEGER)) AS charge_cents,
                COALESCE(p.paid_cents, 0) AS paid_cents, COALESCE(w.waived_cents, 0) AS waived_cents,
-               w.waived_at, w.reason, MAX(0,
+               w.waived_at, w.reason, {greatest}(0,
                    COALESCE(f.charge_cents, CAST(ROUND(f.fees * 100) AS INTEGER))
                    - COALESCE(p.paid_cents, 0) - COALESCE(w.waived_cents, 0)
                ) AS balance_cents
@@ -534,8 +542,63 @@ MIGRATIONS = (
 )
 
 
+def _create_postgres_tables(conn):
+    conn.execute("BEGIN")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS books (
+            book_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            author TEXT NOT NULL,
+            available_copies INTEGER NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS members (
+            member_id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS borrowing (
+            borrow_id INTEGER PRIMARY KEY,
+            member_id INTEGER REFERENCES members(member_id),
+            book_id INTEGER REFERENCES books(book_id),
+            borrow_date TEXT,
+            return_date TEXT
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS latefee (
+            borrow_id INTEGER PRIMARY KEY,
+            date TEXT NOT NULL,
+            fees INTEGER
+        )
+    """)
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version > len(MIGRATIONS):
+        raise RuntimeError("This database requires a newer application version.")
+    for number, migration in enumerate(MIGRATIONS[version:], start=version + 1):
+        migration(conn)
+        conn.execute(f"PRAGMA user_version = {number}")
+
+
 def create_tables(path=None):
-    path = Path(path or os.environ.get("LIBRARY_DATABASE") or DEFAULT_DATABASE)
+    database = path or os.environ.get("LIBRARY_DATABASE") or DEFAULT_DATABASE
+    if is_postgresql_database(database):
+        with closing(connect_db(database)) as conn, conn:
+            _create_postgres_tables(conn)
+        return
+    path = Path(database)
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(connect_db(path)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")

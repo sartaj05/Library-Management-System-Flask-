@@ -124,23 +124,30 @@ def search():
             except ValueError as exc:
                 abort(400, str(exc))
         locations = branch_options(conn)
+        fold = "LOWER" if getattr(conn, "backend", "sqlite") == "postgres" else "casefold"
+        fold_query = query.lower() if fold == "LOWER" else query.casefold()
         conn.create_function("casefold", 1, str.casefold, deterministic=True)
-        terms = query.casefold(), re.sub(r"[\s-]+", "", query.casefold())
-        sql = """
+        terms = fold_query, re.sub(r"[\s-]+", "", fold_query)
+        shelf_expression = (
+            "STRING_AGG(DISTINCT br.name || CASE WHEN c.shelf <> '' THEN ' ? ' || c.shelf ELSE '' END, ', ')"
+            if fold == "LOWER" else
+            "GROUP_CONCAT(DISTINCT CASE WHEN t.transfer_id IS NULL THEN br.name || CASE WHEN c.shelf <> '' THEN ' ? ' || c.shelf ELSE '' END END)"
+        )
+        sql = f"""
             SELECT b.book_id, b.title, b.author, b.isbn, b.subject,
                    COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) AS available,
-                   GROUP_CONCAT(DISTINCT CASE WHEN t.transfer_id IS NULL THEN br.name || CASE WHEN c.shelf <> '' THEN ' ? ' || c.shelf ELSE '' END END) AS shelves
+                   {shelf_expression} AS shelves
             FROM books b JOIN book_copies c USING (book_id)
             JOIN branches br ON br.branch_id = c.branch_id
             LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
             LEFT JOIN reservations r ON r.copy_id = c.copy_id AND r.status = 'ready' AND r.expires_at > CURRENT_TIMESTAMP
             WHERE c.status <> 'withdrawn' AND (? IS NULL OR c.branch_id = ?) AND (
-                ? = '' OR INSTR(casefold(b.title), ?) > 0 OR INSTR(casefold(b.author), ?) > 0
-                OR INSTR(casefold(b.subject), ?) > 0
-                OR (? <> '' AND INSTR(casefold(b.isbn), ?) > 0)
+                ? = '' OR INSTR({fold}(b.title), ?) > 0 OR INSTR({fold}(b.author), ?) > 0
+                OR INSTR({fold}(b.subject), ?) > 0
+                OR (? <> '' AND INSTR({fold}(b.isbn), ?) > 0)
             )
-            AND (? = '' OR INSTR(casefold(b.author), casefold(?)) > 0)
-            AND (? = '' OR INSTR(casefold(b.subject), casefold(?)) > 0)
+            AND (? = '' OR INSTR({fold}(b.author), {fold}(?)) > 0)
+            AND (? = '' OR INSTR({fold}(b.subject), {fold}(?)) > 0)
             GROUP BY b.book_id
         """
         params = (selected, selected, *([terms[0]] * 4), terms[1], terms[1],
