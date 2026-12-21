@@ -48,7 +48,7 @@ Before upgrading an existing SQLite database, the migration runner creates an in
 - From **Add Book**, add a title and its initial copies. Use **Manage copies** to assign more accession numbers or update shelf locations.
 - Check out by library ID or school ID and copy accession. Return by accession or loan ID. The borrowing history links to loan details, renewals, and audited checkout corrections.
 - **Loan rules** controls lending days, limits, renewals, and fines for General, Student, and Staff memberships. New installations default to 14 days, 5 open loans, 1 renewal, and zero fines. Loan dates follow the server's local calendar.
-- Use **Import records** to preview CSV or Excel .xlsx data before confirming. Import books before copies. Write IDs as text in Excel to keep leading zeros.
+- Use **Import records** to preview CSV or Excel .xlsx data before confirming. **Validate dry run** checks the same rows without creating an import batch or changing records. Import books before copies. Write IDs as text in Excel to keep leading zeros.
 - Member profiles support institutional ID, type, class, section, department, and expiry. Inactive or expired members can return existing loans.
 
 ## Deploy one private installation per institution

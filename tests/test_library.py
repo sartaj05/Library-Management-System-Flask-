@@ -144,6 +144,22 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(self.post("/imports/commit", data={"token": token}).status_code, 409)
         self.assertNotIn("XLSX-1", self.client.get("/books/1/copies").text)
 
+    def test_catalog_import_dry_run_does_not_create_records_or_batch(self):
+        response = self.post(
+            "/imports",
+            data={
+                "kind": "books",
+                "mode": "dry-run",
+                "sheet": (BytesIO(b"title,author\nDry Run Title,Author\n"), "books.csv"),
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("Dry run complete", response.text)
+        self.assertNotIn("Import all", response.text)
+        with closing(connect_db(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM books WHERE title = 'Dry Run Title'").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM import_batches").fetchone()[0], 0)
+
     def test_school_ids_expiry_and_deactivation_preserve_loans(self):
         self.add_book_and_members()
         fields = {"name": "Student", "institution_id": "001A", "member_type": "student",

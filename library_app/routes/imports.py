@@ -146,21 +146,25 @@ def upload():
             DefusedXmlException, ParseError, OSError, RuntimeError):
         return import_page(error="Import failed. Check the displayed headers, file format, formulas, and row limits."), 400
 
+    dry_run = request.form.get("mode") == "dry-run"
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         conn.execute("SAVEPOINT preview_rows")
         errors = validate_and_insert(conn, kind, rows)
         conn.execute("ROLLBACK TO preview_rows")
         conn.execute("RELEASE preview_rows")
-        conn.execute("DELETE FROM import_batches WHERE expires_at <= CURRENT_TIMESTAMP")
         token = None
-        if not errors:
+        if not dry_run:
+            conn.execute("DELETE FROM import_batches WHERE expires_at <= CURRENT_TIMESTAMP")
+        if not errors and not dry_run:
             token = token_urlsafe(32)
             conn.execute("""
                 INSERT INTO import_batches (token, staff_id, kind, payload, expires_at)
                 VALUES (?, ?, ?, ?, datetime('now', '+15 minutes'))
             """, (token, g.staff["user_id"], kind, json.dumps(rows)))
-    return import_page(kind=kind, count=len(rows), rows=rows[:10], errors=errors[:100], token=token)
+    success = "Dry run complete: no database rows were changed." if dry_run and not errors else None
+    return import_page(kind=kind, count=len(rows), rows=rows[:10], errors=errors[:100], token=token,
+                       success=success, dry_run=dry_run)
 
 
 @imports.post("/imports/commit")

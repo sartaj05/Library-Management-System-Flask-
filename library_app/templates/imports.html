@@ -24,7 +24,8 @@
                 </label>
                 <label class="form-group col-sm">Spreadsheet<input name="sheet" type="file" accept=".csv,.xlsx" class="form-control-file" required></label>
             </div>
-            <button type="submit" class="btn btn-primary">Preview import</button>
+            <button type="submit" class="btn btn-primary" name="mode" value="preview">Preview import</button>
+            <button type="submit" class="btn btn-outline-secondary" name="mode" value="dry-run">Validate dry run</button>
         </form>
         {% if errors %}
         <h2>Rows to fix</h2>
@@ -51,6 +52,7 @@
             <button type="submit" class="btn btn-success">Import all {{ count }} rows</button>
         </form>
         {% endif %}
+        {% if dry_run %}<p class="text-muted">Dry-run mode only validates rows and never creates an import batch.</p>{% endif %}
         <h2>Spreadsheet columns</h2>
         <p>Use a UTF-8 CSV or the first sheet of an Excel .xlsx file. Maximum 2,000 rows and 1 MB per upload. Import books before copies. Member rows need an email address or institution ID. Format IDs as text in Excel to preserve leading zeros.</p>
         <ul>
