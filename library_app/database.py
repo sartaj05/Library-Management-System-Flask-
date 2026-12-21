@@ -428,10 +428,17 @@ def add_branches(conn):
     conn.execute("CREATE INDEX loans_by_branch ON borrowing(checkout_branch_id, borrow_date)")
 
 
+def add_login_security(conn):
+    """Track failed sign-ins and the last successful authentication."""
+    conn.execute("ALTER TABLE users ADD COLUMN failed_login_count INTEGER NOT NULL DEFAULT 0")
+    conn.execute("ALTER TABLE users ADD COLUMN locked_until TEXT")
+    conn.execute("ALTER TABLE users ADD COLUMN last_login_at TEXT")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security,
 )
 
 

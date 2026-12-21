@@ -1,5 +1,6 @@
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from secrets import compare_digest, token_urlsafe
 
@@ -8,6 +9,7 @@ from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_te
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..database import connect_db, create_tables
+from ..security import LoginRateLimiter
 
 staff = Blueprint("staff", __name__)
 ROLES = ("admin", "librarian")
@@ -17,6 +19,23 @@ PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in",
 
 def staff_db():
     return connect_db(current_app.config["DATABASE"])
+
+
+def _login_limiter():
+    return current_app.extensions.setdefault("login_rate_limiter", LoginRateLimiter())
+
+
+def _utc_now():
+    return datetime.now(timezone.utc)
+
+
+def _parse_utc(value):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
 
 
 def csrf_token():
@@ -117,13 +136,39 @@ def sign_in():
     email, password = data.get("email"), data.get("password")
     if not isinstance(email, str) or not isinstance(password, str) or len(password) > 256:
         return jsonify(message="Email and password are required."), 400
+    source = request.remote_addr or "unknown"
+    if not _login_limiter().allow(source):
+        return jsonify(message="Too many sign-in attempts. Try again later."), 429, {"Retry-After": "60"}
+    email = email.strip()
     with closing(staff_db()) as conn:
         user = conn.execute(
-            """SELECT user_id, password_hash, session_version FROM users
+            """SELECT user_id, password_hash, session_version, failed_login_count, locked_until FROM users
                WHERE email = ? COLLATE NOCASE AND active = 1""",
-            (email.strip(),),
+            (email,),
         ).fetchone()
-    if user is None or not check_password_hash(user["password_hash"], password):
+        locked_until = _parse_utc(user["locked_until"]) if user else None
+        now = _utc_now()
+        if locked_until and locked_until > now:
+            retry_after = max(1, int((locked_until - now).total_seconds()))
+            return jsonify(message="This account is temporarily locked."), 429, {"Retry-After": str(retry_after)}
+        valid = user is not None and check_password_hash(user["password_hash"], password)
+        if not valid:
+            if user:
+                failures = int(user["failed_login_count"] or 0) + 1
+                new_lock = now + timedelta(minutes=15) if failures >= 5 else None
+                conn.execute(
+                    "UPDATE users SET failed_login_count = ?, locked_until = ? WHERE user_id = ?",
+                    (failures, new_lock.isoformat() if new_lock else None, user["user_id"]),
+                )
+                conn.commit()
+            return jsonify(message="Invalid email or password."), 401
+        conn.execute(
+            "UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = ? WHERE user_id = ?",
+            (now.isoformat(), user["user_id"]),
+        )
+        conn.commit()
+    _login_limiter().clear(source)
+    if user is None:
         return jsonify(message="Invalid email or password."), 401
     session.clear()
     session.permanent = True
