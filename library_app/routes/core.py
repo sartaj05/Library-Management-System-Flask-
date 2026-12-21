@@ -17,11 +17,11 @@ from ..repositories.library import (
     open_borrowing_history,
     schema_version,
 )
+from ..services.library import checkout_book, create_book, return_book as return_loan, withdraw_book
 from .branching import branch_options, owning_branch
-from .catalog import book_metadata, insert_copy
-from .circulation import CirculationError, available_copy, check_in, check_out
+from .catalog import book_metadata
+from .circulation import CirculationError, available_copy
 from .labels import scanned_id
-from .reservations import refresh_title
 
 core = Blueprint("core", __name__)
 
@@ -87,20 +87,10 @@ def add_book():
             branch_id = owning_branch(conn, request.form.get("branch_id"))
         except ValueError as exc:
             return jsonify(error=str(exc)), 400
-        if conn.execute("SELECT 1 FROM books WHERE title = ? COLLATE NOCASE AND author = ? COLLATE NOCASE", (title, author)).fetchone():
-            return jsonify(error="This title and author are already in the catalog."), 409
-        book_id = conn.execute(
-            "INSERT INTO books (title, author, available_copies, isbn, subject) VALUES (?, ?, ?, ?, ?)",
-            (title, author, copies, isbn, subject),
-        ).lastrowid
-        for number in range(1, copies + 1):
-            initial = f"BOOK-{book_id}-{number:03d}"
-            accession = initial
-            suffix = 1
-            while conn.execute("SELECT 1 FROM book_copies WHERE accession = ?", (accession,)).fetchone():
-                accession = f"{initial}-{suffix}"
-                suffix += 1
-            insert_copy(conn, book_id, accession, "", branch_id)
+        try:
+            create_book(conn, title, author, copies, isbn, subject, branch_id)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 409
     return jsonify(message="Book added successfully"), 200
 
 
@@ -115,13 +105,8 @@ def get_books():
 def remove_book(book_id):
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
-        if conn.execute("""
-            SELECT 1 FROM book_copies c LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
-            WHERE c.book_id = ? AND (c.status = 'loaned' OR t.transfer_id IS NOT NULL)
-        """, (book_id,)).fetchone():
+        if not withdraw_book(conn, book_id):
             return jsonify(error="Finish loans and transfers before withdrawing this title."), 409
-        conn.execute("UPDATE book_copies SET status = 'withdrawn' WHERE book_id = ?", (book_id,))
-        refresh_title(conn, book_id)
     return jsonify(message="Copies withdrawn.")
 
 
@@ -165,7 +150,7 @@ def borrow_book():
         else:
             return jsonify(message="Enter a copy accession number."), 400
         try:
-            result = check_out(conn, member, copy)
+            result = checkout_book(conn, member, copy)
         except CirculationError as exc:
             return jsonify(message=str(exc)), 409
     return jsonify(message="Book borrowed successfully.", **result), 201
@@ -194,7 +179,7 @@ def return_book():
             loan = conn.execute(open_loan + " AND l.borrow_id = ?", (str(reference),)).fetchone()
         if loan is None:
             return jsonify(message="Loan not found or already returned."), 404
-        result = check_in(conn, loan)
+        result = return_loan(conn, loan)
     return jsonify(message="Book returned successfully.", **result)
 
 
