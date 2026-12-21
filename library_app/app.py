@@ -2,6 +2,7 @@ from flask import Flask
 
 from .config import default_config
 from .errors import register_error_handlers
+from .observability.logging import register_request_logging
 from .routes.core import core
 from .routes.acquisitions import acquisitions
 from .routes.audit import audit
@@ -31,6 +32,7 @@ def create_app(config=None):
     application.config.from_mapping(default_config())
     if config:
         application.config.from_mapping(config)
+    register_request_logging(application)
     register_error_handlers(application)
 
     register_staff(application)
