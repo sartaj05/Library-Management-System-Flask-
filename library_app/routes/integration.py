@@ -1,4 +1,5 @@
 import csv
+import json
 import os
 import sqlite3
 from contextlib import closing
@@ -92,6 +93,19 @@ def configure_oidc(app, values):
     )
     app.config.update(INSTITUTION_ISSUER=issuer, INSTITUTION_CALLBACK=callback)
     app.extensions["institution_oidc"] = client
+
+
+def mapped_role(claims):
+    claim_name = current_app.config.get("INSTITUTION_ROLE_CLAIM", "roles")
+    values = claims.get(claim_name, [])
+    if isinstance(values, str):
+        values = [values]
+    mapping = current_app.config.get("INSTITUTION_ROLE_MAP", {})
+    for value in values if isinstance(values, (list, tuple, set)) else []:
+        role = mapping.get(str(value))
+        if role in ("admin", "librarian"):
+            return role
+    return None
 
 
 @integration.route("/institution", methods=("GET", "POST"))
@@ -200,6 +214,10 @@ def callback():
     session["oidc_link"] = identity["identity_id"]
     session["oidc_version"] = identity["session_version"]
     if identity["staff_id"] is not None:
+        role = mapped_role(claims)
+        if role:
+            with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+                conn.execute("UPDATE users SET role = ? WHERE user_id = ?", (role, identity["staff_id"]))
         session["staff_id"] = identity["staff_id"]
         session["staff_version"] = identity["staff_version"]
         return redirect(url_for("core.index"))
@@ -209,6 +227,12 @@ def callback():
 
 def register_integration(app):
     app.register_blueprint(integration)
+    app.config["INSTITUTION_ROLE_CLAIM"] = os.environ.get("LIBRARY_OIDC_ROLE_CLAIM", "roles")
+    try:
+        role_map = json.loads(os.environ.get("LIBRARY_OIDC_ROLE_MAP", "{}"))
+        app.config["INSTITUTION_ROLE_MAP"] = role_map if isinstance(role_map, dict) else {}
+    except json.JSONDecodeError:
+        app.config["INSTITUTION_ROLE_MAP"] = {}
     values = {key: os.environ.get(f"LIBRARY_OIDC_{key}", "") for key in OIDC_ENV}
     if any(values.values()):
         configure_oidc(app, values)

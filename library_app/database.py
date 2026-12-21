@@ -763,10 +763,40 @@ def add_webhooks(conn):
     conn.execute("CREATE INDEX webhook_delivery_queue ON webhook_deliveries(status, next_attempt_at, delivery_id)")
 
 
+def add_passkeys_and_alerts(conn):
+    conn.execute("""
+        CREATE TABLE passkey_credentials (
+            credential_id BLOB PRIMARY KEY,
+            staff_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+            public_key BLOB NOT NULL,
+            sign_count INTEGER NOT NULL DEFAULT 0,
+            device_type TEXT NOT NULL DEFAULT '',
+            backed_up INTEGER NOT NULL DEFAULT 0 CHECK (backed_up IN (0, 1)),
+            transports TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_used_at TEXT
+        )
+    """)
+    conn.execute("CREATE INDEX passkeys_by_staff ON passkey_credentials(staff_id)")
+    conn.execute("""
+        CREATE TABLE system_alerts (
+            alert_id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL,
+            severity TEXT NOT NULL CHECK (severity IN ('info', 'warning', 'critical')),
+            message TEXT NOT NULL,
+            details TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            acknowledged_at TEXT,
+            acknowledged_by INTEGER REFERENCES users(user_id)
+        )
+    """)
+    conn.execute("CREATE INDEX system_alerts_open ON system_alerts(acknowledged_at, created_at)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_webhooks,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_webhooks, add_passkeys_and_alerts,
 )
 
 

@@ -494,6 +494,25 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(queue.enqueue("exports", {"job_id": 7}), 1)
         self.assertEqual(queue.dequeue("exports"), {"job_id": 7})
 
+    def test_passkey_and_alert_management_surfaces_are_protected(self):
+        self.assertEqual(self.client.get("/staff/passkeys").status_code, 200)
+        self.assertIn("Register this device", self.client.get("/staff/passkeys").text)
+        self.assertEqual(self.client.post("/passkey/options").status_code, 503)
+        self.assertEqual(self.client.get("/alerts").status_code, 200)
+        from library_app.services.alerts import record_alert
+        with closing(connect_db(self.database)) as conn, conn:
+            alert_id = record_alert(conn, "deployment", "warning", "Redis is unavailable", {"component": "queue"})
+        self.assertIn("Redis is unavailable", self.client.get("/alerts").text)
+        self.assertEqual(self.post(f"/alerts/{alert_id}/acknowledge").status_code, 302)
+        with closing(connect_db(self.database)) as conn:
+            self.assertIsNotNone(conn.execute("SELECT acknowledged_at FROM system_alerts WHERE alert_id = ?", (alert_id,)).fetchone()[0])
+
+    def test_sso_role_mapping_accepts_configured_claim_values(self):
+        from library_app.routes.integration import mapped_role
+        with app.app_context(), patch.dict(app.config, {"INSTITUTION_ROLE_CLAIM": "groups", "INSTITUTION_ROLE_MAP": {"library-admin": "admin"}}):
+            self.assertEqual(mapped_role({"groups": ["library-admin"]}), "admin")
+            self.assertIsNone(mapped_role({"groups": ["unknown"]}))
+
     def test_online_catalog_shows_public_metadata_and_shelf_only(self):
         self.add_book_and_members()
         self.assertEqual(self.post("/books/1/metadata", data={"isbn": "978-0-14-032872-1", "subject": "Science"}).status_code, 302)

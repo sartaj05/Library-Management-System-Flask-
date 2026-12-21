@@ -25,8 +25,18 @@ def handle_http_error(error):
 
 def handle_unexpected_error(error):
     from flask import current_app
+    from contextlib import closing
+    from .database import connect_db
+    from .services.alerts import record_alert
 
     current_app.logger.exception("Unhandled application error", exc_info=error)
+    try:
+        with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+            record_alert(conn, "unhandled_exception", "critical", "Unhandled application error", {
+                "request_id": getattr(g, "request_id", ""), "path": request.path, "exception": type(error).__name__,
+            })
+    except Exception:
+        current_app.logger.exception("Could not persist production alert")
     code = 500
     message = "The server could not complete the request."
     if wants_json():

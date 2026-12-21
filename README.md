@@ -118,6 +118,8 @@ Large report downloads can be queued from the Reports page. Run `python -m libra
 
 Set `LIBRARY_REDIS_URL=redis://localhost:6379/0` to publish export jobs to Redis. The worker consumes Redis job IDs and still falls back to the durable SQLite/PostgreSQL queue if Redis is unavailable. Check `/queuez` for queue connectivity; `docker compose up` includes a Redis service and a continuously running export worker.
 
+SSO role mapping reads the claim named by `LIBRARY_OIDC_ROLE_CLAIM` and maps values using the JSON object in `LIBRARY_OIDC_ROLE_MAP`, for example `{"library-admin":"admin","library-staff":"librarian"}`. Passkeys use the WebAuthn standard and require `LIBRARY_WEBAUTHN_RP_ID` and `LIBRARY_WEBAUTHN_ORIGIN` to match the production hostname. Unexpected server exceptions are persisted under **Alerts** with request IDs so administrators can acknowledge incidents.
+
 ## School or college integration
 
 Use **School integration** to preview or synchronize school exports by institutional ID. Use the header `institution_id,name,member_type,email,class_name,section,department,expires_on,active`. Only the first three columns are required. Keep identifiers as text, use `student` or `staff` for member type, and explicitly mark deactivations with `active=0`. Staff roster entries are borrower profiles. Staff application roles are assigned separately.

@@ -1,4 +1,6 @@
+import base64
 import hashlib
+import json
 import os
 import sqlite3
 from contextlib import closing
@@ -21,8 +23,8 @@ ROLES = ("admin", "librarian")
 PERMISSIONS = ("circulation", "inventory", "finance", "reports")
 DEFAULT_PERMISSIONS = {"admin": set(PERMISSIONS), "librarian": {"circulation", "inventory"}}
 ADMIN_ENDPOINTS = {"remove_book"}
-PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "api_v1.catalog", "portal.sign_in", "portal.verify_email", "portal.stripe_webhook", "staff.login", "staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics", "ops.queuez", "docs.openapi_json", "docs.swagger_ui"}
-CSRF_EXEMPT_ENDPOINTS = {"staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "portal.stripe_webhook"}
+PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "api_v1.catalog", "portal.sign_in", "portal.verify_email", "portal.stripe_webhook", "staff.login", "staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "staff.passkey_auth_options", "staff.passkey_auth_verify", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics", "ops.queuez", "docs.openapi_json", "docs.swagger_ui"}
+CSRF_EXEMPT_ENDPOINTS = {"staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "staff.passkey_auth_options", "staff.passkey_auth_verify", "portal.stripe_webhook"}
 
 
 def staff_db():
@@ -65,6 +67,28 @@ def csrf_token():
     if "csrf_token" not in session:
         session["csrf_token"] = token_urlsafe(32)
     return session["csrf_token"]
+
+
+def _base64url(value):
+    return base64.urlsafe_b64encode(value).decode().rstrip("=")
+
+
+def _base64url_bytes(value):
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def _webauthn_api():
+    try:
+        from webauthn import (
+            base64url_to_bytes, generate_authentication_options, generate_registration_options,
+            options_to_json, verify_authentication_response, verify_registration_response,
+        )
+        from webauthn.helpers.structs import UserVerificationRequirement
+    except ImportError as exc:
+        raise RuntimeError("Install the webauthn dependency to enable passkeys.") from exc
+    return (base64url_to_bytes, generate_authentication_options, generate_registration_options,
+            options_to_json, verify_authentication_response, verify_registration_response,
+            UserVerificationRequirement)
 
 
 @staff.before_app_request
@@ -535,6 +559,122 @@ def preferences():
         "staff-preferences.html", locales=SUPPORTED_LOCALES, timezones=SUPPORTED_TIMEZONES,
         selected_locale=g.staff["locale"], selected_timezone=g.staff["timezone"], error=error,
     ), 400 if error else 200
+
+
+@staff.get("/staff/passkeys")
+def passkeys():
+    with closing(staff_db()) as conn:
+        credentials = conn.execute(
+            "SELECT credential_id, device_type, backed_up, created_at, last_used_at FROM passkey_credentials WHERE staff_id = ? ORDER BY created_at DESC",
+            (g.staff["user_id"],),
+        ).fetchall()
+    return render_template("passkeys.html", credentials=credentials)
+
+
+@staff.get("/staff/passkeys/options")
+def passkey_registration_options():
+    try:
+        _, _, generate_registration_options, options_to_json, _, _, verification = _webauthn_api()
+        options = generate_registration_options(
+            rp_id=current_app.config["WEBAUTHN_RP_ID"], rp_name="Library Management System",
+            user_id=str(g.staff["user_id"]).encode(), user_name=g.staff["email"],
+            user_display_name=g.staff["username"], user_verification=verification.REQUIRED,
+        )
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)), 503
+    session["passkey_registration_challenge"] = _base64url(options.challenge)
+    return current_app.response_class(options_to_json(options), mimetype="application/json")
+
+
+@staff.post("/staff/passkeys/register")
+def register_passkey():
+    payload = request.get_json(silent=True)
+    challenge = session.pop("passkey_registration_challenge", None)
+    if not isinstance(payload, dict) or not challenge:
+        return jsonify(error="Start passkey registration again."), 400
+    try:
+        _, _, _, _, _, verify_registration_response, _ = _webauthn_api()
+        verification = verify_registration_response(
+            credential=payload, expected_challenge=_base64url_bytes(challenge),
+            expected_rp_id=current_app.config["WEBAUTHN_RP_ID"], expected_origin=current_app.config["WEBAUTHN_ORIGIN"],
+            require_user_verification=True,
+        )
+    except Exception:
+        return jsonify(error="Passkey registration could not be verified."), 400
+    response = payload.get("response", {})
+    with closing(staff_db()) as conn, conn:
+        conn.execute(
+            """INSERT INTO passkey_credentials
+               (credential_id, staff_id, public_key, sign_count, device_type, backed_up, transports)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (verification.credential_id, g.staff["user_id"], verification.credential_public_key,
+             verification.sign_count, str(verification.credential_device_type or ""),
+             int(bool(verification.credential_backed_up)), json.dumps(response.get("transports", []))),
+        )
+    return jsonify(message="Passkey registered.")
+
+
+@staff.delete("/staff/passkeys/<credential_id>")
+def remove_passkey(credential_id):
+    try:
+        raw_id = _base64url_bytes(credential_id)
+    except (ValueError, base64.binascii.Error):
+        abort(400)
+    with closing(staff_db()) as conn, conn:
+        changed = conn.execute("DELETE FROM passkey_credentials WHERE credential_id = ? AND staff_id = ?", (raw_id, g.staff["user_id"]))
+    if not changed.rowcount:
+        abort(404)
+    return jsonify(message="Passkey removed.")
+
+
+@staff.post("/passkey/options")
+def passkey_auth_options():
+    try:
+        _, generate_authentication_options, _, options_to_json, _, _, verification = _webauthn_api()
+        options = generate_authentication_options(
+            rp_id=current_app.config["WEBAUTHN_RP_ID"], user_verification=verification.REQUIRED,
+        )
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)), 503
+    session["passkey_auth_challenge"] = _base64url(options.challenge)
+    return current_app.response_class(options_to_json(options), mimetype="application/json")
+
+
+@staff.post("/passkey/verify")
+def passkey_auth_verify():
+    payload = request.get_json(silent=True)
+    challenge = session.pop("passkey_auth_challenge", None)
+    if not isinstance(payload, dict) or not challenge:
+        return jsonify(error="Start passkey sign-in again."), 400
+    try:
+        _, _, _, _, verify_authentication_response, _, _ = _webauthn_api()
+        raw_id = _base64url_bytes(payload.get("rawId") or payload.get("id", ""))
+    except (ValueError, base64.binascii.Error, RuntimeError):
+        return jsonify(error="Invalid passkey credential."), 400
+    with closing(staff_db()) as conn:
+        stored = conn.execute("SELECT * FROM passkey_credentials WHERE credential_id = ?", (raw_id,)).fetchone()
+    if stored is None:
+        return jsonify(error="Passkey is not registered."), 401
+    try:
+        verification = verify_authentication_response(
+            credential=payload, expected_challenge=_base64url_bytes(challenge),
+            expected_rp_id=current_app.config["WEBAUTHN_RP_ID"], expected_origin=current_app.config["WEBAUTHN_ORIGIN"],
+            credential_public_key=stored["public_key"], credential_current_sign_count=stored["sign_count"],
+            require_user_verification=True,
+        )
+    except Exception:
+        return jsonify(error="Passkey sign-in could not be verified."), 401
+    with closing(staff_db()) as conn, conn:
+        user = conn.execute("SELECT user_id, session_version FROM users WHERE user_id = ? AND active = 1", (stored["staff_id"],)).fetchone()
+        if user is None:
+            return jsonify(error="This staff account is inactive."), 403
+        conn.execute("UPDATE passkey_credentials SET sign_count = ?, last_used_at = CURRENT_TIMESTAMP WHERE credential_id = ?", (verification.new_sign_count, raw_id))
+    session.clear()
+    session.permanent = True
+    session["staff_id"] = user["user_id"]
+    session["staff_version"] = user["session_version"]
+    csrf_token()
+    return jsonify(message="Signed in.")
 
 
 def register_staff(app):

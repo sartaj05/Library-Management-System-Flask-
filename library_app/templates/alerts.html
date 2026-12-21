@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Production alerts</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
+        <h1>Production alerts</h1>
+        <p>Unhandled application exceptions are recorded here with their request ID for incident review.</p>
+        <div class="table-responsive"><table class="table"><thead><tr><th>Time</th><th>Severity</th><th>Kind</th><th>Message</th><th>Details</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>{% for item in alerts %}<tr><td>{{ item.created_at }}</td><td>{{ item.severity|capitalize }}</td><td>{{ item.kind }}</td><td>{{ item.message }}</td><td><code>{{ item.details }}</code></td><td>{{ "Acknowledged" if item.acknowledged_at else "Open" }}</td><td>{% if not item.acknowledged_at %}<form method="post" action="{{ url_for('alerts.acknowledge', alert_id=item.alert_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-primary">Acknowledge</button></form>{% endif %}</td></tr>{% else %}<tr><td colspan="7">No production alerts.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </main>
+</body>
+</html>

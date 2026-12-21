@@ -64,10 +64,13 @@
             </div>
             <button type="submit" class="btn btn-primary btn-custom">Log In</button>
         </form>
+        <button type="button" id="passkey-login" class="btn btn-outline-secondary btn-custom mt-2">Sign in with passkey</button>
+        <p id="passkey-login-status" class="small mt-2" role="status"></p>
     </div>
     </div>
 
     <!-- JavaScript -->
     <script src="../static/login.js"></script>
+    <script src="{{ url_for('static', filename='passkey-login.js') }}"></script>
 </body>
 </html>
