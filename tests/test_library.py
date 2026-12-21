@@ -314,6 +314,19 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(chart.mimetype, "image/png")
         self.assertTrue(chart.data.startswith(b"\x89PNG"))
 
+    def test_dashboard_analytics_returns_chart_data(self):
+        self.add_book_and_members()
+        self.assertEqual(self.post("/borrow", json={"member_id": 1, "book_id": 1}).status_code, 201)
+        page = self.client.get("/dashboard/analytics")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Dashboard analytics", page.text)
+        response = self.client.get("/api/dashboard/analytics")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json
+        self.assertEqual(payload["summary"]["borrowed_books"], 1)
+        self.assertEqual(payload["monthly_loans"]["values"], [1])
+        self.assertIn("Sample", payload["top_titles"]["labels"])
+
     def test_barcode_scan_and_print(self):
         self.add_book_and_members()
         self.assertIn("LIB-C-1", self.client.get("/labels?book_id=1").text)

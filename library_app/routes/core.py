@@ -2,6 +2,7 @@
 
 import sqlite3
 from contextlib import closing
+from datetime import date, timedelta
 from io import BytesIO
 
 from flask import Blueprint, current_app, jsonify, render_template, request, send_file
@@ -24,6 +25,7 @@ from .branching import branch_options, owning_branch
 from .catalog import book_metadata
 from .circulation import CirculationError, available_copy
 from .labels import scanned_id
+from .staff import permission_required
 
 core = Blueprint("core", __name__)
 
@@ -35,6 +37,65 @@ def get_db_connection():
 @core.route("/index")
 def index():
     return render_template("index.html")
+
+
+def dashboard_analytics_data(conn):
+    """Build the small, chart-friendly dataset used by the staff dashboard."""
+    today = date.today()
+    due_rows = conn.execute(
+        "SELECT due_date FROM borrowing WHERE return_date IS NULL AND voided_at IS NULL"
+    ).fetchall()
+    due_dates = [
+        date.fromisoformat(str(row["due_date"])[:10])
+        for row in due_rows
+        if row["due_date"]
+    ]
+    top_titles = conn.execute("""
+        SELECT b.title, COUNT(*) AS count
+        FROM borrowing l JOIN books b USING (book_id)
+        WHERE l.voided_at IS NULL
+        GROUP BY b.book_id, b.title
+        ORDER BY count DESC, b.title COLLATE NOCASE
+        LIMIT 5
+    """).fetchall()
+    inventory = conn.execute(
+        "SELECT status, COUNT(*) AS count FROM book_copies GROUP BY status ORDER BY status"
+    ).fetchall()
+    reservations = conn.execute(
+        "SELECT status, COUNT(*) AS count FROM reservations GROUP BY status ORDER BY status"
+    ).fetchall()
+    monthly = monthly_borrowing_stats(conn)
+    return {
+        "summary": library_stats(conn),
+        "due_soon": sum(today <= value <= today + timedelta(days=7) for value in due_dates),
+        "overdue": sum(value < today for value in due_dates),
+        "monthly_loans": {
+            "labels": [row["month"] for row in monthly],
+            "values": [row["count"] for row in monthly],
+        },
+        "top_titles": {
+            "labels": [row["title"] for row in top_titles],
+            "values": [row["count"] for row in top_titles],
+        },
+        "inventory": {
+            "labels": [row["status"] for row in inventory],
+            "values": [row["count"] for row in inventory],
+        },
+        "reservations": {row["status"]: row["count"] for row in reservations},
+    }
+
+
+@core.get("/dashboard/analytics")
+@permission_required("reports")
+def dashboard_analytics():
+    return render_template("dashboard-analytics.html")
+
+
+@core.get("/api/dashboard/analytics")
+@permission_required("reports")
+def dashboard_analytics_api():
+    with closing(get_db_connection()) as conn:
+        return jsonify(dashboard_analytics_data(conn))
 
 
 @core.route("/addBook")
