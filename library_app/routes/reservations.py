@@ -72,7 +72,13 @@ def desk():
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         refresh_waitlists(conn)
         rows = conn.execute("""
-            SELECT r.*, b.title, m.name, m.institution_id, c.accession, br.name AS branch FROM reservations r
+            SELECT r.*, b.title, m.name, m.institution_id, c.accession, br.name AS branch,
+                   CASE WHEN r.status = 'waiting' THEN (
+                       SELECT COUNT(*) FROM reservations ahead
+                       WHERE ahead.book_id = r.book_id AND ahead.branch_id = r.branch_id
+                         AND ahead.status = 'waiting' AND ahead.reservation_id <= r.reservation_id
+                   ) ELSE NULL END AS queue_position
+            FROM reservations r
             JOIN books b USING (book_id) JOIN members m USING (member_id) JOIN branches br ON br.branch_id = r.branch_id
             LEFT JOIN book_copies c USING (copy_id)
             WHERE r.status IN ('waiting', 'ready') ORDER BY r.book_id, r.reservation_id

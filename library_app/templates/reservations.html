@@ -15,7 +15,7 @@
             <thead><tr><th>Title</th><th>Member</th><th>Status</th><th>Pickup branch</th><th>Accession</th><th>Pickup deadline (UTC)</th><th>Email</th></tr></thead>
             <tbody>
                 {% for hold in reservations %}
-                <tr><td>{{ hold.title }}</td><td>{{ hold.name }} ? {{ hold.institution_id or hold.member_id }}</td><td>{{ hold.status|capitalize }}</td><td>{{ hold.branch }}</td><td>{{ hold.accession or "?" }}</td><td>{{ hold.expires_at or "?" }}</td><td>{{ hold.notice_status if hold.status == "ready" else "?" }}</td></tr>
+                <tr><td>{{ hold.title }}</td><td>{{ hold.name }} ? {{ hold.institution_id or hold.member_id }}</td><td>{{ hold.status|capitalize }}{% if hold.queue_position %} (position {{ hold.queue_position }}){% endif %}</td><td>{{ hold.branch }}</td><td>{{ hold.accession or "?" }}</td><td>{{ hold.expires_at or "?" }}</td><td>{{ hold.notice_status if hold.status == "ready" else "?" }}</td></tr>
                 {% else %}<tr><td colspan="7">No open reservations.</td></tr>{% endfor %}
             </tbody>
         </table></div>

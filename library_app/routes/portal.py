@@ -169,10 +169,23 @@ def reservations():
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         refresh_waitlists(conn)
         rows = conn.execute("""
-            SELECT r.*, b.title, br.name AS branch FROM reservations r JOIN books b USING (book_id)
+            SELECT r.*, b.title, br.name AS branch,
+                   CASE WHEN r.status = 'waiting' THEN (
+                       SELECT COUNT(*) FROM reservations ahead
+                       WHERE ahead.book_id = r.book_id AND ahead.branch_id = r.branch_id
+                         AND ahead.status = 'waiting' AND ahead.reservation_id <= r.reservation_id
+                   ) ELSE NULL END AS queue_position
+            FROM reservations r JOIN books b USING (book_id)
             JOIN branches br ON br.branch_id = r.branch_id WHERE r.member_id = ? ORDER BY r.reservation_id DESC
         """, (g.member["member_id"],)).fetchall()
-    return render_template("member-reservations.html", reservations=rows)
+        branch_rows = conn.execute("""
+            SELECT DISTINCT c.book_id, br.branch_id, br.name FROM book_copies c
+            JOIN branches br USING (branch_id) WHERE c.status <> 'withdrawn' ORDER BY br.name
+        """).fetchall()
+    branches_by_book = {}
+    for row in branch_rows:
+        branches_by_book.setdefault(row["book_id"], []).append(row)
+    return render_template("member-reservations.html", reservations=rows, branches_by_book=branches_by_book)
 
 
 @portal.route("/member/reserve/<int:book_id>", methods=("GET", "POST"))
@@ -237,6 +250,32 @@ def cancel_reservation(reservation_id):
         if reservation["status"] not in ("waiting", "ready"):
             abort(409, "This reservation has already closed.")
         conn.execute("UPDATE reservations SET status = 'cancelled' WHERE reservation_id = ?", (reservation_id,))
+        refresh_title(conn, reservation["book_id"])
+    return redirect(url_for("portal.reservations"))
+
+
+@portal.post("/member/reservations/<int:reservation_id>/branch")
+def move_reservation(reservation_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        reservation = conn.execute(
+            "SELECT * FROM reservations WHERE reservation_id = ? AND member_id = ?",
+            (reservation_id, g.member["member_id"]),
+        ).fetchone()
+        if reservation is None:
+            abort(404)
+        if reservation["status"] != "waiting":
+            abort(409, "Only a waiting reservation can change pickup branch.")
+        try:
+            branch_id = owning_branch(conn, request.form.get("branch_id"))
+        except ValueError as exc:
+            abort(400, str(exc))
+        if not conn.execute(
+            "SELECT 1 FROM book_copies WHERE book_id = ? AND branch_id = ? AND status <> 'withdrawn'",
+            (reservation["book_id"], branch_id),
+        ).fetchone():
+            abort(409, "This title is not held by the selected branch.")
+        conn.execute("UPDATE reservations SET branch_id = ? WHERE reservation_id = ?", (branch_id, reservation_id))
         refresh_title(conn, reservation["book_id"])
     return redirect(url_for("portal.reservations"))
 
