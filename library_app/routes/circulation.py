@@ -127,8 +127,11 @@ def loan_details(borrow_id):
         member_renewals = conn.execute("""
             SELECT * FROM member_renewals WHERE borrow_id = ? ORDER BY renewal_id DESC
         """, (borrow_id,)).fetchall()
+        renewal_requests = conn.execute(
+            "SELECT * FROM renewal_requests WHERE borrow_id = ? ORDER BY request_id DESC", (borrow_id,)
+        ).fetchall()
     return render_template("loan.html", loan=loan, events=events, fine=fine, member_renewals=member_renewals,
-                           payments=payments, submission=payment_token())
+                           renewal_requests=renewal_requests, payments=payments, submission=payment_token())
 
 
 @circulation.post("/loans/<int:borrow_id>/void")
@@ -179,7 +182,7 @@ def policies():
 
 
 
-def extend_loan(conn, loan):
+def renewal_due_date(conn, loan):
     old_due = loan["due_date"]
     if loan["return_date"] or loan["voided_at"] or not old_due:
         raise ValueError("Only an open loan with a due date can be renewed.")
@@ -199,11 +202,16 @@ def extend_loan(conn, loan):
         new_due_date = min(new_due_date, date.fromisoformat(member["expires_on"]))
     if new_due_date <= due_date:
         raise ValueError("Renew the membership before extending this loan.")
+    return new_due_date.isoformat()
+
+
+def extend_loan(conn, loan):
+    new_due_date = renewal_due_date(conn, loan)
     conn.execute(
         "UPDATE borrowing SET due_date = ?, renewals = renewals + 1 WHERE borrow_id = ?",
-        (new_due_date.isoformat(), loan["borrow_id"]),
+        (new_due_date, loan["borrow_id"]),
     )
-    return new_due_date.isoformat()
+    return new_due_date
 
 
 @circulation.post("/loans/<int:borrow_id>/renew")
@@ -219,3 +227,61 @@ def renew_loan(borrow_id):
             abort(409, str(exc))
         record_event(conn, borrow_id, "Renewed", f"Due date changed from {loan['due_date']} to {new_due}")
     return redirect(url_for("circulation.loan_details", borrow_id=borrow_id))
+
+
+@circulation.get("/renewal-requests")
+@permission_required("circulation")
+def renewal_requests():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        rows = conn.execute("""
+            SELECT r.*, b.title, m.name AS member, c.accession
+            FROM renewal_requests r JOIN borrowing l USING (borrow_id)
+            LEFT JOIN books b USING (book_id) LEFT JOIN members m USING (member_id)
+            LEFT JOIN book_copies c USING (copy_id)
+            ORDER BY r.status = 'pending' DESC, r.requested_at DESC, r.request_id DESC
+        """).fetchall()
+    return render_template("renewal-requests.html", requests=rows)
+
+
+@circulation.post("/renewal-requests/<int:request_id>/<action>")
+@permission_required("circulation")
+def review_renewal(request_id, action):
+    if action not in ("approve", "deny"):
+        abort(400)
+    note = request.form.get("note", "").strip()[:500]
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        renewal = conn.execute(
+            "SELECT * FROM renewal_requests WHERE request_id = ? AND status = 'pending'", (request_id,)
+        ).fetchone()
+        if renewal is None:
+            abort(409, "This renewal request is already closed.")
+        if action == "deny":
+            conn.execute(
+                "UPDATE renewal_requests SET status = 'denied', reviewed_at = CURRENT_TIMESTAMP, reviewed_by = ?, review_note = ? WHERE request_id = ?",
+                (g.staff["user_id"], note or "Denied by staff", request_id),
+            )
+        else:
+            loan = conn.execute("SELECT * FROM borrowing WHERE borrow_id = ?", (renewal["borrow_id"],)).fetchone()
+            try:
+                new_due = renewal_due_date(conn, loan)
+            except (ValueError, TypeError) as exc:
+                conn.execute(
+                    "UPDATE renewal_requests SET status = 'denied', reviewed_at = CURRENT_TIMESTAMP, reviewed_by = ?, review_note = ? WHERE request_id = ?",
+                    (g.staff["user_id"], str(exc), request_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE borrowing SET due_date = ?, renewals = renewals + 1 WHERE borrow_id = ?",
+                    (new_due, renewal["borrow_id"]),
+                )
+                conn.execute(
+                    "INSERT INTO member_renewals (borrow_id, old_due_date, new_due_date) VALUES (?, ?, ?)",
+                    (renewal["borrow_id"], loan["due_date"], new_due),
+                )
+                conn.execute(
+                    "UPDATE renewal_requests SET status = 'approved', reviewed_at = CURRENT_TIMESTAMP, reviewed_by = ?, review_note = ? WHERE request_id = ?",
+                    (g.staff["user_id"], note, request_id),
+                )
+                record_event(conn, renewal["borrow_id"], "Renewed", f"Approved member request through {new_due}")
+    return redirect(url_for("circulation.renewal_requests"))

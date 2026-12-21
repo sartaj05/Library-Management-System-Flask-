@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Renewal requests</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main class="container py-3">
+        <h1>Renewal requests</h1>
+        <p>Approve requests only after checking branch demand, overdue status, and the member record.</p>
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>Member</th><th>Title</th><th>Copy</th><th>Current due</th><th>Requested due</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>{% for item in requests %}
+                <tr><td>{{ item.member or item.member_id }}</td><td>{{ item.title or item.book_id }}</td><td>{{ item.accession or "—" }}</td><td>{{ item.old_due_date }}</td><td>{{ item.proposed_due_date }}</td><td>{{ item.status|capitalize }}</td><td>
+                    {% if item.status == "pending" %}
+                    <form method="post" action="{{ url_for('circulation.review_renewal', request_id=item.request_id, action='approve') }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-success">Approve</button></form>
+                    <form method="post" action="{{ url_for('circulation.review_renewal', request_id=item.request_id, action='deny') }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Deny</button></form>
+                    {% elif item.review_note %}{{ item.review_note }}{% endif %}
+                </td></tr>
+            {% else %}<tr><td colspan="7">No renewal requests.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </main>
+</body>
+</html>

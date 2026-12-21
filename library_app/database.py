@@ -601,10 +601,30 @@ def add_member_email_verification(conn):
     conn.execute("CREATE INDEX member_email_verification_expiration ON member_email_verifications(expires_at)")
 
 
+def add_renewal_requests(conn):
+    conn.execute("""
+        CREATE TABLE renewal_requests (
+            request_id INTEGER PRIMARY KEY,
+            borrow_id INTEGER NOT NULL REFERENCES borrowing(borrow_id),
+            member_id INTEGER NOT NULL REFERENCES members(member_id),
+            old_due_date TEXT NOT NULL,
+            proposed_due_date TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'approved', 'denied', 'cancelled')),
+            requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            reviewed_at TEXT,
+            reviewed_by INTEGER REFERENCES users(user_id),
+            review_note TEXT NOT NULL DEFAULT ''
+        )
+    """)
+    conn.execute("CREATE UNIQUE INDEX one_pending_renewal_request ON renewal_requests(borrow_id) WHERE status = 'pending'")
+    conn.execute("CREATE INDEX renewal_requests_by_status ON renewal_requests(status, requested_at)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests,
 )
 
 

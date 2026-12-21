@@ -328,6 +328,9 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(reader.post(f"/member/loans/{two}/renew", data={"csrf_token": csrf}).status_code, 404)
         self.assertEqual(reader.get("/members").status_code, 401)
         self.assertEqual(reader.post(f"/member/loans/{one}/renew", data={"csrf_token": csrf}).status_code, 302)
+        self.assertIn("Renewal pending approval", reader.get("/member").text)
+        self.assertIn("Renewal requests", self.client.get("/renewal-requests").text)
+        self.assertEqual(self.post("/renewal-requests/1/approve").status_code, 302)
         self.assertEqual(reader.post(f"/member/loans/{one}/renew", data={"csrf_token": csrf}).status_code, 409)
         self.assertIn("Member renewed", self.client.get(f"/loans/{one}").text)
 

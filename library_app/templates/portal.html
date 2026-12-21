@@ -27,7 +27,8 @@
                     <td>{{ loan.title }}</td><td>{{ loan.due_date or "?" }}</td>
                     <td>{{ "Voided" if loan.voided_at else "Returned" if loan.return_date else "Overdue" if loan.due_date and loan.due_date < today else "Open" }}</td>
                     <td>{{ "Waived" if loan.waived_at else "%.2f"|format((loan.balance_cents or 0)/100) }}</td>
-                    <td>{% if eligible and not loan.voided_at and not loan.return_date and loan.due_date and loan.due_date >= today and loan.renewals < loan.renewal_limit %}
+                    <td>{% if loan.renewal_request_status == "pending" %}<span class="text-muted">Renewal pending approval</span>
+                    {% elif eligible and not loan.voided_at and not loan.return_date and loan.due_date and loan.due_date >= today and loan.renewals < loan.renewal_limit %}
                         <form method="post" action="{{ url_for('portal.renew', borrow_id=loan.borrow_id) }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button class="btn btn-sm btn-outline-primary">Renew</button>

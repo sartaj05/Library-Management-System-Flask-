@@ -7,7 +7,7 @@ from flask import Blueprint, abort, current_app, g, redirect, render_template, r
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .branching import owning_branch
-from .circulation import extend_loan
+from .circulation import renewal_due_date
 from ..database import connect_db
 from .finance import receipt_record
 from .members import eligibility_error, save_member
@@ -54,10 +54,12 @@ def dashboard():
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         loans = conn.execute("""
             SELECT l.*, COALESCE(b.title, '(Archived title)') AS title, c.accession,
-                   f.balance_cents, f.waived_at
+                   f.balance_cents, f.waived_at, rr.request_id AS renewal_request_id,
+                   rr.status AS renewal_request_status
             FROM borrowing l LEFT JOIN books b USING (book_id)
             LEFT JOIN book_copies c USING (copy_id)
             LEFT JOIN fine_balances f USING (borrow_id)
+            LEFT JOIN renewal_requests rr ON rr.borrow_id = l.borrow_id AND rr.status = 'pending'
             WHERE l.member_id = ? ORDER BY l.borrow_id DESC
         """, (g.member["member_id"],)).fetchall()
         total = sum(loan["balance_cents"] or 0 for loan in loans) / 100
@@ -128,13 +130,18 @@ def renew(borrow_id):
         ).fetchone()
         if loan is None:
             abort(404)
+        if conn.execute(
+            "SELECT 1 FROM renewal_requests WHERE borrow_id = ? AND status = 'pending'", (borrow_id,)
+        ).fetchone():
+            abort(409, "A renewal request is already pending.")
         try:
-            new_due = extend_loan(conn, loan)
+            new_due = renewal_due_date(conn, loan)
         except ValueError as exc:
             abort(409, str(exc))
         conn.execute(
-            "INSERT INTO member_renewals (borrow_id, old_due_date, new_due_date) VALUES (?, ?, ?)",
-            (borrow_id, loan["due_date"], new_due),
+            """INSERT INTO renewal_requests (borrow_id, member_id, old_due_date, proposed_due_date)
+               VALUES (?, ?, ?, ?)""",
+            (borrow_id, g.member["member_id"], loan["due_date"], new_due),
         )
     return redirect(url_for("portal.dashboard"))
 

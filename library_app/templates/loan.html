@@ -75,7 +75,10 @@
             {% for renewal in member_renewals %}
             <li>{{ renewal.renewed_at }} UTC ? Member renewed from {{ renewal.old_due_date }} to {{ renewal.new_due_date }}</li>
             {% endfor %}
-            {% if not events and not member_renewals %}<li>No events have been recorded for this loan.</li>{% endif %}
+            {% for renewal in renewal_requests %}
+            <li>{{ renewal.requested_at }} UTC ? Member renewal request: {{ renewal.status|capitalize }}{% if renewal.review_note %} ? {{ renewal.review_note }}{% endif %}</li>
+            {% endfor %}
+            {% if not events and not member_renewals and not renewal_requests %}<li>No events have been recorded for this loan.</li>{% endif %}
         </ul>
     </main>
 </body>
