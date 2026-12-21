@@ -5,6 +5,7 @@ from flask import Blueprint, abort, current_app, g, redirect, render_template, r
 from .audit import reason_from_form, staff_event
 from .branching import branch_options, owning_branch
 from ..database import connect_db
+from ..services.branch_access import can_access_branch
 from .labels import scanned_id
 from .reservations import refresh_title
 from .staff import admin_required, permission_required
@@ -18,6 +19,8 @@ def open_stocktake(conn, stocktake_id):
         abort(404)
     if record["closed_at"]:
         abort(409, "This stocktake is closed.")
+    if not can_access_branch(conn, g.staff["user_id"], record["branch_id"], "edit"):
+        abort(403)
     return record
 
 
@@ -66,6 +69,8 @@ def details(stocktake_id):
         """, (stocktake_id,)).fetchone()
         if record is None:
             abort(404)
+        if not can_access_branch(conn, g.staff["user_id"], record["branch_id"], "view"):
+            abort(403)
         rows = conn.execute("""
             SELECT i.*, c.accession, b.title, c.status, c.shelf
             FROM stocktake_items i JOIN book_copies c USING (copy_id) JOIN books b USING (book_id)

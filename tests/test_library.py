@@ -176,6 +176,18 @@ class LibraryTest(unittest.TestCase):
             copy = conn.execute("SELECT shelf, status FROM book_copies WHERE accession = 'BOOK-1-001'").fetchone()
         self.assertEqual((copy["shelf"], copy["status"]), ("B-12", "available"))
 
+    def test_branch_access_restricts_librarian_inventory(self):
+        self.add_book_and_members()
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("INSERT INTO branches (code, name, campus) VALUES ('WEST', 'West library', '')")
+            conn.execute(
+                "INSERT INTO staff_branch_access (staff_id, branch_id, can_view, can_edit) VALUES (1, 1, 1, 1)"
+            )
+            conn.execute("UPDATE users SET role = 'librarian' WHERE user_id = 1")
+        response = self.client.get("/branches")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("West library", response.text)
+
     def test_school_ids_expiry_and_deactivation_preserve_loans(self):
         self.add_book_and_members()
         fields = {"name": "Student", "institution_id": "001A", "member_type": "student",

@@ -2,9 +2,10 @@ import re
 import sqlite3
 from contextlib import closing
 
-from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, url_for
 
 from .branching import branch_options, owning_branch, transfer_pending
+from ..services.branch_access import can_access_branch
 from ..database import connect_db
 from ..services.book_metadata import MetadataLookupError, lookup_isbn
 from .reservations import refresh_title
@@ -69,6 +70,11 @@ def move_copy(copy_id):
         abort(400, "Shelf location must contain at most 80 characters.")
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
+        copy = conn.execute("SELECT book_id, branch_id FROM book_copies WHERE copy_id = ?", (copy_id,)).fetchone()
+        if copy is None:
+            abort(404)
+        if not can_access_branch(conn, g.staff["user_id"] if g.staff else None, copy["branch_id"], "edit"):
+            abort(403)
         if transfer_pending(conn, copy_id):
             abort(409, "Finish the transfer before moving this copy.")
         copy = conn.execute(

@@ -573,10 +573,23 @@ def add_book_cover_metadata(conn):
     conn.execute("ALTER TABLE books ADD COLUMN metadata_checked_at TEXT")
 
 
+def add_branch_access(conn):
+    conn.execute("""
+        CREATE TABLE staff_branch_access (
+            staff_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+            branch_id INTEGER NOT NULL REFERENCES branches(branch_id) ON DELETE CASCADE,
+            can_view INTEGER NOT NULL DEFAULT 1 CHECK (can_view IN (0, 1)),
+            can_edit INTEGER NOT NULL DEFAULT 1 CHECK (can_edit IN (0, 1) AND can_edit <= can_view),
+            PRIMARY KEY (staff_id, branch_id)
+        )
+    """)
+    conn.execute("CREATE INDEX staff_branch_access_by_branch ON staff_branch_access(branch_id, staff_id)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access,
 )
 
 

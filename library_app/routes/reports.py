@@ -140,7 +140,7 @@ def overview():
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         try:
             choice = request.args.get("branch_id")
-            branch_id = owning_branch(conn, choice) if choice else None
+            branch_id = owning_branch(conn, choice, capability="view") if choice else None
         except ValueError as exc:
             abort(400, str(exc))
         sql, params, columns = report_query(kind, start, end, class_name, department, branch_id)
@@ -148,7 +148,7 @@ def overview():
             return export_report(kind, format_name, columns, conn.execute(sql, params))
         rows = conn.execute(sql + " LIMIT 101", params).fetchall()
         classes = [row[0] for row in conn.execute("SELECT DISTINCT class_name FROM members WHERE class_name <> '' ORDER BY class_name")]
-        locations = branch_options(conn)
+        locations = branch_options(conn, "view")
         departments = [row[0] for row in conn.execute("SELECT DISTINCT department FROM members WHERE department <> '' ORDER BY department")]
     return render_template("reports.html", kind=kind, labels=DATE_LABELS, columns=columns,
                            rows=rows[:100], more=len(rows) > 100, start=start, end=end,
