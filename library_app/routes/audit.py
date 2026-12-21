@@ -67,10 +67,27 @@ def mark_lost(copy_id):
                 "SELECT 1 FROM copy_transfers WHERE copy_id = ? AND state = 'in_transit'", (copy_id,)
         ).fetchone():
             abort(409, "This copy is out of circulation or in transit.")
+        loan = conn.execute("""
+            SELECT l.borrow_id, m.member_type FROM borrowing l JOIN members m USING (member_id)
+            WHERE l.copy_id = ? AND l.return_date IS NULL AND l.voided_at IS NULL
+        """, (copy_id,)).fetchone()
         conn.execute(
             "UPDATE book_copies SET status = 'withdrawn', lost_at = CURRENT_TIMESTAMP WHERE copy_id = ?",
             (copy_id,),
         )
+        if loan and conn.execute("SELECT fines_enabled FROM finance_settings WHERE settings_id = 1").fetchone()[0]:
+            policy = conn.execute(
+                "SELECT lost_fee_cents FROM loan_policies WHERE member_type = ?", (loan["member_type"],)
+            ).fetchone()
+            if policy and policy["lost_fee_cents"]:
+                amount = policy["lost_fee_cents"]
+                conn.execute("""
+                    INSERT INTO latefee (borrow_id, date, fees, charge_cents) VALUES (?, CURRENT_TIMESTAMP, ?, ?)
+                    ON CONFLICT(borrow_id) DO UPDATE SET
+                        fees = latefee.fees + excluded.fees,
+                        charge_cents = latefee.charge_cents + excluded.charge_cents
+                """, (loan["borrow_id"], amount / 100, amount))
+                staff_event(conn, "Lost copy penalty applied", "fine", loan["borrow_id"], reason)
         refresh_title(conn, copy["book_id"])
         staff_event(conn, "Copy marked lost", "copy", copy_id, reason)
     return redirect(url_for("catalog.copies", book_id=copy["book_id"]))

@@ -114,6 +114,24 @@ class LibraryTest(unittest.TestCase):
         response = self.post("/return", json={"borrow_id": second})
         self.assertEqual(response.json["late_fee"], 3)
 
+    def test_fine_policy_applies_grace_cap_and_lost_penalty(self):
+        self.add_book_and_members()
+        response = self.post("/loan-policies", data={
+            "member_type": "general", "loan_days": 7, "loan_limit": 5,
+            "renewal_limit": 1, "daily_fee_cents": 100, "grace_days": 1,
+            "max_fee_cents": 150, "lost_fee_cents": 500, "damaged_fee_cents": 250,
+        })
+        self.assertEqual(response.status_code, 302, response.text)
+        first = self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001"}).json["borrow_id"]
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE borrowing SET due_date = date('now', 'localtime', '-3 days') WHERE borrow_id = ?", (first,))
+        returned = self.post("/return", json={"borrow_id": first})
+        self.assertEqual(returned.json["late_fee"], 1.5)
+        lost = self.post("/borrow", json={"member_id": 2, "accession": "BOOK-1-002"}).json["borrow_id"]
+        self.assertEqual(self.post("/copies/2/lost", data={"reason": "Replacement charge"}).status_code, 302)
+        with closing(connect_db(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT charge_cents FROM latefee WHERE borrow_id = ?", (lost,)).fetchone()[0], 500)
+
     def test_csv_preview_and_atomic_confirm(self):
         file = (BytesIO(b"title,author\nNew Title,Author\n"), "books.csv")
         response = self.post("/imports", data={"kind": "books", "sheet": file})

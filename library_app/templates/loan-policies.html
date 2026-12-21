@@ -24,6 +24,10 @@
                     <label class="form-group col-sm">Open loan limit <small>(1?100)</small><input type="number" min="1" max="100" name="loan_limit" value="{{ rule.loan_limit }}" class="form-control" required></label>
                     <label class="form-group col-sm">Renewals <small>(0?20)</small><input type="number" min="0" max="20" name="renewal_limit" value="{{ rule.renewal_limit }}" class="form-control" required></label>
                     <label class="form-group col-sm">Daily fine in cents <small>(0?100,000)</small><input type="number" min="0" max="100000" name="daily_fee_cents" value="{{ rule.daily_fee_cents }}" class="form-control" required></label>
+                    <label class="form-group col-sm">Grace days <small>(0?30)</small><input type="number" min="0" max="30" name="grace_days" value="{{ rule.grace_days }}" class="form-control" required></label>
+                    <label class="form-group col-sm">Maximum late fine (cents) <small>(0 = unlimited)</small><input type="number" min="0" max="1000000" name="max_fee_cents" value="{{ rule.max_fee_cents }}" class="form-control" required></label>
+                    <label class="form-group col-sm">Lost replacement penalty (cents) <small>(0?1,000,000)</small><input type="number" min="0" max="1000000" name="lost_fee_cents" value="{{ rule.lost_fee_cents }}" class="form-control" required></label>
+                    <label class="form-group col-sm">Damaged replacement penalty (cents) <small>(0?1,000,000)</small><input type="number" min="0" max="1000000" name="damaged_fee_cents" value="{{ rule.damaged_fee_cents }}" class="form-control" required></label>
                 </div>
                 <button class="btn btn-primary">Save {{ rule.member_type }} rules</button>
             </form>

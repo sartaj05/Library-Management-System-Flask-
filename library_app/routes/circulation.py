@@ -64,12 +64,14 @@ def check_out(conn, member, copy, semester=None):
         due_date = min(due_date, member["expires_on"])
     borrow_id = conn.execute("""
         INSERT INTO borrowing (member_id, book_id, copy_id, borrow_date, due_date, loan_days,
-                               renewal_limit, daily_fee_cents, semester_id, checkout_branch_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                               renewal_limit, daily_fee_cents, fine_grace_days, fine_max_cents,
+                               semester_id, checkout_branch_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         member_id, copy["book_id"], copy["copy_id"], now.isoformat(sep=" ", timespec="seconds"),
         due_date, policy["loan_days"], 0 if semester else policy["renewal_limit"],
-        policy["daily_fee_cents"] if fines_enabled(conn) else 0, semester["semester_id"] if semester else None, copy["branch_id"],
+        policy["daily_fee_cents"] if fines_enabled(conn) else 0, policy["grace_days"], policy["max_fee_cents"],
+        semester["semester_id"] if semester else None, copy["branch_id"],
     )).lastrowid
     conn.execute("UPDATE book_copies SET status = 'loaned' WHERE copy_id = ?", (copy["copy_id"],))
     conn.execute("""
@@ -87,13 +89,18 @@ def check_in(conn, loan):
     charge = 0
     if loan["due_date"] and loan["daily_fee_cents"] and fines_enabled(conn):
         days = (now.date() - date.fromisoformat(loan["due_date"])).days
-        charge = max(0, days) * loan["daily_fee_cents"]
+        charge = max(0, days - loan["fine_grace_days"]) * loan["daily_fee_cents"]
+        if loan["fine_max_cents"]:
+            charge = min(charge, loan["fine_max_cents"])
     conn.execute("UPDATE borrowing SET return_date = ? WHERE borrow_id = ?", (return_date, borrow_id))
     if loan["copy_id"] is not None:
         conn.execute("UPDATE book_copies SET status = 'available' WHERE copy_id = ? AND status = 'loaned'", (loan["copy_id"],))
     if charge:
         conn.execute(
-            "INSERT INTO latefee (borrow_id, date, fees, charge_cents) VALUES (?, ?, ?, ?)",
+            """INSERT INTO latefee (borrow_id, date, fees, charge_cents) VALUES (?, ?, ?, ?)
+               ON CONFLICT(borrow_id) DO UPDATE SET
+                   fees = latefee.fees + excluded.fees,
+                   charge_cents = latefee.charge_cents + excluded.charge_cents""",
             (borrow_id, return_date, charge / 100, charge),
         )
     refresh_title(conn, loan["book_id"])
@@ -162,14 +169,19 @@ def policies():
         if request.method == "POST":
             member_type = request.form.get("member_type", "")
             try:
+                current = conn.execute("SELECT * FROM loan_policies WHERE member_type = ?", (member_type,)).fetchone()
+                if current is None:
+                    abort(404)
                 values = [
-                    int(request.form.get(name, ""))
-                    for name in ("loan_days", "loan_limit", "renewal_limit", "daily_fee_cents")
+                    int(request.form.get(name, current[name]))
+                    for name in ("loan_days", "loan_limit", "renewal_limit", "daily_fee_cents",
+                                 "grace_days", "max_fee_cents", "lost_fee_cents", "damaged_fee_cents")
                 ]
                 with conn:
                     changed = conn.execute("""
                         UPDATE loan_policies SET loan_days = ?, loan_limit = ?,
-                            renewal_limit = ?, daily_fee_cents = ? WHERE member_type = ?
+                            renewal_limit = ?, daily_fee_cents = ?, grace_days = ?, max_fee_cents = ?,
+                            lost_fee_cents = ?, damaged_fee_cents = ? WHERE member_type = ?
                     """, (*values, member_type))
                     if not changed.rowcount:
                         abort(404)
