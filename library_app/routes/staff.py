@@ -20,7 +20,7 @@ ROLES = ("admin", "librarian")
 PERMISSIONS = ("circulation", "inventory", "finance", "reports")
 DEFAULT_PERMISSIONS = {"admin": set(PERMISSIONS), "librarian": {"circulation", "inventory"}}
 ADMIN_ENDPOINTS = {"remove_book"}
-PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics"}
+PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics", "docs.openapi_json", "docs.swagger_ui"}
 CSRF_EXEMPT_ENDPOINTS = {"staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset"}
 
 

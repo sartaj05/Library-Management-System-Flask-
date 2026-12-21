@@ -6,7 +6,7 @@ from flask import request
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
     "img-src 'self' data:; font-src 'self' data: https://cdnjs.cloudflare.com; "
-    "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://stackpath.bootstrapcdn.com; "
+    "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://stackpath.bootstrapcdn.com https://cdn.jsdelivr.net; "
     "script-src 'self' 'unsafe-inline' https://code.jquery.com https://cdn.jsdelivr.net; "
     "connect-src 'self'"
 )

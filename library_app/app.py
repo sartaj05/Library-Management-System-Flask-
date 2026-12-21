@@ -24,6 +24,7 @@ from .routes.semesters import semesters
 from .routes.staff import register_staff
 from .routes.stocktaking import stock
 from .routes.ops import ops
+from .routes.docs import docs
 
 def create_app(config=None):
     """Create and configure an application instance.
@@ -44,7 +45,7 @@ def create_app(config=None):
     register_integration(application)
     for blueprint in (
         catalog, audit, branches, acquisitions, finance, circulation, imports,
-        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops,
+        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs,
     ):
         application.register_blueprint(blueprint)
     return application
