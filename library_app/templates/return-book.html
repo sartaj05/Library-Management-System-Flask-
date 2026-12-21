@@ -124,7 +124,10 @@
                 <option value="accession" selected>Copy accession</option>
                 <option value="borrow_id">Loan ID</option>
               </select>
-              <input type="text" class="form-control" id="returnReference" required />
+              <div class="input-group">
+                <input type="text" class="form-control" id="returnReference" required />
+                <div class="input-group-append"><button type="button" class="btn btn-outline-secondary" data-camera-scan="#returnReference">Camera</button></div>
+              </div>
             </div>
             <button type="submit" class="btn btn-primary">Return Book</button>
           </form>
@@ -157,6 +160,7 @@
     </div>
 
     <!-- JavaScript -->
+    <script src="../static/camera-scanner.js"></script>
     <script src="../static/return-book.js"></script>
   </body>
 </html>
