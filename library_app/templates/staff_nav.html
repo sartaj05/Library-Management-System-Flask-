@@ -1,29 +1,43 @@
-<div class="container py-2 d-flex flex-wrap align-items-center justify-content-end">
-    <a class="mr-3" href="{{ url_for('catalog.search') }}">Online catalog</a>
-    <a class="mr-3" href="{{ url_for('labels.print_labels') }}">Labels</a>
-    <a class="mr-3" href="{{ url_for('reminders.queue') }}">Overdue</a>
-    <a class="mr-3" href="{{ url_for('finance.ledger') }}">Fines</a>
-    <a class="mr-3" href="{{ url_for('holds.desk') }}">Reservations</a>
-    <a class="mr-3" href="{{ url_for('reports.overview') }}">Reports</a>
-    <a class="mr-3" href="{{ url_for('core.dashboard_analytics') }}">Analytics</a>
-    <a class="mr-3" href="{{ url_for('reports.export_jobs') }}">Export jobs</a>
-    {% if g.staff.role == "admin" %}<a class="mr-3" href="{{ url_for('reports.schedules') }}">Scheduled reports</a>{% endif %}
-    <a class="mr-3" href="{{ url_for('stock.sessions') }}">Stocktaking</a>
-    <a class="mr-3" href="{{ url_for('acquisitions.overview') }}">Acquisitions</a>
-    <a class="mr-3" href="{{ url_for('semesters.overview') }}">Semesters</a>
-    <a class="mr-3" href="{{ url_for('branches.overview') }}">Branches</a>
-    {% if g.staff.role == "admin" %}
-    <a class="mr-3" href="{{ url_for('staff.accounts') }}">Staff accounts</a>
-    <a class="mr-3" href="{{ url_for('staff.permission_screen') }}">Permissions</a>
-    <a class="mr-3" href="{{ url_for('audit.history') }}">Audit log</a>
-    <a class="mr-3" href="{{ url_for('circulation.policies') }}">Loan rules</a>
-    <a class="mr-3" href="{{ url_for('circulation.renewal_requests') }}">Renewal requests</a>
-    <a class="mr-3" href="{{ url_for('imports.upload') }}">Import records</a>
-    <a class="mr-3" href="{{ url_for('integration.settings') }}">School integration</a>
-    {% endif %}
-    <span class="mr-3">{{ g.staff.username }} ? {{ g.staff.role }}</span>
-    <form method="post" action="{{ url_for('staff.sign_out') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn btn-sm btn-outline-secondary">Sign out</button>
-    </form>
-</div>
+<link rel="stylesheet" href="{{ url_for('static', filename='staff-nav.css') }}">
+<nav class="staff-nav" data-staff-nav aria-label="Staff navigation">
+    <div class="staff-nav-bar container">
+        <span class="staff-nav-brand">Library staff</span>
+        <button class="staff-nav-toggle" type="button" aria-expanded="false" aria-controls="staff-nav-links" data-staff-nav-toggle>
+            <span aria-hidden="true">☰</span> Menu
+        </button>
+    </div>
+    <div class="staff-nav-links container" id="staff-nav-links" data-staff-nav-links>
+        <div class="staff-nav-items">
+            <a href="{{ url_for('catalog.search') }}">Online catalog</a>
+            <a href="{{ url_for('labels.print_labels') }}">Labels</a>
+            <a href="{{ url_for('reminders.queue') }}">Overdue</a>
+            <a href="{{ url_for('finance.ledger') }}">Fines</a>
+            <a href="{{ url_for('holds.desk') }}">Reservations</a>
+            <a href="{{ url_for('reports.overview') }}">Reports</a>
+            <a href="{{ url_for('core.dashboard_analytics') }}">Analytics</a>
+            <a href="{{ url_for('reports.export_jobs') }}">Export jobs</a>
+            {% if g.staff.role == "admin" %}<a href="{{ url_for('reports.schedules') }}">Scheduled reports</a>{% endif %}
+            <a href="{{ url_for('stock.sessions') }}">Stocktaking</a>
+            <a href="{{ url_for('acquisitions.overview') }}">Acquisitions</a>
+            <a href="{{ url_for('semesters.overview') }}">Semesters</a>
+            <a href="{{ url_for('branches.overview') }}">Branches</a>
+            {% if g.staff.role == "admin" %}
+            <a href="{{ url_for('staff.accounts') }}">Staff accounts</a>
+            <a href="{{ url_for('staff.permission_screen') }}">Permissions</a>
+            <a href="{{ url_for('audit.history') }}">Audit log</a>
+            <a href="{{ url_for('circulation.policies') }}">Loan rules</a>
+            <a href="{{ url_for('circulation.renewal_requests') }}">Renewal requests</a>
+            <a href="{{ url_for('imports.upload') }}">Import records</a>
+            <a href="{{ url_for('integration.settings') }}">School integration</a>
+            {% endif %}
+        </div>
+        <div class="staff-nav-account">
+            <span>{{ g.staff.username }} · {{ g.staff.role }}</span>
+            <form method="post" action="{{ url_for('staff.sign_out') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Sign out</button>
+            </form>
+        </div>
+    </div>
+</nav>
+<script src="{{ url_for('static', filename='staff-nav.js') }}" defer></script>

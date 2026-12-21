@@ -327,6 +327,14 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(payload["monthly_loans"]["values"], [1])
         self.assertIn("Sample", payload["top_titles"]["labels"])
 
+    def test_staff_navigation_has_responsive_accessible_toggle(self):
+        page = self.client.get("/index")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('aria-controls="staff-nav-links"', page.text)
+        self.assertIn('data-staff-nav-toggle', page.text)
+        self.assertIn("staff-nav.css", page.text)
+        self.assertIn("staff-nav.js", page.text)
+
     def test_barcode_scan_and_print(self):
         self.add_book_and_members()
         self.assertIn("LIB-C-1", self.client.get("/labels?book_id=1").text)
