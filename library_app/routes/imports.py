@@ -15,8 +15,11 @@ from defusedxml.common import DefusedXmlException
 from xml.etree.ElementTree import ParseError
 
 from .catalog import book_metadata, insert_copy
+from .audit import staff_event
+from .branching import transfer_pending
 from ..database import connect_db
 from .members import save_member
+from .reservations import refresh_title
 from .staff import admin_required
 
 imports = Blueprint("imports", __name__)
@@ -24,8 +27,14 @@ REQUIRED_COLUMNS = {
     "books": ("title", "author"),
     "copies": ("title", "author", "accession"),
     "members": ("name",),
+    "inventory": ("accession",),
 }
-OPTIONAL_COLUMNS = {"books": ("isbn", "subject"), "copies": ("shelf", "branch_code"), "members": ("email", "member_type", "institution_id", "class_name", "section", "department", "expires_on")}
+OPTIONAL_COLUMNS = {
+    "books": ("isbn", "subject"),
+    "copies": ("shelf", "branch_code"),
+    "members": ("email", "member_type", "institution_id", "class_name", "section", "department", "expires_on"),
+    "inventory": ("shelf", "branch_code", "status", "reason"),
+}
 MAX_ROWS = 2000
 MAX_FILE_BYTES = 1024 * 1024
 MAX_EXPANDED_BYTES = 16 * 1024 * 1024
@@ -90,6 +99,9 @@ def save_row(conn, kind, row):
     if kind == "members":
         save_member(conn, row)
         return
+    if kind == "inventory":
+        update_inventory_row(conn, row)
+        return
 
     matches = conn.execute(
         "SELECT book_id FROM books WHERE title = ? COLLATE NOCASE AND author = ? COLLATE NOCASE",
@@ -111,6 +123,51 @@ def save_row(conn, kind, row):
         if branch is None:
             raise ValueError("The branch code is not registered.")
         insert_copy(conn, matches[0]["book_id"], row["accession"], row.get("shelf", ""), branch["branch_id"])
+
+
+def update_inventory_row(conn, row):
+    accession = row["accession"].strip().upper()
+    copy = conn.execute(
+        "SELECT copy_id, book_id, status, branch_id FROM book_copies WHERE accession = ? COLLATE NOCASE",
+        (accession,),
+    ).fetchone()
+    if copy is None:
+        raise ValueError("The accession number is not registered.")
+    if transfer_pending(conn, copy["copy_id"]):
+        raise ValueError("Finish the copy transfer before updating this record.")
+    has_shelf = "shelf" in row
+    has_branch = "branch_code" in row and bool(row.get("branch_code"))
+    has_status = "status" in row and bool(row.get("status"))
+    if not any((has_shelf, has_branch, has_status)):
+        raise ValueError("Provide a shelf, branch_code, or status value to update.")
+    if len(row.get("shelf", "")) > 80:
+        raise ValueError("Shelf location must contain at most 80 characters.")
+    status = row.get("status", "").lower()
+    if has_status and status not in ("available", "withdrawn"):
+        raise ValueError("Bulk updates may set status to available or withdrawn only.")
+    if (has_branch or has_status) and conn.execute(
+        "SELECT 1 FROM borrowing WHERE copy_id = ? AND return_date IS NULL AND voided_at IS NULL",
+        (copy["copy_id"],),
+    ).fetchone():
+        raise ValueError("A loaned copy cannot have its branch or status changed.")
+    branch_id = copy["branch_id"]
+    if has_branch:
+        branch_code = row["branch_code"].strip().upper()
+        branch = conn.execute("SELECT branch_id FROM branches WHERE code = ?", (branch_code,)).fetchone()
+        if branch is None:
+            raise ValueError("The branch code is not registered.")
+        branch_id = branch["branch_id"]
+    shelf = row.get("shelf", "") if has_shelf else None
+    new_status = status if has_status else copy["status"]
+    conn.execute(
+        "UPDATE book_copies SET shelf = COALESCE(?, shelf), branch_id = ?, status = ? WHERE copy_id = ?",
+        (shelf, branch_id, new_status, copy["copy_id"]),
+    )
+    if has_status and status == "available":
+        conn.execute("UPDATE book_copies SET lost_at = NULL, damaged_at = NULL WHERE copy_id = ?", (copy["copy_id"],))
+    reason = row.get("reason", "Bulk inventory update")[:500] or "Bulk inventory update"
+    staff_event(conn, "Bulk inventory update", "copy", copy["copy_id"], reason)
+    refresh_title(conn, copy["book_id"])
 
 
 def validate_and_insert(conn, kind, rows):

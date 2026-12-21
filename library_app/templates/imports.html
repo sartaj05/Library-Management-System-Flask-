@@ -54,7 +54,7 @@
         {% endif %}
         {% if dry_run %}<p class="text-muted">Dry-run mode only validates rows and never creates an import batch.</p>{% endif %}
         <h2>Spreadsheet columns</h2>
-        <p>Use a UTF-8 CSV or the first sheet of an Excel .xlsx file. Maximum 2,000 rows and 1 MB per upload. Import books before copies. Member rows need an email address or institution ID. Format IDs as text in Excel to preserve leading zeros.</p>
+        <p>Use a UTF-8 CSV or the first sheet of an Excel .xlsx file. Maximum 2,000 rows and 1 MB per upload. Import books before copies. Inventory updates require an existing accession number and may change shelf, branch code, or status. Loaned and in-transit copies are protected. Member rows need an email address or institution ID. Format IDs as text in Excel to preserve leading zeros.</p>
         <ul>
             {% for name, headers in required.items() %}
             <li><strong>{{ name | capitalize }}</strong> requires {{ headers | join(", ") }}{% if optional[name] %}, with optional {{ optional[name] | join(", ") }}{% endif %}.</li>

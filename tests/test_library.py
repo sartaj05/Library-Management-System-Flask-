@@ -160,6 +160,22 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM books WHERE title = 'Dry Run Title'").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM import_batches").fetchone()[0], 0)
 
+    def test_bulk_inventory_update_changes_shelf_after_preview(self):
+        self.add_book_and_members()
+        page = self.post(
+            "/imports",
+            data={
+                "kind": "inventory",
+                "sheet": (BytesIO(b"accession,shelf,status,reason\nBOOK-1-001,B-12,available,Relabel\n"), "inventory.csv"),
+            },
+        )
+        self.assertIn("Preview of 1 inventory", page.text)
+        token = re.search(r'name="token" value="([^"]+)', page.text)[1]
+        self.assertEqual(self.post("/imports/commit", data={"token": token}).status_code, 302)
+        with closing(connect_db(self.database)) as conn:
+            copy = conn.execute("SELECT shelf, status FROM book_copies WHERE accession = 'BOOK-1-001'").fetchone()
+        self.assertEqual((copy["shelf"], copy["status"]), ("B-12", "available"))
+
     def test_school_ids_expiry_and_deactivation_preserve_loans(self):
         self.add_book_and_members()
         fields = {"name": "Student", "institution_id": "001A", "member_type": "student",
