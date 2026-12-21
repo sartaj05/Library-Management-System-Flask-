@@ -5,12 +5,13 @@ from contextlib import closing
 from datetime import date, timedelta
 from io import BytesIO
 
-from flask import Blueprint, current_app, jsonify, render_template, request, send_file
+from flask import Blueprint, current_app, g, jsonify, render_template, request, send_file
 from matplotlib.figure import Figure
 
 from ..api.responses import success
 from ..api.schemas import ValidationError, parse_book_form, parse_borrow_payload, parse_return_payload
 from ..database import MIGRATIONS, connect_db
+from ..services.authority_records import list_authorities
 from ..repositories.library import (
     borrowing_history as fetch_borrowing_history,
     fee_history,
@@ -102,7 +103,12 @@ def dashboard_analytics_api():
 @core.route("/addBook")
 def addbook():
     with closing(get_db_connection()) as conn:
-        return render_template("add-book.html", branches=branch_options(conn))
+        return render_template(
+            "add-book.html",
+            branches=branch_options(conn),
+            author_authorities=list_authorities(conn, "author", active_only=True),
+            subject_authorities=list_authorities(conn, "subject", active_only=True),
+        )
 
 
 @core.route("/register")
@@ -144,7 +150,12 @@ def add_book():
         except ValueError as exc:
             return jsonify(error=str(exc)), 400
         try:
-            create_book(conn, payload.title, payload.author, payload.copies, payload.isbn, payload.subject, branch_id)
+            create_book(
+                conn, payload.title, payload.author, payload.copies, payload.isbn, payload.subject, branch_id,
+                author_authority_id=request.form.get("author_authority_id"),
+                subject_authority_id=request.form.get("subject_authority_id"),
+                created_by=g.staff["user_id"],
+            )
         except ValueError as exc:
             return jsonify(error=str(exc)), 409
     return success("Book added successfully")

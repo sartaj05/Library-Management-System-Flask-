@@ -811,10 +811,54 @@ def add_catalog_merge_history(conn):
     conn.execute("CREATE INDEX catalog_merge_history_target ON catalog_merge_history(target_book_id, merged_at)")
 
 
+def add_authority_records(conn):
+    """Create controlled author and subject headings and link existing books."""
+    conn.execute("""
+        CREATE TABLE authority_records (
+            authority_id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL CHECK (kind IN ('author', 'subject')),
+            heading TEXT NOT NULL,
+            normalized_heading TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+            created_by INTEGER REFERENCES users(user_id),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE (kind, normalized_heading)
+        )
+    """)
+    conn.execute("ALTER TABLE books ADD COLUMN author_authority_id INTEGER REFERENCES authority_records(authority_id)")
+    conn.execute("ALTER TABLE books ADD COLUMN subject_authority_id INTEGER REFERENCES authority_records(authority_id)")
+    conn.execute("CREATE INDEX books_by_authority ON books(author_authority_id, subject_authority_id)")
+
+    for kind, book_column, authority_column in (
+        ("author", "author", "author_authority_id"),
+        ("subject", "subject", "subject_authority_id"),
+    ):
+        headings = conn.execute(
+            f"SELECT DISTINCT {book_column} AS heading FROM books WHERE TRIM({book_column}) <> ''"
+        ).fetchall()
+        for row in headings:
+            heading = " ".join(str(row["heading"]).strip().split())
+            normalized = heading.casefold()
+            conn.execute(
+                "INSERT OR IGNORE INTO authority_records (kind, heading, normalized_heading) VALUES (?, ?, ?)",
+                (kind, heading, normalized),
+            )
+            authority = conn.execute(
+                "SELECT authority_id FROM authority_records WHERE kind = ? AND normalized_heading = ?",
+                (kind, normalized),
+            ).fetchone()
+            conn.execute(
+                f"UPDATE books SET {authority_column} = ? WHERE {book_column} = ?",
+                (authority["authority_id"], row["heading"]),
+            )
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records,
 )
 
 

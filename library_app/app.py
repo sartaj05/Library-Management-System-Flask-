@@ -30,6 +30,7 @@ from .routes.api_v1 import api_v1
 from .routes.branding import branding
 from .routes.webhooks import webhooks
 from .routes.alerts import alerts
+from .routes.authorities import authority
 
 def create_app(config=None):
     """Create and configure an application instance.
@@ -50,7 +51,7 @@ def create_app(config=None):
     register_integration(application)
     for blueprint in (
         catalog, audit, branches, acquisitions, finance, circulation, imports,
-        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs, api_v1, branding, webhooks, alerts,
+        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs, api_v1, branding, webhooks, alerts, authority,
     ):
         application.register_blueprint(blueprint)
     @application.context_processor

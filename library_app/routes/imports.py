@@ -18,6 +18,7 @@ from .catalog import book_metadata, insert_copy
 from .audit import staff_event
 from .branching import transfer_pending
 from ..database import connect_db
+from ..services.authority_records import resolve_authority
 from .members import save_member
 from .reservations import refresh_title
 from .staff import admin_required
@@ -111,9 +112,16 @@ def save_row(conn, kind, row):
         if matches:
             raise ValueError("This title and author already exist.")
         metadata = book_metadata(row.get("isbn", ""), row.get("subject", ""))
-        conn.execute(
+        book_id = conn.execute(
             "INSERT INTO books (title, author, available_copies, isbn, subject) VALUES (?, ?, 0, ?, ?)",
             (row["title"], row["author"], *metadata),
+        ).lastrowid
+        author_id, author = resolve_authority(conn, "author", None, row["author"], g.staff["user_id"])
+        subject_id, subject = resolve_authority(conn, "subject", None, metadata[1], g.staff["user_id"])
+        conn.execute(
+            """UPDATE books SET author = ?, subject = ?, author_authority_id = ?, subject_authority_id = ?
+               WHERE book_id = ?""",
+            (author, subject, author_id, subject_id, book_id),
         )
     else:
         if len(matches) != 1:

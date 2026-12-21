@@ -7,6 +7,7 @@ from .audit import reason_from_form, staff_event
 from .branching import branch_options, owning_branch
 from .catalog import book_metadata, insert_copy
 from ..database import connect_db
+from ..services.authority_records import resolve_authority
 from .finance import money_cents
 from .reservations import refresh_title
 from .staff import admin_required
@@ -108,9 +109,16 @@ def find_book(conn, item):
             WHERE book_id = ?
         """, (item["isbn"], item["subject"], book_id))
         return book_id
-    return conn.execute("""
+    book_id = conn.execute("""
         INSERT INTO books (title, author, available_copies, isbn, subject) VALUES (?, ?, 0, ?, ?)
     """, (item["title"], item["author"], item["isbn"], item["subject"])).lastrowid
+    author_id, author = resolve_authority(conn, "author", None, item["author"])
+    subject_id, subject = resolve_authority(conn, "subject", None, item["subject"])
+    conn.execute(
+        """UPDATE books SET author = ?, subject = ?, author_authority_id = ?, subject_authority_id = ?
+           WHERE book_id = ?""", (author, subject, author_id, subject_id, book_id)
+    )
+    return book_id
 
 
 @acquisitions.post("/acquisitions/<int:acquisition_id>/receive")

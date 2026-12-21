@@ -163,6 +163,13 @@
               />
             </div>
             <div class="form-group">
+              <label for="authorAuthority">Controlled author (optional)</label>
+              <select class="form-control" name="author_authority_id" id="authorAuthority">
+                <option value="">Create or match from the author field</option>
+                {% for authority in author_authorities %}<option value="{{ authority.authority_id }}">{{ authority.heading }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
               <label for="availableCopies">Available Copies</label>
               <input
                 type="number"
@@ -175,6 +182,13 @@
             <div class="form-row">
               <label class="col">ISBN<input id="bookIsbn" name="isbn" class="form-control" maxlength="30"></label>
               <label class="col">Subject<input id="bookSubject" name="subject" class="form-control" maxlength="120"></label>
+            </div>
+            <div class="form-group">
+              <label for="subjectAuthority">Controlled subject (optional)</label>
+              <select class="form-control" name="subject_authority_id" id="subjectAuthority">
+                <option value="">Create or match from the subject field</option>
+                {% for authority in subject_authorities %}<option value="{{ authority.authority_id }}">{{ authority.heading }}</option>{% endfor %}
+              </select>
             </div>
             <label>Owning branch<select name="branch_id" class="form-control">{% for branch in branches %}<option value="{{ branch.branch_id }}">{{ branch.name }}</option>{% endfor %}</select></label>
             <button type="submit" class="btn btn-primary">Add Book</button>
