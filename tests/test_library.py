@@ -163,6 +163,24 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(fine["balance_cents"], 0)
         self.assertEqual((session["status"], session["provider_payment_id"]), ("paid", "pi_test"))
 
+    def test_custom_report_schedule_renders_due_file(self):
+        self.assertEqual(self.client.get("/report-schedules").status_code, 200)
+        response = self.post("/report-schedules", data={
+            "name": "Daily overdue", "kind": "overdue", "format": "csv", "frequency": "daily",
+            "start": "", "end": "", "class_name": "", "department": "", "branch_id": "",
+        })
+        self.assertEqual(response.status_code, 302, response.text)
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE report_schedules SET next_run_at = '2000-01-01 00:00:00'")
+        from library_app.workers.reports import run_due_schedules
+        output = self.database.parent / "scheduled-reports"
+        files = run_due_schedules(self.database, output)
+        self.assertEqual(len(files), 1)
+        self.assertIn("Daily-overdue-1-", files[0].name)
+        self.assertIn("Loan ID", files[0].read_text(encoding="utf-8-sig"))
+        with closing(connect_db(self.database)) as conn:
+            self.assertIsNotNone(conn.execute("SELECT last_run_at FROM report_schedules WHERE schedule_id = 1").fetchone()[0])
+
     def test_csv_preview_and_atomic_confirm(self):
         file = (BytesIO(b"title,author\nNew Title,Author\n"), "books.csv")
         response = self.post("/imports", data={"kind": "books", "sheet": file})

@@ -108,6 +108,8 @@ Open **Labels** to print inventory labels and member cards, or print a single ca
 
 **Reports** exports overdue loans, circulation, and inventory to CSV or Excel. Filter by date, class, or department. Inventory group filters match the current borrower. Older copies have no recorded added date. **Audit log** shows staff checkout, return, renewal, correction, waiver, and lost-copy actions.
 
+Administrators can create daily, weekly, or monthly custom report schedules from **Scheduled reports**. Run `python -m library_app.workers.reports --directory reports` from a scheduler; due files are written as CSV or Excel and the next run is advanced only after successful rendering.
+
 ## School or college integration
 
 Use **School integration** to preview or synchronize school exports by institutional ID. Use the header `institution_id,name,member_type,email,class_name,section,department,expires_on,active`. Only the first three columns are required. Keep identifiers as text, use `student` or `staff` for member type, and explicitly mark deactivations with `active=0`. Staff roster entries are borrower profiles. Staff application roles are assigned separately.

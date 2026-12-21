@@ -1,15 +1,16 @@
 import csv
+import json
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from io import BytesIO, StringIO
 
-from flask import Blueprint, abort, current_app, render_template, request, send_file
+from flask import Blueprint, abort, current_app, g, redirect, render_template, request, send_file, url_for
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 
 from .branching import branch_options, owning_branch
 from ..database import connect_db
-from .staff import permission_required
+from .staff import admin_required, permission_required
 
 reports = Blueprint("reports", __name__)
 LOAN_COLUMNS = (
@@ -100,12 +101,17 @@ def csv_value(value):
 
 
 def export_report(kind, format_name, columns, rows):
+    data, mimetype = report_bytes(format_name, kind, columns, rows)
+    return send_file(BytesIO(data), mimetype=mimetype, as_attachment=True, download_name=f"{kind}-report.{format_name}")
+
+
+def report_bytes(format_name, kind, columns, rows):
     if format_name == "csv":
         output = StringIO(newline="")
         writer = csv.writer(output)
         writer.writerow(columns)
         writer.writerows([csv_value(value) for value in row] for row in rows)
-        data = BytesIO(output.getvalue().encode("utf-8-sig"))
+        data = output.getvalue().encode("utf-8-sig")
         mimetype = "text/csv"
     else:
         book = Workbook(write_only=True)
@@ -120,11 +126,11 @@ def export_report(kind, format_name, columns, rows):
                     cell.data_type = "s"
                 cells.append(cell)
             sheet.append(cells)
-        data = BytesIO()
-        book.save(data)
-        data.seek(0)
+        data_file = BytesIO()
+        book.save(data_file)
+        data = data_file.getvalue()
         mimetype = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    return send_file(data, mimetype=mimetype, as_attachment=True, download_name=f"{kind}-report.{format_name}")
+    return data, mimetype
 
 
 @reports.get("/reports")
@@ -154,3 +160,73 @@ def overview():
                            rows=rows[:100], more=len(rows) > 100, start=start, end=end,
                            class_name=class_name, department=department, classes=classes, departments=departments,
                            branches=locations, branch_id=branch_id)
+
+
+def _schedule_timestamp(value=None):
+    return (value or datetime.now(timezone.utc)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _next_schedule_time(value, frequency):
+    if frequency == "daily":
+        return value + timedelta(days=1)
+    if frequency == "weekly":
+        return value + timedelta(days=7)
+    month = value.month + 1
+    year = value.year + (month - 1) // 12
+    month = ((month - 1) % 12) + 1
+    return value.replace(year=year, month=month)
+
+
+@reports.route("/report-schedules", methods=("GET", "POST"))
+@admin_required
+def schedules():
+    error = None
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        if request.method == "POST":
+            name = request.form.get("name", "").strip()
+            kind = request.form.get("kind", "")
+            format_name = request.form.get("format", "")
+            frequency = request.form.get("frequency", "")
+            if not 1 <= len(name) <= 100 or kind not in DATE_LABELS or format_name not in ("csv", "xlsx") or frequency not in ("daily", "weekly", "monthly"):
+                error = "Enter a schedule name and choose a valid report, format, and frequency."
+            else:
+                try:
+                    start = date.fromisoformat(request.form.get("start", "")).isoformat() if request.form.get("start") else None
+                    end = date.fromisoformat(request.form.get("end", "")).isoformat() if request.form.get("end") else None
+                    branch_id = owning_branch(conn, request.form.get("branch_id"), capability="view") if request.form.get("branch_id") else None
+                    if start and end and start > end:
+                        raise ValueError("The start date must be on or before the end date.")
+                except ValueError as exc:
+                    error = str(exc)
+                else:
+                    filters = {
+                        "start": start, "end": end,
+                        "class_name": request.form.get("class_name", "").strip()[:80],
+                        "department": request.form.get("department", "").strip()[:80],
+                        "branch_id": branch_id,
+                    }
+                    with conn:
+                        conn.execute("""
+                            INSERT INTO report_schedules
+                                (staff_id, name, kind, format, frequency, filters, next_run_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """, (g.staff["user_id"], name, kind, format_name, frequency,
+                              json.dumps(filters), _schedule_timestamp()))
+                    return redirect(url_for("reports.schedules"))
+        rows = conn.execute("SELECT * FROM report_schedules ORDER BY active DESC, next_run_at, name").fetchall()
+        locations = branch_options(conn, "view")
+    return render_template("report-schedules.html", schedules=rows, branches=locations,
+                           labels=DATE_LABELS, error=error), 400 if error else 200
+
+
+@reports.post("/report-schedules/<int:schedule_id>/toggle")
+@admin_required
+def toggle_schedule(schedule_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        changed = conn.execute(
+            "UPDATE report_schedules SET active = CASE active WHEN 1 THEN 0 ELSE 1 END WHERE schedule_id = ?",
+            (schedule_id,),
+        )
+        if not changed.rowcount:
+            abort(404)
+    return redirect(url_for("reports.schedules"))
