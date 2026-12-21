@@ -476,6 +476,24 @@ class LibraryTest(unittest.TestCase):
         with closing(connect_db(self.database)) as conn:
             self.assertEqual(conn.execute("SELECT status FROM webhook_deliveries").fetchone()[0], "sent")
 
+    def test_queue_health_reports_database_fallback_without_redis(self):
+        response = app.test_client().get("/queuez")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["queue"], {"configured": False, "available": False})
+
+    def test_redis_job_queue_serializes_payloads(self):
+        from library_app.queue import RedisJobQueue
+
+        class FakeRedis:
+            def __init__(self): self.values = []
+            def lpush(self, name, value): self.values.append((name, value)); return len(self.values)
+            def rpop(self, name): return self.values.pop(0)[1] if self.values else None
+            def ping(self): return True
+
+        queue = RedisJobQueue(client=FakeRedis())
+        self.assertEqual(queue.enqueue("exports", {"job_id": 7}), 1)
+        self.assertEqual(queue.dequeue("exports"), {"job_id": 7})
+
     def test_online_catalog_shows_public_metadata_and_shelf_only(self):
         self.add_book_and_members()
         self.assertEqual(self.post("/books/1/metadata", data={"isbn": "978-0-14-032872-1", "subject": "Science"}).status_code, 302)

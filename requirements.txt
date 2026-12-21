@@ -9,3 +9,4 @@ Authlib==1.9.12
 requests==2.34.2
 cryptography==44.0.3
 psycopg[binary]==3.3.10
+redis==5.2.1

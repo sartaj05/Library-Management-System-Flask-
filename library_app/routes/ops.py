@@ -7,6 +7,7 @@ from flask import Blueprint, current_app, jsonify, make_response
 
 from ..database import MIGRATIONS, connect_db
 from ..repositories.library import schema_version
+from ..queue import queue_status
 
 ops = Blueprint("ops", __name__)
 
@@ -37,4 +38,9 @@ def metrics():
     response = make_response(registry.prometheus())
     response.mimetype = "text/plain"
     return response
+
+
+@ops.get("/queuez")
+def queuez():
+    return jsonify(queue=queue_status()), 200
 

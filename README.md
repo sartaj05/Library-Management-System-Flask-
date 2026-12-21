@@ -116,6 +116,8 @@ Administrators can create daily, weekly, or monthly custom report schedules from
 
 Large report downloads can be queued from the Reports page. Run `python -m library_app.workers.exports --directory exports` to process queued export jobs; staff can monitor their status in **Export jobs**.
 
+Set `LIBRARY_REDIS_URL=redis://localhost:6379/0` to publish export jobs to Redis. The worker consumes Redis job IDs and still falls back to the durable SQLite/PostgreSQL queue if Redis is unavailable. Check `/queuez` for queue connectivity; `docker compose up` includes a Redis service and a continuously running export worker.
+
 ## School or college integration
 
 Use **School integration** to preview or synchronize school exports by institutional ID. Use the header `institution_id,name,member_type,email,class_name,section,department,expires_on,active`. Only the first three columns are required. Keep identifiers as text, use `student` or `staff` for member type, and explicitly mark deactivations with `active=0`. Staff roster entries are borrower profiles. Staff application roles are assigned separately.

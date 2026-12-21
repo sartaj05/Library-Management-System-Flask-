@@ -10,6 +10,7 @@ services:
       LIBRARY_OIDC_CLIENT_ID: "${LIBRARY_OIDC_CLIENT_ID:-}"
       LIBRARY_OIDC_CLIENT_SECRET: "${LIBRARY_OIDC_CLIENT_SECRET:-}"
       LIBRARY_OIDC_CALLBACK: "${LIBRARY_OIDC_CALLBACK:-}"
+      LIBRARY_REDIS_URL: "${LIBRARY_REDIS_URL:-redis://redis:6379/0}"
     ports:
       - "127.0.0.1:${LIBRARY_WEB_PORT:-8000}:8000"
     volumes:
@@ -21,6 +22,33 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  exports:
+    build: .
+    command: ["python", "-m", "library_app.workers.exports", "--directory", "/data/exports", "--interval-seconds", "10"]
+    environment:
+      LIBRARY_DATABASE: "${LIBRARY_DATABASE:-/data/${LIBRARY_DATABASE_FILE:-library.db}}"
+      LIBRARY_REDIS_URL: "${LIBRARY_REDIS_URL:-redis://redis:6379/0}"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   backup:
     build: .

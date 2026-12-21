@@ -10,6 +10,7 @@ from openpyxl.cell import WriteOnlyCell
 
 from .branching import branch_options, owning_branch
 from ..database import connect_db
+from ..queue import configured_queue
 from .staff import admin_required, permission_required
 
 reports = Blueprint("reports", __name__)
@@ -271,8 +272,16 @@ def queue_export():
             "INSERT INTO export_jobs (staff_id, kind, format, filters) VALUES (?, ?, ?, ?)",
             (g.staff["user_id"], kind, format_name, json.dumps(filters)),
         ).lastrowid
+    queued_with_redis = False
+    try:
+        queue = configured_queue()
+        if queue:
+            queue.enqueue("exports", {"job_id": job_id})
+            queued_with_redis = True
+    except (ImportError, OSError, RuntimeError, ValueError):
+        current_app.logger.warning("Redis export queue unavailable; database worker fallback remains active.")
     if request.is_json:
-        return jsonify(job_id=job_id, status="queued"), 202
+        return jsonify(job_id=job_id, status="queued", queued_with_redis=queued_with_redis), 202
     return redirect(url_for("reports.export_jobs"))
 
 

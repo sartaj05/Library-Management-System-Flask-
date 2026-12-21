@@ -4,23 +4,34 @@ import argparse
 import json
 import os
 import re
+import time
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
 from ..database import connect_db
+from ..queue import configured_queue
 from ..routes.reports import report_bytes, report_query
 
 
-def run_export_jobs(path=None, directory=None, limit=20):
+def run_export_jobs(path=None, directory=None, limit=20, queue=None):
     """Claim and complete up to ``limit`` queued exports."""
     output_dir = Path(directory or os.environ.get("LIBRARY_EXPORT_DIRECTORY", "exports"))
     output_dir.mkdir(parents=True, exist_ok=True)
     generated = []
     with closing(connect_db(path)) as conn:
+        redis_queue = queue
+        if redis_queue is None:
+            try:
+                redis_queue = configured_queue()
+            except (ImportError, OSError, RuntimeError, ValueError):
+                redis_queue = None
         for _ in range(limit):
             with conn:
+                queued = redis_queue.dequeue("exports") if redis_queue else None
                 job = conn.execute(
+                    "SELECT * FROM export_jobs WHERE job_id = ? AND status = 'queued'", (queued.get("job_id"),)
+                ).fetchone() if queued and str(queued.get("job_id", "")).isdigit() else conn.execute(
                     "SELECT * FROM export_jobs WHERE status = 'queued' ORDER BY job_id LIMIT 1"
                 ).fetchone()
                 if not job:
@@ -65,9 +76,14 @@ def main():
     parser = argparse.ArgumentParser(description="Process queued library report exports.")
     parser.add_argument("--directory", default=os.environ.get("LIBRARY_EXPORT_DIRECTORY", "exports"))
     parser.add_argument("--limit", type=int, default=20)
+    parser.add_argument("--interval-seconds", type=int, default=0, help="Repeat continuously when greater than zero.")
     args = parser.parse_args()
-    files = run_export_jobs(directory=args.directory, limit=args.limit)
-    print(f"Completed {len(files)} export job(s).")
+    while True:
+        files = run_export_jobs(directory=args.directory, limit=args.limit)
+        print(f"Completed {len(files)} export job(s).")
+        if args.interval_seconds <= 0:
+            break
+        time.sleep(args.interval_seconds)
     return 0
 
 
