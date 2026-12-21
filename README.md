@@ -90,6 +90,10 @@ Previously registered staff start inactive because the old application allowed p
 
 Administrators configure due-soon and overdue reminders from **Overdue**. Both are disabled initially. To enable email, set `LIBRARY_SMTP_HOST`, `LIBRARY_SMTP_FROM`, and any required SMTP credentials in the private deployment environment. Set `LIBRARY_SMTP_MODE=ssl` for implicit TLS or use the default STARTTLS. Run `python -m library_app.workers.reminders` to preview eligible loans. Schedule `python -m library_app.workers.reminders --send` or enable the Compose `email` profile for hourly delivery. Review delivery status from the overdue screen.
 
+## Member privacy
+
+Administrators can export an individual member as JSON or CSV, archive the account, or irreversibly anonymize personal data after confirming `ANONYMIZE`. Set `LIBRARY_MEMBER_RETENTION_DAYS` (default 1,095 days) and schedule `python -m library_app.workers.privacy` to anonymize inactive members past the retention period. Historical loans remain linked to an anonymized member so circulation reports stay consistent.
+
 ## Member reservations
 
 An admin sets a portal password from the member's record. Readers can sign in through the online catalog, reserve a title, and check or cancel holds in **My reservations**. The next eligible reader gets a two-day pickup window when a copy becomes available. The Compose holds worker expires unclaimed reservations every 15 minutes. On a native installation run `python -m library_app.workers.reservations --interval-minutes 15`. The optional email worker also sends pickup notices to members with email addresses.

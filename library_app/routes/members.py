@@ -1,12 +1,16 @@
+import csv
+import json
 import sqlite3
 from contextlib import closing
 from datetime import date
+from io import StringIO
 
-from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, url_for
 
 from werkzeug.security import generate_password_hash
 
 from ..database import connect_db
+from ..services.privacy import anonymize_inactive_members, anonymize_member
 from .staff import admin_required
 
 members = Blueprint("member_profiles", __name__)
@@ -112,7 +116,10 @@ def activation(member_id):
     if active not in ("0", "1"):
         abort(400, "Choose active or inactive.")
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
-        changed = conn.execute("UPDATE members SET active = ? WHERE member_id = ?", (active, member_id))
+        changed = conn.execute(
+            "UPDATE members SET active = ?, deactivated_at = CASE WHEN ? = '1' THEN NULL ELSE COALESCE(deactivated_at, CURRENT_TIMESTAMP) END WHERE member_id = ?",
+            (active, active, member_id),
+        )
         if not changed.rowcount:
             abort(404)
         if active == "0":
@@ -125,7 +132,10 @@ def activation(member_id):
 @admin_required
 def deactivate(member_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
-        changed = conn.execute("UPDATE members SET active = 0 WHERE member_id = ?", (member_id,))
+        changed = conn.execute(
+            "UPDATE members SET active = 0, deactivated_at = COALESCE(deactivated_at, CURRENT_TIMESTAMP) WHERE member_id = ?",
+            (member_id,),
+        )
         if not changed.rowcount:
             return jsonify(error="Member not found."), 404
         conn.execute("UPDATE member_credentials SET session_version = session_version + 1 WHERE member_id = ?", (member_id,))
@@ -150,3 +160,92 @@ def portal_password(member_id):
         if not result.rowcount:
             abort(409, "Activate the member before setting a portal password.")
     return redirect(url_for("member_profiles.edit", member_id=member_id))
+
+
+@members.get("/members/<int:member_id>/export")
+@admin_required
+def export_member(member_id):
+    format_name = request.args.get("format", "json").lower()
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        member = conn.execute(
+            "SELECT member_id, name, email, member_type, institution_id, class_name, section, department, expires_on, active, deactivated_at, anonymized_at FROM members WHERE member_id = ?",
+            (member_id,),
+        ).fetchone()
+        if member is None:
+            abort(404)
+        loans = conn.execute(
+            "SELECT borrow_id, book_id, copy_id, borrow_date, due_date, return_date, voided_at FROM borrowing WHERE member_id = ? ORDER BY borrow_id",
+            (member_id,),
+        ).fetchall()
+        reservations = conn.execute(
+            "SELECT reservation_id, book_id, copy_id, status, created_at, expires_at FROM reservations WHERE member_id = ? ORDER BY reservation_id",
+            (member_id,),
+        ).fetchall()
+        payments = conn.execute(
+            """SELECT p.payment_id, p.borrow_id, p.amount_cents, p.method, p.reference, p.paid_at
+               FROM fine_payments p JOIN borrowing l USING (borrow_id) WHERE l.member_id = ? ORDER BY p.payment_id""",
+            (member_id,),
+        ).fetchall()
+    payload = {
+        "member": dict(member),
+        "loans": [dict(row) for row in loans],
+        "reservations": [dict(row) for row in reservations],
+        "payments": [dict(row) for row in payments],
+    }
+    if format_name == "json":
+        return current_app.response_class(
+            json.dumps(payload, default=str, indent=2), mimetype="application/json",
+            headers={"Content-Disposition": f"attachment; filename=member-{member_id}.json"},
+        )
+    if format_name != "csv":
+        abort(400, "Choose json or csv export format.")
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    for kind, rows in payload.items():
+        writer.writerow([kind])
+        if isinstance(rows, dict):
+            writer.writerow(rows.keys())
+            writer.writerow(rows.values())
+        elif rows:
+            writer.writerow(rows[0].keys())
+            writer.writerows(row.values() for row in rows)
+    return current_app.response_class(
+        output.getvalue().encode("utf-8-sig"), mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=member-{member_id}.csv"},
+    )
+
+
+@members.post("/members/<int:member_id>/archive")
+@admin_required
+def archive_member(member_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        changed = conn.execute(
+            "UPDATE members SET active = 0, deactivated_at = COALESCE(deactivated_at, CURRENT_TIMESTAMP) WHERE member_id = ?",
+            (member_id,),
+        )
+        if not changed.rowcount:
+            abort(404)
+        conn.execute("UPDATE member_credentials SET session_version = session_version + 1 WHERE member_id = ?", (member_id,))
+        conn.execute("UPDATE institutional_identities SET session_version = session_version + 1 WHERE member_id = ?", (member_id,))
+    return redirect(url_for("member_profiles.edit", member_id=member_id))
+
+
+@members.post("/members/<int:member_id>/anonymize")
+@admin_required
+def anonymize_member_route(member_id):
+    data = request.get_json(silent=True) or request.form
+    if data.get("confirm") != "ANONYMIZE":
+        abort(400, "Type ANONYMIZE to confirm this irreversible action.")
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        if not anonymize_member(conn, member_id, g.staff["user_id"], "manual request"):
+            abort(404)
+    return redirect(url_for("member_profiles.edit", member_id=member_id))
+
+
+@members.post("/members/privacy/apply-retention")
+@admin_required
+def apply_retention():
+    count = anonymize_inactive_members(
+        current_app.config["DATABASE"], current_app.config["MEMBER_RETENTION_DAYS"], g.staff["user_id"]
+    )
+    return jsonify(message="Member retention policy applied.", anonymized=count)

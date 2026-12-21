@@ -511,10 +511,26 @@ def add_notification_system(conn):
     conn.execute("CREATE INDEX notification_log_recent ON notification_delivery_log(created_at DESC)")
 
 
+def add_privacy_controls(conn):
+    conn.execute("ALTER TABLE members ADD COLUMN deactivated_at TEXT")
+    conn.execute("ALTER TABLE members ADD COLUMN anonymized_at TEXT")
+    conn.execute("""
+        CREATE TABLE member_privacy_actions (
+            action_id INTEGER PRIMARY KEY,
+            member_id INTEGER NOT NULL REFERENCES members(member_id),
+            staff_id INTEGER REFERENCES users(user_id),
+            action TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("CREATE INDEX privacy_actions_by_member ON member_privacy_actions(member_id, created_at)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls,
 )
 
 
