@@ -1,4 +1,3 @@
-import smtplib
 import sqlite3
 from contextlib import closing
 from datetime import date
@@ -7,6 +6,7 @@ from flask import Blueprint, current_app, redirect, render_template, request, ur
 
 from ..database import connect_db
 from ..services.mailer import send_email
+from ..services.notifications import TEMPLATES, send_notification
 from .reservations import deliver_ready_holds
 from .staff import admin_required
 
@@ -36,8 +36,11 @@ def queue():
         deliveries = conn.execute(
             "SELECT * FROM reminder_deliveries ORDER BY updated_at DESC LIMIT 20"
         ).fetchall()
-    return render_template("overdue.html", loans=loans, rules=rules, deliveries=deliveries,
-                           invalid=request.args.get("invalid") == "1")
+        logs = conn.execute(
+            "SELECT * FROM notification_delivery_log ORDER BY created_at DESC, log_id DESC LIMIT 20"
+        ).fetchall()
+    return render_template("overdue.html", loans=loans, rules=rules, deliveries=deliveries, logs=logs,
+                           invalid=request.args.get("invalid") == "1", test_sent=request.args.get("test") == "1")
 
 
 @reminders.post("/overdue/settings")
@@ -92,22 +95,51 @@ def deliver_reminders(path=None, today=None, deliver=send_email):
                 """, (key, row["borrow_id"], kind, row["borrow_id"], row["due_date"], row["email"]))
             if not claim.rowcount:
                 continue
-            try:
-                deliver(
-                    row["email"], f"Library reminder ? {kind}",
-                    f"Hello {row['name']},\n\nYour loan for {row['title']} was due on {row['due_date']}."
-                    if kind == "Overdue" else
-                    f"Hello {row['name']},\n\nYour loan for {row['title']} is due on {row['due_date']}.",
-                )
-            except (OSError, smtplib.SMTPException, ValueError):
-                status = "failed"
-                failed += 1
-            else:
-                status = "sent"
+            notification_kind = "overdue" if kind == "Overdue" else "due_soon"
+            delivered = send_notification(
+                conn, notification_kind, row["email"], dict(row), deliver, "reminder", row["borrow_id"]
+            )
+            status = "sent" if delivered else "failed"
+            if delivered:
                 sent += 1
+            else:
+                failed += 1
             with conn:
                 conn.execute(
                     "UPDATE reminder_deliveries SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE notice_key = ?",
                     (status, key),
                 )
     return sent, failed
+
+
+@reminders.post("/overdue/test-email")
+@admin_required
+def test_email():
+    recipient = request.form.get("email", "").strip()
+    if not recipient or "@" not in recipient:
+        return redirect(url_for("reminders.queue", test="0"))
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        delivered = send_notification(conn, "test", recipient, {}, send_email, "test", None, retries=1)
+    return redirect(url_for("reminders.queue", test="1" if delivered else "0"))
+
+
+@reminders.post("/overdue/templates/<kind>")
+@admin_required
+def update_template(kind):
+    if kind not in TEMPLATES:
+        return redirect(url_for("reminders.queue", invalid="1"))
+    subject = request.form.get("subject", "").strip()[:200]
+    body = request.form.get("body", "").strip()[:4000]
+    if not subject or not body:
+        return redirect(url_for("reminders.queue", invalid="1"))
+    try:
+        subject.format(name="", title="", due_date="", branch="", expires_at="")
+        body.format(name="", title="", due_date="", branch="", expires_at="")
+    except (KeyError, ValueError):
+        return redirect(url_for("reminders.queue", invalid="1"))
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute(
+            "UPDATE notification_templates SET subject_template = ?, body_template = ?, updated_at = CURRENT_TIMESTAMP WHERE kind = ?",
+            (subject, body, kind),
+        )
+    return redirect(url_for("reminders.queue"))

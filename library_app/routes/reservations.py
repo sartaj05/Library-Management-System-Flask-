@@ -1,4 +1,3 @@
-import smtplib
 from collections import defaultdict, deque
 from contextlib import closing
 from datetime import date
@@ -7,6 +6,7 @@ from flask import Blueprint, current_app, render_template
 
 from ..database import connect_db
 from ..services.mailer import send_email
+from ..services.notifications import send_notification
 
 holds = Blueprint("holds", __name__)
 PICKUP_DAYS = 2
@@ -104,15 +104,14 @@ def deliver_ready_holds(path=None, deliver=send_email):
                 """, key)
             if not claim.rowcount:
                 continue
-            try:
-                deliver(row["email"], "Library hold ready for pickup",
-                        f"Hello {row['name']},\n\n{row['title']} is ready for pickup at {row['branch']} until {row['expires_at']} UTC.")
-            except (OSError, smtplib.SMTPException, ValueError):
-                status = "failed"
-                failed += 1
-            else:
-                status = "sent"
+            delivered = send_notification(
+                conn, "hold_ready", row["email"], dict(row), deliver, "reservation", row["reservation_id"]
+            )
+            status = "sent" if delivered else "failed"
+            if delivered:
                 sent += 1
+            else:
+                failed += 1
             with conn:
                 conn.execute("""
                     UPDATE reservations SET notice_status = ?, notice_at = CURRENT_TIMESTAMP

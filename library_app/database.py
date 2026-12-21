@@ -476,10 +476,45 @@ def add_staff_account_tokens(conn):
     conn.execute("CREATE INDEX staff_reset_expiration ON staff_password_resets(expires_at)")
 
 
+def add_notification_system(conn):
+    conn.execute("""
+        CREATE TABLE notification_templates (
+            kind TEXT PRIMARY KEY,
+            subject_template TEXT NOT NULL,
+            body_template TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.executemany(
+        "INSERT INTO notification_templates (kind, subject_template, body_template) VALUES (?, ?, ?)",
+        (
+            ("due_soon", "Library reminder - due soon", "Hello {name},\n\nYour loan for {title} is due on {due_date}."),
+            ("overdue", "Library reminder - overdue", "Hello {name},\n\nYour loan for {title} was due on {due_date}."),
+            ("hold_ready", "Library hold ready for pickup", "Hello {name},\n\n{title} is ready for pickup at {branch} until {expires_at} UTC."),
+            ("test", "Library notification test", "This is a test email from the Library Management System."),
+        ),
+    )
+    conn.execute("""
+        CREATE TABLE notification_delivery_log (
+            log_id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL,
+            recipient TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+            attempt INTEGER NOT NULL,
+            error TEXT NOT NULL DEFAULT '',
+            record_kind TEXT NOT NULL,
+            record_id INTEGER,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("CREATE INDEX notification_log_recent ON notification_delivery_log(created_at DESC)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system,
 )
 
 
