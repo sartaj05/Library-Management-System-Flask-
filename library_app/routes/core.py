@@ -7,6 +7,8 @@ from io import BytesIO
 from flask import Blueprint, current_app, jsonify, render_template, request, send_file
 from matplotlib.figure import Figure
 
+from ..api.responses import success
+from ..api.schemas import ValidationError, parse_book_form, parse_borrow_payload, parse_return_payload
 from ..database import MIGRATIONS, connect_db
 from ..repositories.library import (
     borrowing_history as fetch_borrowing_history,
@@ -68,30 +70,22 @@ def status():
 
 @core.post("/addbook")
 def add_book():
-    title = request.form.get("bookTitle", "").strip()
-    author = request.form.get("bookAuthor", "").strip()
     try:
-        copies = int(request.form.get("availableCopies", ""))
-    except ValueError:
-        return jsonify(error="Enter the number of copies."), 400
-    try:
-        isbn, subject = book_metadata(request.form.get("isbn", ""), request.form.get("subject", ""))
-    except ValueError as exc:
+        payload = parse_book_form(request.form, book_metadata)
+    except ValidationError as exc:
         return jsonify(error=str(exc)), 400
-    if not title or not author or not 0 <= copies <= 1000:
-        return jsonify(error="Enter a title, author, and a copy count between 0 and 1000."), 400
 
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         try:
-            branch_id = owning_branch(conn, request.form.get("branch_id"))
+            branch_id = owning_branch(conn, payload.branch_id)
         except ValueError as exc:
             return jsonify(error=str(exc)), 400
         try:
-            create_book(conn, title, author, copies, isbn, subject, branch_id)
+            create_book(conn, payload.title, payload.author, payload.copies, payload.isbn, payload.subject, branch_id)
         except ValueError as exc:
             return jsonify(error=str(exc)), 409
-    return jsonify(message="Book added successfully"), 200
+    return success("Book added successfully")
 
 
 @core.get("/books")
@@ -112,75 +106,60 @@ def remove_book(book_id):
 
 @core.post("/borrow")
 def borrow_book():
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify(message="Enter a member ID and accession number."), 400
-    member_id = data.get("member_id")
-    if "member_label" in data:
-        member_id = scanned_id("member", data["member_label"])
-        if member_id is None:
-            return jsonify(message="Scan a valid library member card."), 400
-    copy_id = scanned_id("copy", data.get("copy_label"))
-    if "copy_label" in data and copy_id is None:
-        return jsonify(message="Scan a valid library copy label."), 400
-    institution_id = data.get("institution_id", "")
-    accession = data.get("accession", "")
-    book_id = data.get("book_id")
-    if (not isinstance(institution_id, str) or not isinstance(accession, str)
-            or not institution_id.strip() and not str(member_id).isdigit()):
-        return jsonify(message="Enter a valid member ID and accession number."), 400
+    try:
+        payload = parse_borrow_payload(request.get_json(silent=True), scanned_id)
+    except ValidationError as exc:
+        return jsonify(message=str(exc)), 400
 
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         member_query = "SELECT * FROM members WHERE "
-        if institution_id.strip():
-            member = conn.execute(member_query + "institution_id = ?", (institution_id.strip(),)).fetchone()
+        if payload.institution_id:
+            member = conn.execute(member_query + "institution_id = ?", (payload.institution_id,)).fetchone()
         else:
-            member = conn.execute(member_query + "member_id = ?", (str(member_id),)).fetchone()
+            member = conn.execute(member_query + "member_id = ?", (str(payload.member_id),)).fetchone()
         if member is None:
             return jsonify(message="Member ID not found."), 404
-        if copy_id is not None:
-            copy = conn.execute("SELECT * FROM book_copies WHERE copy_id = ?", (copy_id,)).fetchone()
-        elif accession.strip():
+        if payload.copy_id is not None:
+            copy = conn.execute("SELECT * FROM book_copies WHERE copy_id = ?", (payload.copy_id,)).fetchone()
+        elif payload.accession:
             copy = conn.execute(
-                "SELECT * FROM book_copies WHERE accession = ?", (accession.strip(),)
+                "SELECT * FROM book_copies WHERE accession = ?", (payload.accession,)
             ).fetchone()
-        elif str(book_id).isdigit():
-            copy = available_copy(conn, str(book_id), member["member_id"])
+        elif str(payload.book_id).isdigit():
+            copy = available_copy(conn, str(payload.book_id), member["member_id"])
         else:
             return jsonify(message="Enter a copy accession number."), 400
         try:
             result = checkout_book(conn, member, copy)
         except CirculationError as exc:
             return jsonify(message=str(exc)), 409
-    return jsonify(message="Book borrowed successfully.", **result), 201
+    return success("Book borrowed successfully.", 201, **result)
 
 
 @core.post("/return")
 def return_book():
-    data = request.get_json(silent=True)
-    reference = data.get("borrow_id") if isinstance(data, dict) else None
-    accession = data.get("accession") if isinstance(data, dict) else None
-    copy_id = scanned_id("copy", data.get("copy_label")) if isinstance(data, dict) else None
-    if copy_id is None and not str(reference).isdigit() and not (isinstance(accession, str) and accession.strip()):
-        return jsonify(message="Enter a loan ID or copy accession number."), 400
+    try:
+        payload = parse_return_payload(request.get_json(silent=True), scanned_id)
+    except ValidationError as exc:
+        return jsonify(message=str(exc)), 400
 
     with closing(get_db_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         open_loan = "SELECT l.* FROM borrowing l WHERE l.return_date IS NULL AND l.voided_at IS NULL"
-        if copy_id is not None:
-            loan = conn.execute(open_loan + " AND l.copy_id = ?", (copy_id,)).fetchone()
-        elif isinstance(accession, str) and accession.strip():
+        if payload.copy_id is not None:
+            loan = conn.execute(open_loan + " AND l.copy_id = ?", (payload.copy_id,)).fetchone()
+        elif payload.accession:
             loan = conn.execute(
                 open_loan + " AND l.copy_id = (SELECT copy_id FROM book_copies WHERE accession = ?)",
-                (accession.strip(),),
+                (payload.accession,),
             ).fetchone()
         else:
-            loan = conn.execute(open_loan + " AND l.borrow_id = ?", (str(reference),)).fetchone()
+            loan = conn.execute(open_loan + " AND l.borrow_id = ?", (str(payload.reference),)).fetchone()
         if loan is None:
             return jsonify(message="Loan not found or already returned."), 404
         result = return_loan(conn, loan)
-    return jsonify(message="Book returned successfully.", **result)
+    return success("Book returned successfully.", **result)
 
 
 @core.get("/api/history")
