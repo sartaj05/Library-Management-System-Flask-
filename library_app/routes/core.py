@@ -8,6 +8,15 @@ from flask import Blueprint, current_app, jsonify, render_template, request, sen
 from matplotlib.figure import Figure
 
 from ..database import MIGRATIONS, connect_db
+from ..repositories.library import (
+    borrowing_history as fetch_borrowing_history,
+    fee_history,
+    library_stats,
+    list_books,
+    monthly_borrowing_stats,
+    open_borrowing_history,
+    schema_version,
+)
 from .branching import branch_options, owning_branch
 from .catalog import book_metadata, insert_copy
 from .circulation import CirculationError, available_copy, check_in, check_out
@@ -98,15 +107,7 @@ def add_book():
 @core.get("/books")
 def get_books():
     with closing(get_db_connection()) as conn:
-        books = conn.execute("""
-            SELECT b.book_id AS id, b.title, b.author,
-                   COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) AS availableCopies,
-                   COUNT(CASE WHEN c.status <> 'withdrawn' THEN 1 END) AS totalCopies
-            FROM books b LEFT JOIN book_copies c ON c.book_id = b.book_id
-            LEFT JOIN reservations r ON r.copy_id = c.copy_id AND r.status = 'ready' AND r.expires_at > CURRENT_TIMESTAMP
-            LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
-            GROUP BY b.book_id ORDER BY b.title, b.author
-        """).fetchall()
+        books = list_books(conn)
     return jsonify([dict(book) for book in books])
 
 
@@ -200,14 +201,8 @@ def return_book():
 @core.get("/api/history")
 def get_borrowing_history():
     conn = get_db_connection()
-    cursor = conn.cursor()
     try:
-        cursor.execute("""
-            SELECT borrow_id, member_id, book_id, borrow_date, return_date, voided_at
-            FROM borrowing
-            ORDER BY borrow_date DESC
-        """)
-        return jsonify([dict(row) for row in cursor.fetchall()]), 200
+        return jsonify([dict(row) for row in fetch_borrowing_history(conn)]), 200
     except sqlite3.Error as exc:
         current_app.logger.exception("Database error while retrieving borrowing history", exc_info=exc)
         return jsonify({"message": "Error retrieving borrowing history"}), 500
@@ -218,12 +213,7 @@ def get_borrowing_history():
 @core.get("/borrow-history")
 def borrow_history():
     with closing(get_db_connection()) as conn:
-        records = conn.execute("""
-            SELECT borrowing.*, book_copies.accession FROM borrowing
-            LEFT JOIN book_copies USING (copy_id)
-            WHERE borrowing.return_date IS NULL AND borrowing.voided_at IS NULL
-            ORDER BY borrow_id DESC
-        """).fetchall()
+        records = open_borrowing_history(conn)
     return jsonify([dict(borrow) for borrow in records])
 
 
@@ -238,18 +228,15 @@ def borrowing_stats():
             ORDER BY borrow_month
         """).fetchall()
     return jsonify({
-        "months": [row["borrow_month"] for row in stats],
-        "counts": [row["borrow_count"] for row in stats],
+        "months": [row["month"] for row in stats],
+        "counts": [row["count"] for row in stats],
     })
 
 
 @core.get("/generate_chart")
 def generate_chart():
     with closing(get_db_connection()) as conn:
-        counts = conn.execute("""
-            SELECT strftime('%Y-%m', borrow_date) AS month, COUNT(*) AS count
-            FROM borrowing WHERE voided_at IS NULL GROUP BY month ORDER BY month
-        """).fetchall()
+        counts = monthly_borrowing_stats(conn)
     figure = Figure(figsize=(8, 4), layout="tight")
     chart = figure.subplots()
     chart.bar([row["month"] for row in counts], [row["count"] for row in counts], color="steelblue")
@@ -265,7 +252,7 @@ def generate_chart():
 def health():
     try:
         with closing(get_db_connection()) as conn:
-            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            version = schema_version(conn)
         return ("", 204) if version == len(MIGRATIONS) else ("Database is not ready.", 503)
     except sqlite3.Error:
         return "Database is not ready.", 503
@@ -274,11 +261,7 @@ def health():
 @core.get("/api/borrowing-history")
 def borrowing_history():
     with closing(get_db_connection()) as conn:
-        history = conn.execute("""
-            SELECT borrow_id, member_id, book_id, borrow_date, return_date, voided_at
-            FROM borrowing
-            ORDER BY borrow_date DESC
-        """).fetchall()
+        history = fetch_borrowing_history(conn)
     return jsonify([dict(row) for row in history])
 
 
@@ -286,16 +269,7 @@ def borrowing_history():
 def get_stats():
     conn = get_db_connection()
     try:
-        stats = {
-            "total_books": conn.execute("SELECT COUNT(*) AS count FROM books").fetchone()["count"],
-            "total_members": conn.execute("SELECT COUNT(*) AS count FROM members").fetchone()["count"],
-            "borrowed_books": conn.execute(
-                "SELECT COUNT(*) AS count FROM borrowing WHERE return_date IS NULL AND voided_at IS NULL"
-            ).fetchone()["count"],
-            "returned_books": conn.execute(
-                "SELECT COUNT(*) AS count FROM borrowing WHERE return_date IS NOT NULL"
-            ).fetchone()["count"],
-        }
+        stats = library_stats(conn)
         return jsonify(stats), 200
     except sqlite3.Error:
         current_app.logger.exception("Database error while fetching library stats")
@@ -307,8 +281,5 @@ def get_stats():
 @core.get("/feehistory")
 def get_feehistory():
     with closing(get_db_connection()) as conn:
-        fees = conn.execute("""
-            SELECT f.*, charge_cents / 100.0 AS fees, waived_at IS NOT NULL AS waived
-            FROM fine_balances f ORDER BY f.date DESC
-        """).fetchall()
+        fees = fee_history(conn)
     return jsonify([dict(row) for row in fees]), 200
