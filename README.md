@@ -147,3 +147,5 @@ Existing inventory and historical circulation migrate to **Main library**. Creat
 ```sh
 python -m unittest discover -s tests -v
 ```
+
+Every push and pull request runs the Python matrix, migration/backup checks, Docker build, and Trivy scan through GitHub Actions. A version tag such as `v1.0.0` publishes the verified image to GitHub Container Registry as `ghcr.io/<owner>/<repository>`.
