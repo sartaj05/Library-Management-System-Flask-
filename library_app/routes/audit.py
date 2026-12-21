@@ -1,12 +1,59 @@
+import csv
 from contextlib import closing
+from datetime import date
+from io import StringIO
 
-from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, g, redirect, render_template, request, url_for
 
 from ..database import connect_db
 from .reservations import refresh_title
 from .staff import admin_required
 
 audit = Blueprint("audit", __name__)
+RECORD_KINDS = ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition", "integration", "branch", "transfer")
+
+
+def audit_filters():
+    kind = request.args.get("kind", "")
+    if kind not in RECORD_KINDS:
+        abort(400)
+    try:
+        start = request.args.get("start", "")
+        end = request.args.get("end", "")
+        if start:
+            start = date.fromisoformat(start).isoformat()
+        if end:
+            end = date.fromisoformat(end).isoformat()
+    except ValueError:
+        abort(400, "Enter valid audit dates.")
+    if start and end and start > end:
+        abort(400, "The start date must be on or before the end date.")
+    return {
+        "kind": kind,
+        "action": request.args.get("action", "").strip()[:100],
+        "staff": request.args.get("staff", "").strip()[:120],
+        "q": request.args.get("q", "").strip()[:200],
+        "start": start,
+        "end": end,
+    }
+
+
+def audit_query(filters, *, limit=None, offset=0):
+    conditions = ["(? = '' OR a.record_kind = ?)", "(? = '' OR a.action = ?)", "(? = '' OR u.username = ?)"]
+    params = [filters["kind"], filters["kind"], filters["action"], filters["action"], filters["staff"], filters["staff"]]
+    if filters["q"]:
+        conditions.append("(a.action LIKE ? OR a.record_kind LIKE ? OR a.reason LIKE ? OR u.username LIKE ?)")
+        search = f"%{filters['q']}%"
+        params.extend([search] * 4)
+    conditions.extend(["(? = '' OR a.event_date >= ?)", "(? = '' OR a.event_date <= ?)"])
+    params.extend([filters["start"], filters["start"], filters["end"] + " 23:59:59" if filters["end"] else "", filters["end"] + " 23:59:59" if filters["end"] else ""])
+    query = """
+        SELECT a.*, u.username FROM staff_audit a JOIN users u ON u.user_id = a.staff_id
+        WHERE """ + " AND ".join(conditions) + " ORDER BY a.audit_id DESC"
+    if limit is not None:
+        query += " LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+    return query, params
 
 
 def staff_event(conn, action, record_kind, record_id, reason, *, staff_id=None):
@@ -27,15 +74,30 @@ def reason_from_form():
 @admin_required
 def history():
     page = request.args.get("page", 1, type=int)
-    kind = request.args.get("kind", "")
-    if not 1 <= page <= 100000 or kind not in ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition", "integration", "branch", "transfer"):
+    filters = audit_filters()
+    if not 1 <= page <= 100000:
         abort(400)
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
-        events = conn.execute("""
-            SELECT a.*, u.username FROM staff_audit a JOIN users u ON u.user_id = a.staff_id
-            WHERE (? = '' OR a.record_kind = ?) ORDER BY a.audit_id DESC LIMIT 51 OFFSET ?
-        """, (kind, kind, (page - 1) * 50)).fetchall()
-    return render_template("audit.html", events=events[:50], more=len(events) > 50, page=page, kind=kind)
+        events = conn.execute(*audit_query(filters, limit=51, offset=(page - 1) * 50)).fetchall()
+        staff_members = conn.execute("SELECT username FROM users ORDER BY username COLLATE NOCASE").fetchall()
+    return render_template("audit.html", events=events[:50], more=len(events) > 50, page=page,
+                           filters=filters, staff_members=staff_members)
+
+
+@audit.get("/staff/audit/export")
+@admin_required
+def export():
+    filters = audit_filters()
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        events = conn.execute(*audit_query(filters)).fetchall()
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("Time (UTC)", "Staff member", "Action", "Record type", "Record ID", "Reason"))
+    writer.writerows((event["event_date"], event["username"], event["action"], event["record_kind"], event["record_id"], event["reason"]) for event in events)
+    return Response(
+        output.getvalue(), mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=staff-audit.csv"},
+    )
 
 
 @audit.post("/loans/<int:borrow_id>/waive-fine")

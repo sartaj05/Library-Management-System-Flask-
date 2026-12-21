@@ -371,6 +371,15 @@ class LibraryTest(unittest.TestCase):
         page = self.client.get("/staff/audit").text
         for entry in ("Checked out", "Returned", "Inventory confirmed missing", "Approved correction", "Admin"):
             self.assertIn(entry, page)
+        filtered = self.client.get("/staff/audit", query_string={"q": "Approved correction"})
+        self.assertEqual(filtered.status_code, 200)
+        self.assertIn("Approved correction", filtered.text)
+        self.assertNotIn("Inventory confirmed missing", filtered.text)
+        exported = self.client.get("/staff/audit/export", query_string={"kind": "fine"})
+        self.assertEqual(exported.status_code, 200)
+        self.assertEqual(exported.mimetype, "text/csv")
+        self.assertIn("Approved correction", exported.text)
+        self.assertNotIn("Inventory confirmed missing", exported.text)
 
     def test_online_catalog_shows_public_metadata_and_shelf_only(self):
         self.add_book_and_members()
