@@ -1,6 +1,7 @@
 from flask import Flask
 
 from .config import default_config
+from .branding import get_branding
 from .errors import register_error_handlers
 from .observability.logging import register_request_logging
 from .observability.metrics import MetricsRegistry
@@ -26,6 +27,7 @@ from .routes.stocktaking import stock
 from .routes.ops import ops
 from .routes.docs import docs
 from .routes.api_v1 import api_v1
+from .routes.branding import branding
 
 def create_app(config=None):
     """Create and configure an application instance.
@@ -46,9 +48,12 @@ def create_app(config=None):
     register_integration(application)
     for blueprint in (
         catalog, audit, branches, acquisitions, finance, circulation, imports,
-        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs, api_v1,
+        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs, api_v1, branding,
     ):
         application.register_blueprint(blueprint)
+    @application.context_processor
+    def institution_branding():
+        return {"branding": get_branding(application.config["DATABASE"])}
     return application
 
 

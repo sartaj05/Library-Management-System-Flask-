@@ -38,7 +38,7 @@
 }
 
 .staff-nav-brand {
-  color: #213547;
+  color: var(--library-primary, #213547);
   font-weight: 700;
   letter-spacing: .02em;
 }
@@ -67,15 +67,23 @@
 }
 
 .staff-nav a {
-  color: #245b7a;
+  color: var(--library-primary, #245b7a);
   padding: .25rem 0;
   text-decoration: none;
 }
 
 .staff-nav a:hover,
 .staff-nav a:focus-visible {
-  color: #123b55;
+  color: var(--library-primary, #123b55);
   text-decoration: underline;
+}
+
+.staff-nav-logo {
+  width: 1.75rem;
+  height: 1.75rem;
+  object-fit: contain;
+  vertical-align: middle;
+  margin-right: .35rem;
 }
 
 .staff-nav-account {

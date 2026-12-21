@@ -1,8 +1,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='staff-nav.css') }}">
 <a class="skip-link" href="#main-content">Skip to main content</a>
-<nav class="staff-nav" data-staff-nav aria-label="Staff navigation">
+<nav class="staff-nav" data-staff-nav aria-label="Staff navigation" style="--library-primary: {{ branding.primary_color }}; --library-accent: {{ branding.accent_color }};">
     <div class="staff-nav-bar container">
-        <span class="staff-nav-brand">{{ t("Library staff") }}</span>
+        <span class="staff-nav-brand">{% if branding.logo_url %}<img class="staff-nav-logo" src="{{ branding.logo_url }}" alt="">{% endif %}{{ branding.name }}</span>
         <button class="staff-nav-toggle" type="button" aria-expanded="false" aria-controls="staff-nav-links" data-staff-nav-toggle>
             <span aria-hidden="true">☰</span> {{ t("Menu") }}
         </button>
@@ -23,6 +23,7 @@
             <a href="{{ url_for('semesters.overview') }}">{{ t("Semesters") }}</a>
             <a href="{{ url_for('branches.overview') }}">{{ t("Branches") }}</a>
             {% if g.staff.role == "admin" %}
+            <a href="{{ url_for('branding.settings') }}">Branding</a>
             <a href="{{ url_for('staff.accounts') }}">{{ t("Staff accounts") }}</a>
             <a href="{{ url_for('staff.permission_screen') }}">{{ t("Permissions") }}</a>
             <a href="{{ url_for('audit.history') }}">{{ t("Audit log") }}</a>

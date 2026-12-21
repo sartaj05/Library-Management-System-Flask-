@@ -350,6 +350,22 @@ class LibraryTest(unittest.TestCase):
         invalid = self.post("/staff/preferences", data={"locale": "fr", "timezone": "Mars/Olympus"})
         self.assertEqual(invalid.status_code, 400)
 
+    def test_admin_can_update_institution_branding(self):
+        self.assertEqual(self.client.get("/branding").status_code, 200)
+        response = self.post("/branding", data={
+            "name": "Campus Library", "logo_url": "https://cdn.example.test/logo.svg",
+            "primary_color": "#123ABC", "accent_color": "#F0A000",
+        })
+        self.assertEqual(response.status_code, 302)
+        page = self.client.get("/index")
+        self.assertIn("Campus Library", page.text)
+        self.assertIn("--library-primary: #123ABC", page.text)
+        invalid = self.post("/branding", data={
+            "name": "Campus Library", "logo_url": "http://example.test/logo.svg",
+            "primary_color": "red", "accent_color": "#F0A000",
+        })
+        self.assertEqual(invalid.status_code, 400)
+
     def test_barcode_scan_and_print(self):
         self.add_book_and_members()
         self.assertIn("LIB-C-1", self.client.get("/labels?book_id=1").text)
