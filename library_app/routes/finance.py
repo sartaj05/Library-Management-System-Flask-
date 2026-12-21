@@ -7,7 +7,7 @@ from flask import Blueprint, abort, current_app, g, redirect, render_template, r
 
 from .audit import staff_event
 from ..database import connect_db
-from .staff import admin_required
+from .staff import admin_required, permission_required
 
 finance = Blueprint("finance", __name__)
 METHODS = ("cash", "card", "bank", "other")
@@ -38,6 +38,7 @@ def receipt_record(conn, payment_id, member_id=None):
 
 
 @finance.get("/fines")
+@permission_required("finance")
 def ledger():
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         items = conn.execute("""
@@ -62,6 +63,7 @@ def settings():
 
 
 @finance.post("/loans/<int:borrow_id>/payments")
+@permission_required("finance")
 def record_payment(borrow_id):
     amount = request.form.get("amount", "").strip()
     method = request.form.get("method", "")
@@ -99,6 +101,7 @@ def record_payment(borrow_id):
 
 
 @finance.get("/payments/<int:payment_id>")
+@permission_required("finance")
 def receipt(payment_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         payment = receipt_record(conn, payment_id)

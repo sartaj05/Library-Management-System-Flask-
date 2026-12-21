@@ -9,6 +9,7 @@ from openpyxl.cell import WriteOnlyCell
 
 from .branching import branch_options, owning_branch
 from ..database import connect_db
+from .staff import permission_required
 
 reports = Blueprint("reports", __name__)
 LOAN_COLUMNS = (
@@ -127,6 +128,7 @@ def export_report(kind, format_name, columns, rows):
 
 
 @reports.get("/reports")
+@permission_required("reports")
 def overview():
     kind = request.args.get("kind", "overdue")
     format_name = request.args.get("format")

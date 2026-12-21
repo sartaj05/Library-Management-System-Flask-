@@ -7,7 +7,7 @@ from .branching import branch_options, owning_branch
 from ..database import connect_db
 from .labels import scanned_id
 from .reservations import refresh_title
-from .staff import admin_required
+from .staff import admin_required, permission_required
 
 stock = Blueprint("stock", __name__)
 
@@ -22,6 +22,7 @@ def open_stocktake(conn, stocktake_id):
 
 
 @stock.route("/stocktaking", methods=("GET", "POST"))
+@permission_required("inventory")
 def sessions():
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         if request.method == "POST":
@@ -56,6 +57,7 @@ def sessions():
 
 
 @stock.get("/stocktaking/<int:stocktake_id>")
+@permission_required("inventory")
 def details(stocktake_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         record = conn.execute("""

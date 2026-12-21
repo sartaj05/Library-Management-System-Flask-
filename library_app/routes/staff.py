@@ -14,6 +14,8 @@ from ..security_mfa import new_secret, provisioning_uri, verify_totp
 
 staff = Blueprint("staff", __name__)
 ROLES = ("admin", "librarian")
+PERMISSIONS = ("circulation", "inventory", "finance", "reports")
+DEFAULT_PERMISSIONS = {"admin": set(PERMISSIONS), "librarian": {"circulation", "inventory"}}
 ADMIN_ENDPOINTS = {"remove_book"}
 PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "staff.mfa_verify", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics"}
 CSRF_EXEMPT_ENDPOINTS = {"staff.sign_in", "staff.mfa_verify"}
@@ -112,6 +114,30 @@ def admin_required(view):
             abort(403)
         return view(*args, **kwargs)
     return checked
+
+
+def has_permission(permission):
+    if permission not in PERMISSIONS or not g.staff:
+        return False
+    if g.staff["role"] == "admin":
+        return True
+    with closing(staff_db()) as conn:
+        row = conn.execute(
+            "SELECT granted FROM staff_permissions WHERE staff_id = ? AND permission = ?",
+            (g.staff["user_id"], permission),
+        ).fetchone()
+    return bool(row["granted"]) if row else permission in DEFAULT_PERMISSIONS[g.staff["role"]]
+
+
+def permission_required(permission):
+    def decorate(view):
+        @wraps(view)
+        def checked(*args, **kwargs):
+            if not has_permission(permission):
+                abort(403, f"The {permission} permission is required.")
+            return view(*args, **kwargs)
+        return checked
+    return decorate
 
 
 @staff.after_app_request
@@ -230,6 +256,27 @@ def mfa_setup():
     session.pop("mfa_setup_secret", None)
     session["staff_version"] += 1
     return jsonify(message="MFA enabled for this account.")
+
+
+@staff.post("/staff/<int:staff_id>/permissions")
+@admin_required
+def update_permissions(staff_id):
+    data = request.get_json(silent=True)
+    requested = data.get("permissions", []) if isinstance(data, dict) else request.form.getlist("permissions")
+    if isinstance(requested, str):
+        requested = [requested]
+    permissions = set(requested or [])
+    if not permissions.issubset(PERMISSIONS):
+        return jsonify(message="Choose only valid staff permissions."), 400
+    with closing(staff_db()) as conn, conn:
+        if conn.execute("SELECT 1 FROM users WHERE user_id = ?", (staff_id,)).fetchone() is None:
+            return jsonify(message="Staff account not found."), 404
+        conn.execute("DELETE FROM staff_permissions WHERE staff_id = ?", (staff_id,))
+        conn.executemany(
+            "INSERT INTO staff_permissions (staff_id, permission, granted) VALUES (?, ?, 1)",
+            ((staff_id, permission) for permission in sorted(permissions)),
+        )
+    return jsonify(message="Staff permissions updated.", permissions=sorted(permissions))
 
 
 @staff.post("/logout")

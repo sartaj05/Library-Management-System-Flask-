@@ -10,7 +10,7 @@ from ..database import connect_db
 from .finance import fines_enabled, payment_token
 from .members import eligibility_error
 from .reservations import refresh_title
-from .staff import admin_required
+from .staff import admin_required, permission_required
 
 circulation = Blueprint("circulation", __name__)
 
@@ -102,6 +102,7 @@ def check_in(conn, loan):
 
 
 @circulation.get("/loans/<int:borrow_id>")
+@permission_required("circulation")
 def loan_details(borrow_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         loan = conn.execute("""
