@@ -535,10 +535,42 @@ def add_privacy_controls(conn):
     conn.execute("CREATE INDEX privacy_actions_by_member ON member_privacy_actions(member_id, created_at)")
 
 
+def add_catalog_fts(conn):
+    if getattr(conn, "backend", "sqlite") == "postgres":
+        return
+    conn.execute("""
+        CREATE VIRTUAL TABLE catalog_fts USING fts5(
+            book_id UNINDEXED, title, author, subject, isbn
+        )
+    """)
+    conn.execute("""
+        INSERT INTO catalog_fts (book_id, title, author, subject, isbn)
+        SELECT book_id, title, author, subject, isbn FROM books
+    """)
+    conn.execute("""
+        CREATE TRIGGER catalog_fts_insert AFTER INSERT ON books BEGIN
+            INSERT INTO catalog_fts (book_id, title, author, subject, isbn)
+            VALUES (NEW.book_id, NEW.title, NEW.author, NEW.subject, NEW.isbn);
+        END
+    """)
+    conn.execute("""
+        CREATE TRIGGER catalog_fts_update AFTER UPDATE OF title, author, subject, isbn ON books BEGIN
+            DELETE FROM catalog_fts WHERE book_id = OLD.book_id;
+            INSERT INTO catalog_fts (book_id, title, author, subject, isbn)
+            VALUES (NEW.book_id, NEW.title, NEW.author, NEW.subject, NEW.isbn);
+        END
+    """)
+    conn.execute("""
+        CREATE TRIGGER catalog_fts_delete AFTER DELETE ON books BEGIN
+            DELETE FROM catalog_fts WHERE book_id = OLD.book_id;
+        END
+    """)
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts,
 )
 
 

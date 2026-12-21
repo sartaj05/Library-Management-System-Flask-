@@ -128,6 +128,16 @@ def search():
         fold_query = query.lower() if fold == "LOWER" else query.casefold()
         conn.create_function("casefold", 1, str.casefold, deterministic=True)
         terms = fold_query, re.sub(r"[\s-]+", "", fold_query)
+        fts_condition = ""
+        fts_params = ()
+        if getattr(conn, "backend", "sqlite") == "sqlite" and query:
+            normalized_query = re.sub(r"[\s-]+", "", query)
+            tokens = ([normalized_query] if re.fullmatch(r"[0-9Xx]+", normalized_query)
+                      else re.findall(r"[A-Za-z0-9]+", query))
+            if tokens:
+                fts_query = " ".join(token + "*" for token in tokens)
+                fts_condition = " AND b.book_id IN (SELECT book_id FROM catalog_fts WHERE catalog_fts MATCH ?)"
+                fts_params = (fts_query,)
         shelf_expression = (
             "STRING_AGG(DISTINCT br.name || CASE WHEN c.shelf <> '' THEN ' ? ' || c.shelf ELSE '' END, ', ')"
             if fold == "LOWER" else
@@ -148,10 +158,11 @@ def search():
             )
             AND (? = '' OR INSTR({fold}(b.author), {fold}(?)) > 0)
             AND (? = '' OR INSTR({fold}(b.subject), {fold}(?)) > 0)
+            {fts_condition}
             GROUP BY b.book_id
         """
         params = (selected, selected, *([terms[0]] * 4), terms[1], terms[1],
-                  author, author, subject, subject)
+                  author, author, subject, subject, *fts_params)
         if availability == "available":
             sql += " HAVING COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) > 0"
         elif availability == "unavailable":
