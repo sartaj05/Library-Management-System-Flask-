@@ -10,11 +10,13 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..database import connect_db, create_tables
 from ..security import LoginRateLimiter
+from ..security_mfa import new_secret, provisioning_uri, verify_totp
 
 staff = Blueprint("staff", __name__)
 ROLES = ("admin", "librarian")
 ADMIN_ENDPOINTS = {"remove_book"}
-PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics"}
+PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "staff.mfa_verify", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics"}
+CSRF_EXEMPT_ENDPOINTS = {"staff.sign_in", "staff.mfa_verify"}
 
 
 def staff_db():
@@ -99,7 +101,7 @@ def protect_staff_routes():
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         sent = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
         expected = session.get("csrf_token")
-        if not expected or not compare_digest(sent.encode(), expected.encode()):
+        if request.endpoint not in CSRF_EXEMPT_ENDPOINTS and (not expected or not compare_digest(sent.encode(), expected.encode())):
             return jsonify(error="Refresh the page and try again."), 400
 
 
@@ -142,7 +144,8 @@ def sign_in():
     email = email.strip()
     with closing(staff_db()) as conn:
         user = conn.execute(
-            """SELECT user_id, password_hash, session_version, failed_login_count, locked_until FROM users
+            """SELECT user_id, password_hash, session_version, failed_login_count, locked_until,
+                      mfa_secret, mfa_enabled FROM users
                WHERE email = ? COLLATE NOCASE AND active = 1""",
             (email,),
         ).fetchone()
@@ -172,9 +175,61 @@ def sign_in():
         return jsonify(message="Invalid email or password."), 401
     session.clear()
     session.permanent = True
+    if user["mfa_enabled"] and user["mfa_secret"]:
+        session["pending_staff_id"] = user["user_id"]
+        session["pending_staff_version"] = user["session_version"]
+        return jsonify(message="MFA verification required.", mfa_required=True), 202
     session["staff_id"] = user["user_id"]
     session["staff_version"] = user["session_version"]
+    csrf_token()
     return jsonify(message="Signed in.")
+
+
+@staff.post("/staff/mfa/verify")
+def mfa_verify():
+    pending_id = session.get("pending_staff_id")
+    if not pending_id:
+        return jsonify(message="MFA sign-in has expired."), 401
+    data = request.get_json(silent=True) or request.form
+    code = data.get("code", "")
+    with closing(staff_db()) as conn:
+        user = conn.execute(
+            """SELECT user_id, session_version, email, mfa_secret, mfa_enabled
+               FROM users WHERE user_id = ? AND active = 1""", (pending_id,)
+        ).fetchone()
+    if not user or not user["mfa_enabled"] or not verify_totp(user["mfa_secret"], code):
+        return jsonify(message="Invalid MFA code."), 401
+    session.clear()
+    session.permanent = True
+    session["staff_id"] = user["user_id"]
+    session["staff_version"] = user["session_version"]
+    csrf_token()
+    return jsonify(message="Signed in.")
+
+
+@staff.route("/staff/mfa/setup", methods=("GET", "POST"))
+def mfa_setup():
+    if not g.staff:
+        return jsonify(message="Sign in to configure MFA."), 401
+    if request.method == "GET":
+        secret = session.setdefault("mfa_setup_secret", new_secret())
+        return jsonify(
+            secret=secret,
+            provisioning_uri=provisioning_uri(secret, g.staff["email"]),
+            csrf_token=csrf_token(),
+        )
+    data = request.get_json(silent=True) or request.form
+    secret = session.get("mfa_setup_secret")
+    if not secret or not verify_totp(secret, data.get("code", "")):
+        return jsonify(message="Enter the current six-digit code from your authenticator."), 400
+    with closing(staff_db()) as conn, conn:
+        conn.execute(
+            "UPDATE users SET mfa_secret = ?, mfa_enabled = 1, session_version = session_version + 1 WHERE user_id = ?",
+            (secret, g.staff["user_id"]),
+        )
+    session.pop("mfa_setup_secret", None)
+    session["staff_version"] += 1
+    return jsonify(message="MFA enabled for this account.")
 
 
 @staff.post("/logout")
