@@ -188,6 +188,22 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("West library", response.text)
 
+    def test_permission_screen_updates_permissions_and_branch_access(self):
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("INSERT INTO branches (code, name, campus) VALUES ('WEST', 'West library', '')")
+        page = self.client.get("/staff/permissions")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Functional permissions", page.text)
+        self.assertEqual(self.post("/staff/1/permissions", data={"permissions": "reports"}).status_code, 302)
+        self.assertEqual(
+            self.post("/staff/1/branch-access", data={"branch_view": "2", "branch_edit": "2"}).status_code,
+            302,
+        )
+        with closing(connect_db(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT permission FROM staff_permissions WHERE staff_id = 1").fetchone()[0], "reports")
+            access = conn.execute("SELECT branch_id, can_edit FROM staff_branch_access WHERE staff_id = 1").fetchone()
+        self.assertEqual((access["branch_id"], access["can_edit"]), (2, 1))
+
     def test_school_ids_expiry_and_deactivation_preserve_loans(self):
         self.add_book_and_members()
         fields = {"name": "Student", "institution_id": "001A", "member_type": "student",

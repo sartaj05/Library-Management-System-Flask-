@@ -294,7 +294,57 @@ def update_permissions(staff_id):
             "INSERT INTO staff_permissions (staff_id, permission, granted) VALUES (?, ?, 1)",
             ((staff_id, permission) for permission in sorted(permissions)),
         )
-    return jsonify(message="Staff permissions updated.", permissions=sorted(permissions))
+    if request.is_json:
+        return jsonify(message="Staff permissions updated.", permissions=sorted(permissions))
+    return redirect(url_for("staff.permission_screen"))
+
+
+@staff.get("/staff/permissions")
+@admin_required
+def permission_screen():
+    with closing(staff_db()) as conn:
+        accounts = conn.execute(
+            "SELECT user_id, username, email, role, active FROM users ORDER BY username"
+        ).fetchall()
+        permission_rows = conn.execute(
+            "SELECT staff_id, permission FROM staff_permissions WHERE granted = 1 ORDER BY staff_id, permission"
+        ).fetchall()
+        branch_rows = conn.execute("SELECT branch_id, code, name FROM branches ORDER BY name").fetchall()
+        branch_access_rows = conn.execute(
+            "SELECT staff_id, branch_id, can_view, can_edit FROM staff_branch_access ORDER BY staff_id, branch_id"
+        ).fetchall()
+    grants = {account["user_id"]: set() for account in accounts}
+    for row in permission_rows:
+        grants.setdefault(row["staff_id"], set()).add(row["permission"])
+    branch_access = {}
+    for row in branch_access_rows:
+        branch_access.setdefault(row["staff_id"], {})[row["branch_id"]] = row
+    return render_template(
+        "permissions.html", accounts=accounts, permissions=PERMISSIONS,
+        grants=grants, branches=branch_rows, branch_access=branch_access,
+        defaults=DEFAULT_PERMISSIONS,
+    )
+
+
+@staff.post("/staff/<int:staff_id>/branch-access")
+@admin_required
+def update_branch_access(staff_id):
+    views = {int(value) for value in request.form.getlist("branch_view") if str(value).isdigit()}
+    edits = {int(value) for value in request.form.getlist("branch_edit") if str(value).isdigit()}
+    if not edits.issubset(views):
+        abort(400, "A branch must be viewable before it can be editable.")
+    with closing(staff_db()) as conn, conn:
+        if conn.execute("SELECT 1 FROM users WHERE user_id = ?", (staff_id,)).fetchone() is None:
+            abort(404)
+        branch_ids = {row["branch_id"] for row in conn.execute("SELECT branch_id FROM branches").fetchall()}
+        if not views.issubset(branch_ids):
+            abort(400, "Choose only registered branches.")
+        conn.execute("DELETE FROM staff_branch_access WHERE staff_id = ?", (staff_id,))
+        conn.executemany(
+            "INSERT INTO staff_branch_access (staff_id, branch_id, can_view, can_edit) VALUES (?, ?, 1, ?)",
+            ((staff_id, branch_id, 1 if branch_id in edits else 0) for branch_id in sorted(views)),
+        )
+    return redirect(url_for("staff.permission_screen"))
 
 
 @staff.post("/staff/invitations")
