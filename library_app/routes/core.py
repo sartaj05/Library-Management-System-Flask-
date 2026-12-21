@@ -21,6 +21,7 @@ from ..repositories.library import (
     schema_version,
 )
 from ..services.library import checkout_book, create_book, return_book as return_loan, withdraw_book
+from ..services.webhooks import publish_event
 from .branching import branch_options, owning_branch
 from .catalog import book_metadata
 from .circulation import CirculationError, available_copy
@@ -195,6 +196,7 @@ def borrow_book():
             result = checkout_book(conn, member, copy)
         except CirculationError as exc:
             return jsonify(message=str(exc)), 409
+        publish_event(conn, "loan.checked_out", {"borrow_id": result["borrow_id"], "member_id": member["member_id"], "book_id": copy["book_id"], "accession": result["accession"], "due_date": result["due_date"]})
     return success("Book borrowed successfully.", 201, **result)
 
 
@@ -220,6 +222,7 @@ def return_book():
         if loan is None:
             return jsonify(message="Loan not found or already returned."), 404
         result = return_loan(conn, loan)
+        publish_event(conn, "loan.returned", {"borrow_id": loan["borrow_id"], "member_id": loan["member_id"], "book_id": loan["book_id"], "return_date": result["return_date"], "late_fee": result["late_fee"]})
     return success("Book returned successfully.", **result)
 
 

@@ -451,6 +451,31 @@ class LibraryTest(unittest.TestCase):
             log = conn.execute("SELECT channel, status FROM notification_delivery_log ORDER BY log_id DESC LIMIT 1").fetchone()
         self.assertEqual((log["channel"], log["status"]), ("sms", "sent"))
 
+    def test_webhook_events_are_signed_and_delivered(self):
+        self.assertEqual(self.post("/webhooks", data={
+            "url": "https://hooks.example.test/library", "secret": "webhook-test-secret",
+            "events": "loan.checked_out",
+        }).status_code, 200)
+        self.add_book_and_members()
+        self.assertEqual(self.post("/borrow", json={"member_id": 1, "book_id": 1}).status_code, 201)
+        with closing(connect_db(self.database)) as conn:
+            queued = conn.execute("SELECT * FROM webhook_deliveries").fetchone()
+        self.assertEqual(queued["status"], "queued")
+
+        class Response:
+            status = 202
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+
+        from library_app.workers.webhooks import run_webhook_deliveries
+        with patch("library_app.workers.webhooks.urlopen", return_value=Response()) as send:
+            self.assertEqual(run_webhook_deliveries(self.database), (1, 0))
+        request = send.call_args.args[0]
+        self.assertEqual(request.headers["X-library-event"], "loan.checked_out")
+        self.assertTrue(request.headers["X-library-signature"].startswith("sha256="))
+        with closing(connect_db(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT status FROM webhook_deliveries").fetchone()[0], "sent")
+
     def test_online_catalog_shows_public_metadata_and_shelf_only(self):
         self.add_book_and_members()
         self.assertEqual(self.post("/books/1/metadata", data={"isbn": "978-0-14-032872-1", "subject": "Science"}).status_code, 302)

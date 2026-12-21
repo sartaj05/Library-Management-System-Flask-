@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Webhooks</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
+        <h1>Webhooks</h1>
+        <p>Events are signed with the subscription secret and delivered by the webhook worker.</p>
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+        {% if created_secret %}<p class="alert alert-warning" role="alert">Save this secret now; it will not be shown again: <code>{{ created_secret }}</code></p>{% endif %}
+        <form method="post" class="card card-body mb-4" style="max-width: 48rem">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="form-group">HTTPS endpoint<input class="form-control" type="url" name="url" placeholder="https://example.edu/hooks/library" required></label>
+            <label class="form-group">Secret (optional; one is generated if blank)<input class="form-control" name="secret" minlength="16" maxlength="200"></label>
+            <fieldset class="form-group"><legend class="h6">Events</legend>{% for event in events %}<label class="custom-control custom-checkbox mr-3 d-inline-flex"><input class="custom-control-input" type="checkbox" name="events" value="{{ event }}"><span class="custom-control-label">{{ event }}</span></label>{% endfor %}</fieldset>
+            <button class="btn btn-primary">Add webhook</button>
+        </form>
+        <h2>Subscriptions</h2>
+        <div class="table-responsive"><table class="table"><thead><tr><th>Endpoint</th><th>Events</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
+            <tbody>{% for item in subscriptions %}<tr><td>{{ item.url }}</td><td>{{ item.events }}</td><td>{{ "Active" if item.active else "Paused" }}</td><td>{{ item.created_at }}</td><td><form method="post" action="{{ url_for('webhooks.toggle', subscription_id=item.subscription_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">{{ "Pause" if item.active else "Resume" }}</button></form></td></tr>{% else %}<tr><td colspan="5">No webhook subscriptions.</td></tr>{% endfor %}</tbody>
+        </table></div>
+        <h2>Recent deliveries</h2>
+        <div class="table-responsive"><table class="table"><thead><tr><th>Event</th><th>Status</th><th>Attempts</th><th>Response</th><th>Error</th></tr></thead>
+            <tbody>{% for item in deliveries %}<tr><td>{{ item.event_type }}</td><td>{{ item.status }}</td><td>{{ item.attempts }}</td><td>{{ item.response_status or "—" }}</td><td>{{ item.error or "—" }}</td></tr>{% else %}<tr><td colspan="5">No webhook deliveries yet.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </main>
+</body>
+</html>

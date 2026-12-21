@@ -96,6 +96,8 @@ Administrators configure due-soon and overdue reminders from **Overdue**. Both a
 
 Members can opt into SMS or WhatsApp reminders from **Email preferences** after adding an international-format phone number. Configure `LIBRARY_TWILIO_ACCOUNT_SID`, `LIBRARY_TWILIO_AUTH_TOKEN`, `LIBRARY_TWILIO_FROM`, and optionally `LIBRARY_TWILIO_WHATSAPP_FROM` to enable Twilio delivery. Every channel attempt is written to the notification delivery log; use the admin **Overdue** screen to send a test message.
 
+Administrators can register HTTPS webhook endpoints from **Webhooks** for `loan.checked_out`, `loan.returned`, or all events. Each JSON request includes an `X-Library-Signature: sha256=...` HMAC header. Run `python -m library_app.workers.webhooks` on a schedule to deliver the durable queue with retries.
+
 ## Member privacy
 
 Administrators can export an individual member as JSON or CSV, archive the account, or irreversibly anonymize personal data after confirming `ANONYMIZE`. Set `LIBRARY_MEMBER_RETENTION_DAYS` (default 1,095 days) and schedule `python -m library_app.workers.privacy` to anonymize inactive members past the retention period. Historical loans remain linked to an anonymized member so circulation reports stay consistent.

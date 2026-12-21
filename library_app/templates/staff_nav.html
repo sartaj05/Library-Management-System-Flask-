@@ -24,6 +24,7 @@
             <a href="{{ url_for('branches.overview') }}">{{ t("Branches") }}</a>
             {% if g.staff.role == "admin" %}
             <a href="{{ url_for('branding.settings') }}">Branding</a>
+            <a href="{{ url_for('webhooks.settings') }}">Webhooks</a>
             <a href="{{ url_for('staff.accounts') }}">{{ t("Staff accounts") }}</a>
             <a href="{{ url_for('staff.permission_screen') }}">{{ t("Permissions") }}</a>
             <a href="{{ url_for('audit.history') }}">{{ t("Audit log") }}</a>
