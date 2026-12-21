@@ -36,6 +36,26 @@ jobs:
               create_tables(database)
               create_tables(database)
           PY
+      - name: Verify encrypted backup restore
+        run: |
+          python - <<'PY'
+          import tempfile
+          from pathlib import Path
+          from cryptography.fernet import Fernet
+          from library_app.database import create_tables
+          from library_app.services.maintenance import write_encrypted_snapshot, restore_encrypted_snapshot
+
+          with tempfile.TemporaryDirectory() as directory:
+              root = Path(directory)
+              source = root / "source.db"
+              encrypted = root / "backup.sqlite3.enc"
+              restored = root / "restored.db"
+              create_tables(source)
+              key = Fernet.generate_key()
+              write_encrypted_snapshot(source, encrypted, key)
+              restore_encrypted_snapshot(encrypted, restored, key)
+              assert restored.exists()
+          PY
 
   docker:
     name: Docker build

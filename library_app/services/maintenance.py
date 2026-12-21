@@ -1,13 +1,15 @@
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
 import time
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ..database import DEFAULT_DATABASE, MIGRATIONS
+from cryptography.fernet import Fernet, InvalidToken
 
 REQUIRED_TABLES = {"books", "members", "borrowing", "users", "latefee"}
 
@@ -42,15 +44,81 @@ def write_snapshot(source, destination):
     return destination
 
 
-def backup_now(directory):
+def write_encrypted_snapshot(source, destination, key):
+    """Verify a SQLite snapshot, then encrypt it using a Fernet key."""
+    if not key:
+        raise ValueError("LIBRARY_BACKUP_KEY is required for encrypted backups.")
+    try:
+        cipher = Fernet(key.encode() if isinstance(key, str) else key)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("LIBRARY_BACKUP_KEY must be a valid Fernet key.") from exc
+    destination = Path(destination).absolute()
+    if destination.exists():
+        raise FileExistsError(f"Destination is already in use: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as directory:
+        plain = Path(directory) / "verified.sqlite3"
+        write_snapshot(source, plain)
+        encrypted = cipher.encrypt(plain.read_bytes())
+        partial = Path(directory) / "encrypted.partial"
+        partial.write_bytes(encrypted)
+        os.link(partial, destination)
+    return destination
+
+
+def restore_encrypted_snapshot(source, destination, key):
+    """Decrypt an encrypted snapshot into a verified, non-overwriting SQLite file."""
+    if not key:
+        raise ValueError("LIBRARY_BACKUP_KEY is required to restore encrypted backups.")
+    try:
+        cipher = Fernet(key.encode() if isinstance(key, str) else key)
+        plain = cipher.decrypt(Path(source).read_bytes())
+    except (InvalidToken, OSError, TypeError, ValueError) as exc:
+        raise ValueError("The encrypted backup could not be authenticated or read.") from exc
+    with tempfile.TemporaryDirectory() as directory:
+        temporary = Path(directory) / "decrypted.sqlite3"
+        temporary.write_bytes(plain)
+        return write_snapshot(temporary, destination)
+
+
+def prune_backups(directory, retention_days=30):
+    if retention_days < 1:
+        raise ValueError("Backup retention must be at least one day.")
+    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    removed = 0
+    for path in Path(directory).glob("library-*.sqlite3*"):
+        modified = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+        if modified < cutoff:
+            path.unlink()
+            removed += 1
+    return removed
+
+
+def backup_now(directory, encryption_key=None, mirror_directory=None, retention_days=30):
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    return write_snapshot(database_path(), Path(directory) / f"library-{stamp}.sqlite3")
+    directory = Path(directory)
+    destination = directory / (f"library-{stamp}.sqlite3.enc" if encryption_key else f"library-{stamp}.sqlite3")
+    saved = (write_encrypted_snapshot(database_path(), destination, encryption_key)
+             if encryption_key else write_snapshot(database_path(), destination))
+    if mirror_directory:
+        mirror = Path(mirror_directory)
+        mirror.mkdir(parents=True, exist_ok=True)
+        mirrored = mirror / saved.name
+        if mirrored.exists():
+            raise FileExistsError(f"Mirror destination is already in use: {mirrored}")
+        shutil.copy2(saved, mirrored)
+        prune_backups(mirror, retention_days)
+    prune_backups(directory, retention_days)
+    return saved
 
 
-def run_backups(directory, interval):
+def run_backups(directory, interval, encryption_key=None, mirror_directory=None, retention_days=30):
+    if not encryption_key:
+        print("Backup failed: set LIBRARY_BACKUP_KEY to enable encrypted backups.", file=sys.stderr, flush=True)
+        return 1
     while True:
         try:
-            print(f"Saved {backup_now(directory)}", flush=True)
+            print(f"Saved {backup_now(directory, encryption_key, mirror_directory, retention_days)}", flush=True)
         except (OSError, sqlite3.Error, ValueError) as exc:
             print(f"Backup failed: {exc}", file=sys.stderr, flush=True)
             if not interval:

@@ -24,12 +24,14 @@ services:
 
   backup:
     build: .
-    command: ["python", "-m", "library_app.workers.maintenance", "backup", "--directory", "/backup", "--interval-hours", "${LIBRARY_BACKUP_HOURS:-24}"]
+    command: ["python", "-m", "library_app.workers.maintenance", "backup", "--directory", "/backup", "--mirror-directory", "/offsite", "--retention-days", "${LIBRARY_BACKUP_RETENTION_DAYS:-30}", "--interval-hours", "${LIBRARY_BACKUP_HOURS:-24}"]
     environment:
       LIBRARY_DATABASE: "/data/${LIBRARY_DATABASE_FILE:-library.db}"
+      LIBRARY_BACKUP_KEY: "${LIBRARY_BACKUP_KEY:?Generate a Fernet key for encrypted backups}"
     volumes:
       - data:/data
       - backups:/backup
+      - offsite:/offsite
     restart: unless-stopped
     depends_on:
       web:
@@ -69,3 +71,4 @@ services:
 volumes:
   data:
   backups:
+  offsite:

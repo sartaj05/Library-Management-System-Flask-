@@ -64,11 +64,11 @@ The web container runs Waitress. For a native installation, set `LIBRARY_SECRET_
 
 ### Back up and restore
 
-The Compose backup service takes a checked SQLite snapshot at startup and every 24 hours by default, with `LIBRARY_BACKUP_HOURS` controlling the interval. For a native installation, run `python -m library_app.workers.maintenance backup --directory backups --interval-hours 24` as a supervised background service, or schedule the same command without the interval for one backup per invocation.
+The Compose backup service takes an encrypted, integrity-checked SQLite snapshot at startup and every 24 hours by default. Set `LIBRARY_BACKUP_KEY` to a Fernet key, `LIBRARY_BACKUP_HOURS` for the interval, and `LIBRARY_BACKUP_RETENTION_DAYS` for retention. The backup service mirrors encrypted files to the `/offsite` volume; mount that volume to protected off-host storage in production. For a native installation, run `python -m library_app.workers.maintenance backup --directory backups --mirror-directory offsite --interval-hours 24` with `LIBRARY_BACKUP_KEY` set.
 
 ```sh
 docker compose -p library-school-a cp backup:/backup/. ./backups
-python -m library_app.workers.maintenance restore backups/library-TIMESTAMP.sqlite3 --destination instance/restore-test.db
+python -m library_app.workers.maintenance restore backups/library-TIMESTAMP.sqlite3.enc --destination instance/restore-test.db
 ```
 
 Point a separate test installation at the restored file and verify login, inventory, member records, and open loans. Keep a protected copy of backups outside the deployment host. Restore refuses to replace an existing database. To recover a Compose installation from a snapshot already in its backup volume, stop both services and restore into a new file.
