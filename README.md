@@ -120,6 +120,7 @@ To enable OpenID Connect, set `LIBRARY_OIDC_ISSUER`, `LIBRARY_OIDC_CLIENT_ID`, `
 
 - **Stocktaking** creates a shelf snapshot. Scan copies and reconcile discrepancies explicitly. The copy page can restore repaired or recovered copies.
 - **Fines** shows charges, recorded payments, waivers, and balances. Staff can record an offline payment and print its receipt from the loan. Administrators can waive the remaining balance or disable new fines for the institution.
+- Members can use **Pay online** on an outstanding fine when Stripe Checkout is configured. Set `LIBRARY_STRIPE_SECRET_KEY`, `LIBRARY_STRIPE_WEBHOOK_SECRET`, and `LIBRARY_PAYMENT_CURRENCY`, register `/payments/stripe/webhook` in Stripe, and keep webhook delivery enabled so settlement is confirmed server-side. The return page never marks a payment paid without provider verification.
 - **Acquisitions** records supplier and donor requests, partial deliveries, and actual costs. Receiving creates catalog copies with the supplied accession numbers.
 - **Semesters** issues one copy of a selected title per eligible student in a class and section, using the term end as the due date unless membership ends earlier. Collect copies from a scan list and export student clearance.
 

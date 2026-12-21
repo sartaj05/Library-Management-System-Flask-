@@ -630,10 +630,29 @@ def add_fine_penalty_policies(conn):
     conn.execute("ALTER TABLE borrowing ADD COLUMN fine_max_cents INTEGER NOT NULL DEFAULT 0")
 
 
+def add_online_payment_sessions(conn):
+    conn.execute("""
+        CREATE TABLE online_payment_sessions (
+            provider_session_id TEXT PRIMARY KEY,
+            borrow_id INTEGER NOT NULL REFERENCES borrowing(borrow_id),
+            member_id INTEGER NOT NULL REFERENCES members(member_id),
+            provider TEXT NOT NULL,
+            currency TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'paid', 'failed', 'expired')),
+            provider_payment_id TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("CREATE INDEX online_payment_sessions_by_member ON online_payment_sessions(member_id, created_at DESC)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions,
 )
 
 

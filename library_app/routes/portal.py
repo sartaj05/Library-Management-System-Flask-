@@ -14,6 +14,7 @@ from .members import eligibility_error, save_member
 from .reservations import refresh_title, refresh_waitlists
 from ..services.email_verification import create_member_email_token, verify_member_email
 from ..services.mailer import send_email
+from ..services.payments import PaymentProviderError, StripeCheckoutProvider
 
 portal = Blueprint("portal", __name__)
 
@@ -69,6 +70,105 @@ def dashboard():
         """, (g.member["member_id"],)).fetchall()
     return render_template("portal.html", loans=loans, balance=total, receipts=receipts, today=date.today().isoformat(),
                            eligible=not eligibility_error(g.member))
+
+
+def _complete_online_payment(conn, payment_session, provider_session):
+    if payment_session["status"] == "paid":
+        return True
+    if provider_session.get("payment_status") != "paid" or provider_session.get("status") not in (None, "complete"):
+        return False
+    if provider_session.get("amount_total") != payment_session["amount_cents"]:
+        raise PaymentProviderError("The payment amount does not match the outstanding fine.")
+    payment_intent = provider_session.get("payment_intent")
+    provider_payment_id = payment_intent if isinstance(payment_intent, str) else str(provider_session.get("id", ""))
+    system = conn.execute("SELECT user_id FROM users WHERE username = 'online-payments'").fetchone()
+    if system is None:
+        conn.execute("""
+            INSERT OR IGNORE INTO users (username, email, password_hash, role, active)
+            VALUES ('online-payments', 'online-payments@system.invalid', '!system-account', 'admin', 0)
+        """)
+        system = conn.execute("SELECT user_id FROM users WHERE username = 'online-payments'").fetchone()
+    if system is None:
+        raise PaymentProviderError("Online payment settlement is not initialized.")
+    submission = f"stripe:{payment_session['provider_session_id']}"
+    conn.execute("""
+        INSERT OR IGNORE INTO fine_payments (borrow_id, staff_id, amount_cents, method, reference, submission)
+        VALUES (?, ?, ?, 'card', ?, ?)
+    """, (payment_session["borrow_id"], system["user_id"], payment_session["amount_cents"], provider_payment_id[:100], submission))
+    conn.execute(
+        "UPDATE online_payment_sessions SET status = 'paid', provider_payment_id = ?, updated_at = CURRENT_TIMESTAMP WHERE provider_session_id = ?",
+        (provider_payment_id, payment_session["provider_session_id"]),
+    )
+    return True
+
+
+@portal.post("/member/payments/<int:borrow_id>/checkout")
+def online_payment(borrow_id):
+    try:
+        provider = StripeCheckoutProvider()
+    except PaymentProviderError as exc:
+        return render_template("portal-payment.html", error=str(exc)), 503
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        loan = conn.execute("""
+            SELECT l.borrow_id, l.book_id, b.title, f.balance_cents
+            FROM borrowing l LEFT JOIN books b USING (book_id) JOIN fine_balances f USING (borrow_id)
+            WHERE l.borrow_id = ? AND l.member_id = ? AND f.balance_cents > 0
+        """, (borrow_id, g.member["member_id"])).fetchone()
+    if loan is None:
+        abort(404)
+    try:
+        created = provider.create_checkout_session(
+            loan["balance_cents"], f"Library fine - {loan['title'] or loan['book_id']}",
+            url_for("portal.payment_return", provider_session_id="{CHECKOUT_SESSION_ID}", _external=True),
+            url_for("portal.dashboard", _external=True), borrow_id,
+        )
+    except PaymentProviderError as exc:
+        return render_template("portal-payment.html", error=str(exc)), 503
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute("""
+            INSERT INTO online_payment_sessions
+                (provider_session_id, borrow_id, member_id, provider, currency, amount_cents)
+            VALUES (?, ?, ?, 'stripe', ?, ?)
+        """, (created["id"], borrow_id, g.member["member_id"], provider.currency, loan["balance_cents"]))
+    return redirect(created["url"])
+
+
+@portal.get("/member/payments/checkout/return/<provider_session_id>")
+def payment_return(provider_session_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        payment_session = conn.execute(
+            "SELECT * FROM online_payment_sessions WHERE provider_session_id = ? AND member_id = ?",
+            (provider_session_id, g.member["member_id"]),
+        ).fetchone()
+    if payment_session is None:
+        abort(404)
+    try:
+        provider_session = StripeCheckoutProvider().retrieve_checkout_session(provider_session_id)
+        with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+            settled = _complete_online_payment(conn, payment_session, provider_session)
+    except PaymentProviderError as exc:
+        return render_template("portal-payment.html", error=str(exc)), 502
+    if not settled:
+        return render_template("portal-payment.html", error="Payment was not completed. Your fine remains outstanding."), 400
+    return redirect(url_for("portal.dashboard"))
+
+
+@portal.post("/payments/stripe/webhook")
+def stripe_webhook():
+    try:
+        event = StripeCheckoutProvider.verify_webhook(request.get_data(), request.headers.get("Stripe-Signature", ""))
+        if event.get("type") == "checkout.session.completed":
+            provider_session = event.get("data", {}).get("object", {})
+            provider_session_id = provider_session.get("id")
+            with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+                payment_session = conn.execute(
+                    "SELECT * FROM online_payment_sessions WHERE provider_session_id = ?", (provider_session_id,)
+                ).fetchone()
+                if payment_session:
+                    _complete_online_payment(conn, payment_session, provider_session)
+    except PaymentProviderError as exc:
+        return str(exc), 400
+    return "", 204
 
 
 @portal.route("/member/profile", methods=("GET", "POST"))

@@ -132,6 +132,37 @@ class LibraryTest(unittest.TestCase):
         with closing(connect_db(self.database)) as conn:
             self.assertEqual(conn.execute("SELECT charge_cents FROM latefee WHERE borrow_id = ?", (lost,)).fetchone()[0], 500)
 
+    def test_member_can_settle_fine_with_verified_online_checkout(self):
+        self.add_book_and_members()
+        self.post("/loan-policies", data={
+            "member_type": "general", "loan_days": 7, "loan_limit": 5,
+            "renewal_limit": 1, "daily_fee_cents": 100,
+        })
+        loan_id = self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001"}).json["borrow_id"]
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE borrowing SET due_date = date('now', 'localtime', '-1 day') WHERE borrow_id = ?", (loan_id,))
+        self.assertEqual(self.post("/return", json={"borrow_id": loan_id}).json["late_fee"], 1)
+        reader, csrf = self.member_client(1)
+        from unittest.mock import Mock
+        provider = Mock()
+        provider.currency = "inr"
+        provider.create_checkout_session.return_value = {"id": "cs_test", "url": "https://checkout.example.test/cs_test"}
+        provider.retrieve_checkout_session.return_value = {
+            "id": "cs_test", "status": "complete", "payment_status": "paid",
+            "amount_total": 100, "payment_intent": "pi_test",
+        }
+        with patch("library_app.routes.portal.StripeCheckoutProvider", return_value=provider):
+            checkout = reader.post(f"/member/payments/{loan_id}/checkout", data={"csrf_token": csrf})
+            self.assertEqual(checkout.status_code, 302)
+            self.assertIn("checkout.example.test", checkout.location)
+            settled = reader.get("/member/payments/checkout/return/cs_test")
+        self.assertEqual(settled.status_code, 302)
+        with closing(connect_db(self.database)) as conn:
+            fine = conn.execute("SELECT balance_cents FROM fine_balances WHERE borrow_id = ?", (loan_id,)).fetchone()
+            session = conn.execute("SELECT status, provider_payment_id FROM online_payment_sessions WHERE provider_session_id = 'cs_test'").fetchone()
+        self.assertEqual(fine["balance_cents"], 0)
+        self.assertEqual((session["status"], session["provider_payment_id"]), ("paid", "pi_test"))
+
     def test_csv_preview_and_atomic_confirm(self):
         file = (BytesIO(b"title,author\nNew Title,Author\n"), "books.csv")
         response = self.post("/imports", data={"kind": "books", "sheet": file})
