@@ -36,6 +36,7 @@ class ProductionConfig(BaseConfig):
     DEBUG = False
     TESTING = False
     SESSION_COOKIE_SECURE = True
+    FORCE_HTTPS_HEADERS = True
 
 
 CONFIG_CLASSES = {
