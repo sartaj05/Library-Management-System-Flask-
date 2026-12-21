@@ -1,3 +1,5 @@
+import hashlib
+import os
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -11,14 +13,15 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from ..database import connect_db, create_tables
 from ..security import LoginRateLimiter
 from ..security_mfa import new_secret, provisioning_uri, verify_totp
+from ..services.mailer import send_email
 
 staff = Blueprint("staff", __name__)
 ROLES = ("admin", "librarian")
 PERMISSIONS = ("circulation", "inventory", "finance", "reports")
 DEFAULT_PERMISSIONS = {"admin": set(PERMISSIONS), "librarian": {"circulation", "inventory"}}
 ADMIN_ENDPOINTS = {"remove_book"}
-PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "staff.mfa_verify", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics"}
-CSRF_EXEMPT_ENDPOINTS = {"staff.sign_in", "staff.mfa_verify"}
+PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "portal.sign_in", "staff.login", "staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics"}
+CSRF_EXEMPT_ENDPOINTS = {"staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset"}
 
 
 def staff_db():
@@ -36,6 +39,21 @@ def _utc_now():
 def _parse_utc(value):
     if not value:
         return None
+
+
+def _token_hash(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _expires(hours=24):
+    return (_utc_now() + timedelta(hours=hours)).isoformat()
+
+
+def _send_account_email(recipient, subject, body):
+    if not os.environ.get("LIBRARY_SMTP_HOST"):
+        return False
+    send_email(recipient, subject, body)
+    return True
     try:
         return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
     except ValueError:
@@ -277,6 +295,113 @@ def update_permissions(staff_id):
             ((staff_id, permission) for permission in sorted(permissions)),
         )
     return jsonify(message="Staff permissions updated.", permissions=sorted(permissions))
+
+
+@staff.post("/staff/invitations")
+@admin_required
+def create_invitation():
+    data = request.get_json(silent=True) or request.form
+    name = str(data.get("name", "")).strip()
+    email = str(data.get("email", "")).strip().lower()
+    role = str(data.get("role", "librarian"))
+    if not 1 <= len(name) <= 80 or not 3 <= len(email) <= 254 or "@" not in email or role not in ROLES:
+        return jsonify(message="Enter a valid name, email, and staff role."), 400
+    token = token_urlsafe(32)
+    with closing(staff_db()) as conn, conn:
+        conn.execute(
+            """INSERT INTO staff_invitations (token_hash, name, email, role, expires_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (_token_hash(token), name, email, role, _expires()),
+        )
+    link = url_for("staff.accept_invitation", token=token, _external=True)
+    delivered = _send_account_email(
+        email, "Library staff invitation",
+        f"You have been invited as a {role}. Complete setup here: {link}\nThis link expires in 24 hours.",
+    )
+    payload = {"message": "Invitation created.", "delivery": "email" if delivered else "manual"}
+    if not delivered:
+        payload["invite_url"] = link
+    return jsonify(**payload), 201
+
+
+@staff.route("/staff/invitations/<token>", methods=("GET", "POST"))
+def accept_invitation(token):
+    with closing(staff_db()) as conn:
+        invitation = conn.execute(
+            """SELECT * FROM staff_invitations
+               WHERE token_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP""",
+            (_token_hash(token),),
+        ).fetchone()
+    if invitation is None:
+        return jsonify(message="This invitation is invalid or expired."), 410
+    if request.method == "GET":
+        return jsonify(name=invitation["name"], email=invitation["email"], role=invitation["role"])
+    data = request.get_json(silent=True) or request.form
+    password = data.get("password", "")
+    if not isinstance(password, str) or not 12 <= len(password) <= 256:
+        return jsonify(message="Choose a password of 12 to 256 characters."), 400
+    try:
+        with closing(staff_db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            save_staff(conn, invitation["name"], invitation["email"], invitation["role"], password)
+            conn.execute("UPDATE staff_invitations SET used_at = CURRENT_TIMESTAMP WHERE token_hash = ?", (_token_hash(token),))
+    except (ValueError, sqlite3.IntegrityError) as exc:
+        return jsonify(message=str(exc) or "That email is already registered."), 409
+    return jsonify(message="Staff account activated. You can now sign in.")
+
+
+@staff.post("/staff/password-reset")
+def request_password_reset():
+    data = request.get_json(silent=True) or request.form
+    email = str(data.get("email", "")).strip().lower()
+    token = token_urlsafe(32)
+    with closing(staff_db()) as conn, conn:
+        user = conn.execute("SELECT user_id FROM users WHERE email = ? COLLATE NOCASE AND active = 1", (email,)).fetchone()
+        if user:
+            conn.execute(
+                "INSERT INTO staff_password_resets (token_hash, staff_id, expires_at) VALUES (?, ?, ?)",
+                (_token_hash(token), user["user_id"], _expires(1)),
+            )
+    if user:
+        link = url_for("staff.complete_password_reset", token=token, _external=True)
+        _send_account_email(email, "Library staff password reset", f"Reset your password here: {link}\nThis link expires in one hour.")
+    response = {"message": "If that account exists, password reset instructions have been sent."}
+    if user and current_app.testing:
+        response["reset_url"] = url_for("staff.complete_password_reset", token=token, _external=True)
+    return jsonify(**response)
+
+
+@staff.post("/staff/password-reset/<token>")
+def complete_password_reset(token):
+    data = request.get_json(silent=True) or request.form
+    password = data.get("password", "")
+    if not isinstance(password, str) or not 12 <= len(password) <= 256:
+        return jsonify(message="Choose a password of 12 to 256 characters."), 400
+    with closing(staff_db()) as conn, conn:
+        reset = conn.execute(
+            """SELECT * FROM staff_password_resets
+               WHERE token_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP""",
+            (_token_hash(token),),
+        ).fetchone()
+        if reset is None:
+            return jsonify(message="This password reset link is invalid or expired."), 410
+        conn.execute(
+            """UPDATE users SET password_hash = ?, session_version = session_version + 1,
+                      failed_login_count = 0, locked_until = NULL WHERE user_id = ?""",
+            (generate_password_hash(password), reset["staff_id"]),
+        )
+        conn.execute("UPDATE staff_password_resets SET used_at = CURRENT_TIMESTAMP WHERE token_hash = ?", (_token_hash(token),))
+    return jsonify(message="Password reset complete. All previous sessions were revoked.")
+
+
+@staff.post("/staff/<int:staff_id>/revoke-sessions")
+@admin_required
+def revoke_sessions(staff_id):
+    with closing(staff_db()) as conn, conn:
+        changed = conn.execute("UPDATE users SET session_version = session_version + 1 WHERE user_id = ?", (staff_id,))
+    if not changed.rowcount:
+        return jsonify(message="Staff account not found."), 404
+    return jsonify(message="All sessions for this staff account were revoked.")
 
 
 @staff.post("/logout")
