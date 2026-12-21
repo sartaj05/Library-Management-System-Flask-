@@ -8,7 +8,7 @@
 </head>
 <body>
     {% include "staff_nav.html" %}
-    <main class="container py-3">
+    <main id="main-content" class="container py-3" tabindex="-1">
         <a href="{{ url_for('stock.sessions') }}">All stocktakes</a>
         <h1>{{ count.name }}</h1>
         <p>{{ count.branch }} ? {{ count.shelf or "All shelves" }} ? {{ "Closed" if count.closed_at else "Open" }}</p>

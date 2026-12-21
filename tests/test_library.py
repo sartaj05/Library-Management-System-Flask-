@@ -332,6 +332,8 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn('aria-controls="staff-nav-links"', page.text)
         self.assertIn('data-staff-nav-toggle', page.text)
+        self.assertIn('href="#main-content"', page.text)
+        self.assertIn('id="main-content"', page.text)
         self.assertIn("staff-nav.css", page.text)
         self.assertIn("staff-nav.js", page.text)
 

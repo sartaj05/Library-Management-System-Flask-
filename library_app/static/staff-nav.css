@@ -4,6 +4,31 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, .06);
 }
 
+.skip-link {
+  position: absolute;
+  left: .75rem;
+  top: -4rem;
+  z-index: 1000;
+  background: #fff;
+  border: 2px solid #123b55;
+  border-radius: .25rem;
+  color: #123b55;
+  padding: .5rem .75rem;
+}
+
+.skip-link:focus {
+  top: .5rem;
+}
+
+*:focus-visible {
+  outline: 3px solid #ffbf47;
+  outline-offset: 2px;
+}
+
+#main-content {
+  scroll-margin-top: 1rem;
+}
+
 .staff-nav-bar {
   min-height: 3.25rem;
   display: flex;

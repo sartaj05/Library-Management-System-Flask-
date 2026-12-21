@@ -8,7 +8,7 @@
 </head>
 <body>
     {% include "staff_nav.html" %}
-    <main class="container py-3">
+    <main id="main-content" class="container py-3" tabindex="-1">
         <a href="{{ url_for('reports.overview') }}">Reports</a>
         <h1>Scheduled reports</h1>
         {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}

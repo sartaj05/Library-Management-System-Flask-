@@ -8,7 +8,7 @@
 </head>
 <body>
     {% include "staff_nav.html" %}
-    <main class="container py-3">
+    <main id="main-content" class="container py-3" tabindex="-1">
         <a href="{{ url_for('semesters.overview') }}">Semesters</a>
         <h1>{{ term.name }}</h1>
         <p>{{ term.starts_on }} to {{ term.ends_on }} ? <a href="{{ url_for('semesters.clearance', semester_id=term.semester_id) }}">Student clearance list</a></p>

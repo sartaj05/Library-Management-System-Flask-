@@ -8,7 +8,7 @@
 </head>
 <body>
     {% include "staff_nav.html" %}
-    <main class="container py-3">
+    <main id="main-content" class="container py-3" tabindex="-1">
         <h1>School integration</h1>
         <h2>Student and staff roster</h2>
         <p>Required columns are institution_id, name, and member_type. Optional columns are email, class_name, section, department, expires_on, and active. Use student or staff for type, and 0 or 1 for active. Records missing from an upload are kept.</p>

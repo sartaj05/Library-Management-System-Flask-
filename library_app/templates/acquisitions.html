@@ -8,7 +8,7 @@
 </head>
 <body>
     {% include "staff_nav.html" %}
-    <main class="container py-3">
+    <main id="main-content" class="container py-3" tabindex="-1">
         <h1>Purchases and donations</h1>
         <details class="mb-4"><summary>Add a supplier or donor</summary>
             <form method="post" action="{{ url_for('acquisitions.add_source') }}" class="mt-2">

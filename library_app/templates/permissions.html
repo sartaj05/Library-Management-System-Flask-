@@ -8,7 +8,7 @@
 </head>
 <body>
     {% include "staff_nav.html" %}
-    <main class="container py-3">
+    <main id="main-content" class="container py-3" tabindex="-1">
         <a href="{{ url_for('staff.accounts') }}">Staff accounts</a>
         <h1>Staff permissions</h1>
         <p>Administrators always have every permission. For a librarian, no saved branch rows means access to all branches; save selected branches to restrict access.</p>

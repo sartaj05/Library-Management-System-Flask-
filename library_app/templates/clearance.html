@@ -8,7 +8,7 @@
 </head>
 <body>
     {% include "staff_nav.html" %}
-    <main class="container py-3">
+    <main id="main-content" class="container py-3" tabindex="-1">
         <a href="{{ url_for('semesters.details', semester_id=term.semester_id) }}">Semester textbooks</a>
         <h1>{{ term.name }} student clearance</h1>
         <p>Clearance checks outstanding semester copies and all library fine balances for the student.</p>
