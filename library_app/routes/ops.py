@@ -8,6 +8,7 @@ from flask import Blueprint, current_app, jsonify, make_response
 from ..database import MIGRATIONS, connect_db
 from ..repositories.library import schema_version
 from ..queue import queue_status
+from ..services.preflight import run_preflight
 
 ops = Blueprint("ops", __name__)
 
@@ -43,4 +44,10 @@ def metrics():
 @ops.get("/queuez")
 def queuez():
     return jsonify(queue=queue_status()), 200
+
+
+@ops.get("/preflight")
+def preflight():
+    result = run_preflight(current_app.config)
+    return jsonify(result), 200 if result["status"] == "ready" else 503
 

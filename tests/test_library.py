@@ -513,6 +513,14 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual(mapped_role({"groups": ["library-admin"]}), "admin")
             self.assertIsNone(mapped_role({"groups": ["unknown"]}))
 
+    def test_deployment_preflight_reports_ready_and_production_failures(self):
+        self.assertEqual(self.client.get("/preflight").status_code, 200)
+        from library_app.services.preflight import run_preflight
+        result = run_preflight({**app.config, "ENVIRONMENT": "production", "SECRET_KEY": "short", "SESSION_COOKIE_SECURE": False, "WEBAUTHN_ORIGIN": "http://localhost:8000"})
+        self.assertEqual(result["status"], "not_ready")
+        failed = {item["name"] for item in result["checks"] if not item["ok"]}
+        self.assertTrue({"secret_key", "secure_cookie", "backup_key", "webauthn_origin"}.issubset(failed))
+
     def test_online_catalog_shows_public_metadata_and_shelf_only(self):
         self.add_book_and_members()
         self.assertEqual(self.post("/books/1/metadata", data={"isbn": "978-0-14-032872-1", "subject": "Science"}).status_code, 302)

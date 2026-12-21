@@ -118,6 +118,8 @@ Large report downloads can be queued from the Reports page. Run `python -m libra
 
 Set `LIBRARY_REDIS_URL=redis://localhost:6379/0` to publish export jobs to Redis. The worker consumes Redis job IDs and still falls back to the durable SQLite/PostgreSQL queue if Redis is unavailable. Check `/queuez` for queue connectivity; `docker compose up` includes a Redis service and a continuously running export worker.
 
+Before launch, run `python -m library_app.workers.preflight --json`. It checks database migrations, production secret and HTTPS requirements, backup encryption, OIDC completeness, WebAuthn origin, and optional Redis availability. The same non-mutating result is available at `/preflight`; it returns HTTP 503 when blocking production checks fail.
+
 SSO role mapping reads the claim named by `LIBRARY_OIDC_ROLE_CLAIM` and maps values using the JSON object in `LIBRARY_OIDC_ROLE_MAP`, for example `{"library-admin":"admin","library-staff":"librarian"}`. Passkeys use the WebAuthn standard and require `LIBRARY_WEBAUTHN_RP_ID` and `LIBRARY_WEBAUTHN_ORIGIN` to match the production hostname. Unexpected server exceptions are persisted under **Alerts** with request IDs so administrators can acknowledge incidents.
 
 ## School or college integration
