@@ -523,6 +523,10 @@ dd {
 }
 
 @media (max-width: 767.98px) {
+  body {
+    overflow-x: hidden;
+  }
+
   .container,
   main.container {
     width: min(calc(100% - 32px), 1180px);
@@ -540,6 +544,68 @@ dd {
   .table th,
   .table td {
     padding: 12px;
+  }
+
+  .form-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .form-row > [class*="col"] {
+    min-width: 0;
+  }
+
+  .card-body {
+    padding: 18px;
+  }
+
+  .alert {
+    overflow-wrap: anywhere;
+  }
+
+  .table-responsive {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table-responsive .table {
+    min-width: 620px;
+  }
+
+  dl {
+    grid-template-columns: 1fr;
+  }
+
+  dt,
+  dd {
+    border-bottom: 0;
+  }
+
+  dd {
+    padding-top: 0;
+  }
+
+  .chart-container {
+    width: 100% !important;
+    padding: 12px;
+  }
+
+  .chart-canvas {
+    height: 230px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 980px) {
+  .form-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form-row > [class*="col"] {
+    min-width: 0;
   }
 }
 

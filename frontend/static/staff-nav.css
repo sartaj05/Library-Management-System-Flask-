@@ -296,6 +296,20 @@
   }
 }
 
+@media (max-width: 420px) {
+  .staff-nav-items {
+    grid-template-columns: 1fr;
+  }
+
+  .staff-nav-account {
+    flex-wrap: wrap;
+  }
+
+  .staff-sign-out {
+    margin-left: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .staff-nav-links {
     transition: none;
