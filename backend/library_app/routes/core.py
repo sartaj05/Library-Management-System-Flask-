@@ -6,7 +6,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from io import BytesIO
 
-from flask import Blueprint, current_app, g, jsonify, render_template, request, send_file
+from flask import Blueprint, current_app, g, jsonify, render_template, request, send_file, url_for
 from matplotlib.figure import Figure
 
 from ..api.responses import success
@@ -113,6 +113,59 @@ def index():
                    "reservations": {row["status"]: row["count"] for row in reservation_counts}},
         recent_activity=recent_activity,
     )
+
+
+@core.get("/api/global-search")
+def global_search():
+    """Search staff-visible records for the command palette."""
+    query = request.args.get("q", "").strip()[:80]
+    if len(query) < 2:
+        return jsonify(query=query, results=[])
+
+    pattern = f"%{query}%"
+    with closing(get_db_connection()) as conn:
+        books = conn.execute(
+            """SELECT book_id, title, author, isbn, subject
+               FROM books
+               WHERE title LIKE ? COLLATE NOCASE
+                  OR author LIKE ? COLLATE NOCASE
+                  OR isbn LIKE ? COLLATE NOCASE
+                  OR subject LIKE ? COLLATE NOCASE
+               ORDER BY title COLLATE NOCASE, book_id
+               LIMIT 6""",
+            (pattern, pattern, pattern, pattern),
+        ).fetchall()
+        members = conn.execute(
+            """SELECT member_id, name, email, institution_id
+               FROM members
+               WHERE name LIKE ? COLLATE NOCASE
+                  OR email LIKE ? COLLATE NOCASE
+                  OR institution_id LIKE ? COLLATE NOCASE
+                  OR CAST(member_id AS TEXT) LIKE ?
+               ORDER BY name COLLATE NOCASE, member_id
+               LIMIT 6""",
+            (pattern, pattern, pattern, pattern),
+        ).fetchall()
+
+    results = [
+        {
+            "kind": "book",
+            "title": row["title"],
+            "detail": "Book · " + row["author"] + (f" · ISBN {row['isbn']}" if row["isbn"] else ""),
+            "url": url_for("catalog.availability", book_id=row["book_id"]),
+        }
+        for row in books
+    ]
+    results.extend(
+        {
+            "kind": "member",
+            "title": row["name"],
+            "detail": "Member #{} · {}".format(row["member_id"], row["email"] or "No email"),
+            "url": url_for("member_profiles.edit", member_id=row["member_id"]),
+        }
+        for row in members
+    )
+    return jsonify(query=query, results=results)
 
 
 def dashboard_analytics_data(conn):

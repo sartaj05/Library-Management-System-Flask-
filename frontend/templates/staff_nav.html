@@ -1,5 +1,6 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='staff-nav.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='command-palette.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='confirm.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='accessibility.css') }}">
 <script src="{{ url_for('static', filename='theme.js') }}"></script>
@@ -13,6 +14,7 @@
             <span class="staff-nav-brand-copy"><strong>{{ branding.name }}</strong><small>STAFF PORTAL</small></span>
         </a>
         <div class="staff-nav-actions">
+            <button class="command-palette-trigger" type="button" data-command-open aria-haspopup="dialog" aria-controls="command-palette" aria-keyshortcuts="Control+K Meta+K"><span aria-hidden="true">&#x2315;</span><span>Search</span><kbd>Ctrl K</kbd></button>
             <span class="pwa-status" data-pwa-status role="status" aria-live="polite">Online</span>
             <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark</span></button>
             <a class="staff-nav-catalog" href="{{ url_for('catalog.search') }}"><span aria-hidden="true">↗</span> Online catalog</a>
@@ -76,7 +78,25 @@
         </div>
     </div>
 </nav>
+<div class="command-palette" id="command-palette" data-command-palette hidden>
+    <div class="command-palette-dialog" role="dialog" aria-modal="true" aria-labelledby="command-palette-title" aria-describedby="command-palette-help">
+        <div class="command-palette-heading">
+            <div><span class="command-palette-kicker">Workspace search</span><h2 id="command-palette-title">Jump anywhere</h2></div>
+            <button class="command-palette-close" type="button" data-command-close aria-label="Close search">&times;</button>
+        </div>
+        <label class="sr-only" for="command-palette-input">Search titles, members, and workspace pages</label>
+        <div class="command-palette-input-wrap">
+            <span aria-hidden="true">&#x2315;</span>
+            <input id="command-palette-input" type="search" data-command-input autocomplete="off" spellcheck="false" placeholder="Search titles, members, or pages">
+            <kbd>Esc</kbd>
+        </div>
+        <p class="command-palette-help" id="command-palette-help">Use arrow keys to move, Enter to open, or press Esc to close.</p>
+        <div class="command-palette-results" data-command-results role="listbox" aria-label="Quick actions and search results" aria-live="polite"></div>
+        <div class="command-palette-footer"><span>Searches books and members</span><span><kbd>Ctrl</kbd><kbd>K</kbd> to reopen</span></div>
+    </div>
+</div>
 <script src="{{ url_for('static', filename='staff-nav.js') }}" defer></script>
+<script src="{{ url_for('static', filename='command-palette.js') }}" defer></script>
 <script src="{{ url_for('static', filename='loading.js') }}" defer></script>
 <script src="{{ url_for('static', filename='validation.js') }}" defer></script>
 <script src="{{ url_for('static', filename='confirm.js') }}" defer></script>

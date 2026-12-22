@@ -422,6 +422,31 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("West campus", page.text)
         self.assertIn('data-branch-id="1"', page.text)
 
+    def test_global_search_command_palette_is_staff_scoped(self):
+        visitor = app.test_client()
+        self.assertEqual(visitor.get("/api/global-search?q=sample").status_code, 401)
+        self.add_book_and_members()
+
+        short_query = self.client.get("/api/global-search?q=s")
+        self.assertEqual(short_query.status_code, 200)
+        self.assertEqual(short_query.json["results"], [])
+
+        book_results = self.client.get("/api/global-search?q=sample")
+        self.assertEqual(book_results.status_code, 200)
+        self.assertEqual(book_results.json["results"][0]["kind"], "book")
+        self.assertIn("/catalog/availability/1", book_results.json["results"][0]["url"])
+
+        member_results = self.client.get("/api/global-search?q=one")
+        self.assertEqual(member_results.status_code, 200)
+        self.assertEqual(member_results.json["results"][0]["kind"], "member")
+        self.assertIn("/members/1/edit", member_results.json["results"][0]["url"])
+
+        dashboard = self.client.get("/index")
+        self.assertIn('data-command-open', dashboard.text)
+        self.assertIn('id="command-palette"', dashboard.text)
+        self.assertIn("command-palette.css", dashboard.text)
+        self.assertIn("command-palette.js", dashboard.text)
+
     def test_dashboard_analytics_returns_chart_data(self):
         self.add_book_and_members()
         self.assertEqual(self.post("/borrow", json={"member_id": 1, "book_id": 1}).status_code, 201)

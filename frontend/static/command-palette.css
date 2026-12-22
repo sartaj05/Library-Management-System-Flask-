@@ -1,0 +1,292 @@
+.command-palette-trigger {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 9px;
+  color: rgba(255, 255, 255, .84);
+  background: rgba(255, 255, 255, .08);
+  font-size: .72rem;
+  font-weight: 750;
+}
+
+.command-palette-trigger > span:first-child {
+  color: var(--library-accent, #ffbf47);
+  font-size: 1.08rem;
+  line-height: 1;
+}
+
+.command-palette-trigger:hover {
+  border-color: var(--library-accent, #ffbf47);
+  color: #fff;
+  background: rgba(255, 255, 255, .15);
+}
+
+.command-palette kbd {
+  padding: 3px 6px;
+  border: 1px solid var(--app-border, #dfe7ef);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  color: var(--app-muted, #6b7b8c);
+  background: var(--app-canvas, #f4f7fb);
+  font-size: .62rem;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.command-palette-trigger kbd {
+  border-color: rgba(255, 255, 255, .24);
+  color: rgba(255, 255, 255, .62);
+  background: rgba(0, 0, 0, .12);
+}
+
+.command-palette[hidden] {
+  display: none;
+}
+
+.command-palette {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: start center;
+  padding: min(13vh, 112px) 20px 24px;
+  background: rgba(6, 18, 30, .58);
+  backdrop-filter: blur(7px);
+}
+
+.command-palette-dialog {
+  width: min(700px, 100%);
+  max-height: min(720px, calc(100vh - 48px));
+  overflow: hidden;
+  border: 1px solid var(--app-border, #dfe7ef);
+  border-radius: 18px;
+  color: var(--app-ink, #10283f);
+  background: var(--app-surface, #fff);
+  box-shadow: 0 28px 80px rgba(7, 24, 40, .3);
+}
+
+.command-palette-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 24px 16px;
+}
+
+.command-palette-kicker {
+  color: var(--app-primary, #245b7a);
+  font-size: .62rem;
+  font-weight: 850;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.command-palette-heading h2 {
+  margin: 4px 0 0;
+  font-size: 1.3rem;
+  letter-spacing: -.03em;
+}
+
+.command-palette-close {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--app-border, #dfe7ef);
+  border-radius: 9px;
+  color: var(--app-muted, #6b7b8c);
+  background: transparent;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.command-palette-close:hover {
+  color: var(--app-ink, #10283f);
+  background: var(--app-canvas, #f4f7fb);
+}
+
+.command-palette-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0 24px;
+  padding: 0 13px;
+  border: 1px solid var(--app-border, #dfe7ef);
+  border-radius: 12px;
+  background: var(--app-canvas, #f4f7fb);
+}
+
+.command-palette-input-wrap > span {
+  color: var(--app-primary, #245b7a);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.command-palette-input-wrap input {
+  min-width: 0;
+  flex: 1;
+  min-height: 50px;
+  padding: 10px 0;
+  border: 0;
+  outline: 0;
+  color: var(--app-ink, #10283f);
+  background: transparent;
+  box-shadow: none;
+}
+
+.command-palette-input-wrap input:focus {
+  box-shadow: none;
+}
+
+.command-palette-help {
+  margin: 10px 24px 14px;
+  color: var(--app-muted, #6b7b8c);
+  font-size: .7rem;
+}
+
+.command-palette-results {
+  min-height: 110px;
+  max-height: 390px;
+  overflow: auto;
+  padding: 0 10px 10px;
+  border-top: 1px solid var(--app-border, #dfe7ef);
+}
+
+.command-palette-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 5px;
+  padding: 10px 13px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  color: var(--app-ink, #10283f);
+  text-decoration: none;
+}
+
+.command-palette-result:hover,
+.command-palette-result:focus-visible,
+.command-palette-result.is-active {
+  border-color: color-mix(in srgb, var(--app-primary, #245b7a) 24%, transparent);
+  color: var(--app-ink, #10283f);
+  background: color-mix(in srgb, var(--app-primary, #245b7a) 8%, transparent);
+  text-decoration: none;
+}
+
+.command-palette-result-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--app-primary, #245b7a);
+  background: color-mix(in srgb, var(--app-primary, #245b7a) 11%, transparent);
+  font-size: .72rem;
+  font-weight: 850;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.command-palette-result-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.command-palette-result-copy strong,
+.command-palette-result-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-result-copy strong {
+  font-size: .8rem;
+}
+
+.command-palette-result-copy small {
+  color: var(--app-muted, #6b7b8c);
+  font-size: .68rem;
+}
+
+.command-palette-empty {
+  display: grid;
+  min-height: 100px;
+  place-items: center;
+  padding: 18px;
+  color: var(--app-muted, #6b7b8c);
+  font-size: .78rem;
+  text-align: center;
+}
+
+.command-palette-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--app-border, #dfe7ef);
+  color: var(--app-muted, #6b7b8c);
+  background: var(--app-canvas, #f4f7fb);
+  font-size: .65rem;
+}
+
+.command-palette-footer span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+html.command-palette-open,
+html.command-palette-open body {
+  overflow: hidden;
+}
+
+@media (max-width: 767.98px) {
+  .command-palette-trigger > span:nth-child(2),
+  .command-palette-trigger kbd {
+    display: none;
+  }
+
+  .command-palette-trigger {
+    width: 36px;
+    justify-content: center;
+    padding: 7px;
+  }
+
+  .command-palette {
+    padding: 12px;
+  }
+
+  .command-palette-dialog {
+    max-height: calc(100vh - 24px);
+    border-radius: 15px;
+  }
+
+  .command-palette-heading,
+  .command-palette-footer {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .command-palette-input-wrap {
+    margin-right: 16px;
+    margin-left: 16px;
+  }
+
+  .command-palette-help {
+    margin-right: 16px;
+    margin-left: 16px;
+  }
+
+  .command-palette-footer {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .command-palette {
+    backdrop-filter: none;
+  }
+}
