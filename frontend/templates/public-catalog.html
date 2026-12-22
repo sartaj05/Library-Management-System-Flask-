@@ -100,12 +100,13 @@
                             {% if book.cover_url %}<img src="{{ book.cover_url }}" alt="Cover for {{ book.title }}" loading="lazy" onerror="this.hidden=true; this.nextElementSibling.hidden=false"><span class="book-cover-fallback" aria-hidden="true" hidden>{{ book.title[:1]|upper }}</span>{% else %}<span class="book-cover-fallback" aria-hidden="true">{{ book.title[:1]|upper }}</span>{% endif %}
                         </div>
                         <div class="book-card-content">
-                            <div class="book-card-topline"><span class="book-type">Book</span><span class="book-availability-state {% if book.available %}is-available{% endif %}"><i aria-hidden="true"></i>{{ "Available now" if book.available else "On loan" }}</span></div>
+                            <div class="book-card-topline"><span class="book-type">{{ "eBook + print" if book.digital_id else "Print book" }}</span><span class="book-availability-state {% if book.available %}is-available{% endif %}"><i aria-hidden="true"></i>{{ "Available now" if book.available else "On loan" }}</span></div>
                             <h3>{{ book.title }}</h3>
                             <p class="book-author">{{ book.author }}</p>
                             <div class="book-card-tags">
                                 {% if book.subject %}<span>{{ book.subject }}</span>{% endif %}
                                 {% if book.isbn %}<span>ISBN {{ book.isbn }}</span>{% endif %}
+                                {% if book.digital_id %}<span>Digital {{ book.digital_format|upper }}</span>{% endif %}
                             </div>
                             <div class="book-card-footer">
                                 {% if session.get('member_id') %}
@@ -115,6 +116,7 @@
                                 </form>
                                 {% endif %}
                                 {% if session.get('member_id') and book.available %}<a class="catalog-self-checkout" href="{{ url_for('portal.self_checkout', book_id=book.book_id, branch_id=selected) }}">Self-checkout</a>{% endif %}
+                                {% if book.digital_id and session.get('member_id') %}<a class="catalog-self-checkout" href="{{ url_for('portal.open_ebook', digital_id=book.digital_id) }}">Read online</a>{% elif book.digital_id %}<a class="catalog-self-checkout" href="{{ url_for('portal.sign_in') }}">Sign in to read</a>{% endif %}
                                 <a class="catalog-availability-link" href="{{ url_for('catalog.availability', book_id=book.book_id) }}">By branch</a>
                                 <div><strong class="book-availability">{{ (book.available ~ " available") if book.available else "Currently unavailable" }}</strong>{% if book.shelves %}<small class="book-shelf">Location {{ book.shelves }}</small>{% else %}<small class="book-shelf">Ask the library for location</small>{% endif %}</div>
                                 <a href="{{ url_for('portal.reserve', book_id=book.book_id, branch_id=selected) }}">Reserve <span aria-hidden="true">→</span></a>

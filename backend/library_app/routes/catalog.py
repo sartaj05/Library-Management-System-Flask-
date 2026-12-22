@@ -1,6 +1,7 @@
 import re
 import sqlite3
 from contextlib import closing
+from urllib.parse import urlparse
 
 from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, session, url_for
 
@@ -67,7 +68,12 @@ def insert_copy(conn, book_id, accession, shelf, branch_id=1):
 def copies(book_id):
     error = None
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
-        book = conn.execute("SELECT book_id, title, author, isbn, subject, cover_url, metadata_source, metadata_checked_at FROM books WHERE book_id = ?", (book_id,)).fetchone()
+        book = conn.execute("""
+            SELECT b.book_id, b.title, b.author, b.isbn, b.subject, b.cover_url, b.metadata_source, b.metadata_checked_at,
+                   d.digital_id, d.format AS digital_format, d.resource_url, d.active AS digital_active
+            FROM books b LEFT JOIN digital_editions d USING (book_id)
+            WHERE b.book_id = ?
+        """, (book_id,)).fetchone()
         if book is None:
             abort(404)
         if request.method == "POST":
@@ -182,11 +188,13 @@ def search():
         )
         sql = f"""
             SELECT b.book_id, b.title, b.author, b.isbn, b.subject, b.cover_url,
+                   MAX(d.digital_id) AS digital_id, MAX(d.format) AS digital_format,
                    COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) AS available,
                    {shelf_expression} AS shelves
             FROM books b JOIN book_copies c USING (book_id)
             JOIN branches br ON br.branch_id = c.branch_id
             LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
+            LEFT JOIN digital_editions d ON d.book_id = b.book_id AND d.active = 1
             LEFT JOIN reservations r ON r.copy_id = c.copy_id AND r.status = 'ready' AND r.expires_at > CURRENT_TIMESTAMP
             WHERE c.status <> 'withdrawn' AND (? IS NULL OR c.branch_id = ?) AND (
                 ? = '' OR INSTR({fold}(b.title), ?) > 0 OR INSTR({fold}(b.author), ?) > 0
@@ -260,6 +268,32 @@ def availability(book_id):
             GROUP BY br.branch_id ORDER BY br.name COLLATE NOCASE
         """, (book_id,)).fetchall()
     return render_template("catalog-availability.html", book=book, branches=branches)
+
+
+@catalog.post("/books/<int:book_id>/digital")
+@admin_required
+def save_digital_edition(book_id):
+    format_name = request.form.get("format", "").strip().lower()
+    resource_url = request.form.get("resource_url", "").strip()
+    active = 1 if request.form.get("active") == "on" else 0
+    parsed = urlparse(resource_url)
+    valid_url = (
+        (resource_url.startswith("/") and not resource_url.startswith("//"))
+        or (parsed.scheme in ("http", "https") and bool(parsed.netloc))
+    )
+    if format_name not in ("pdf", "epub", "link") or not 1 <= len(resource_url) <= 2048 or not valid_url:
+        abort(400, "Choose PDF, ePub, or link and enter a valid HTTPS or local resource URL.")
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        if not conn.execute("SELECT 1 FROM books WHERE book_id = ?", (book_id,)).fetchone():
+            abort(404)
+        conn.execute("""
+            INSERT INTO digital_editions (book_id, format, resource_url, active, created_by)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(book_id) DO UPDATE SET format = excluded.format,
+                resource_url = excluded.resource_url, active = excluded.active,
+                updated_at = CURRENT_TIMESTAMP
+        """, (book_id, format_name, resource_url, active, g.staff["user_id"]))
+    return redirect(url_for("catalog.copies", book_id=book_id))
 
 
 @catalog.post("/books/<int:book_id>/metadata")

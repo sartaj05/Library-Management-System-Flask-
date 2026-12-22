@@ -26,6 +26,19 @@
             <div class="col-auto mb-2"><button class="btn btn-outline-secondary" {% if not book.isbn %}disabled{% endif %}>Look up ISBN metadata and cover</button></div>
             {% if book.metadata_source %}<small class="col-form-label text-muted">Last source: {{ book.metadata_source }}</small>{% endif %}
         </form>
+        {% if g.staff.role == "admin" %}
+        <section class="card card-body mb-4" aria-labelledby="digital-edition-heading">
+            <h2 id="digital-edition-heading">Digital edition</h2>
+            <p class="text-muted">Attach a secure PDF, ePub, or reading link. Members must sign in before access is logged and redirected.</p>
+            <form method="post" action="{{ url_for('catalog.save_digital_edition', book_id=book.book_id) }}" class="form-row align-items-end">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="col">Format<select name="format" class="form-control" required><option value="pdf"{% if book.digital_format == "pdf" %} selected{% endif %}>PDF</option><option value="epub"{% if book.digital_format == "epub" %} selected{% endif %}>ePub</option><option value="link"{% if book.digital_format == "link" %} selected{% endif %}>Reading link</option></select></label>
+                <label class="col">Resource URL<input name="resource_url" class="form-control" value="{{ book.resource_url or '' }}" maxlength="2048" placeholder="https://... or /static/ebooks/..." required></label>
+                <label class="form-check mb-2"><input type="checkbox" name="active" class="form-check-input"{% if not book.digital_id or book.digital_active %} checked{% endif %}> Active</label>
+                <div class="col-auto mb-2"><button class="btn btn-outline-primary">Save digital edition</button></div>
+            </form>
+        </section>
+        {% endif %}
         <form method="post" class="form-row align-items-end mb-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label class="col">Accession number<input name="accession" class="form-control" maxlength="64" required></label>

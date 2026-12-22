@@ -1100,6 +1100,26 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(staff_feed.status_code, 200)
         self.assertIn("BOOK-1-001", feed.text)
 
+    def test_digital_edition_is_visible_and_member_access_is_audited(self):
+        self.add_book_and_members()
+        saved = self.post("/books/1/digital", data={
+            "format": "epub", "resource_url": "/static/ebooks/sample.epub", "active": "on",
+        })
+        self.assertEqual(saved.status_code, 302)
+        self.assertIn("Digital edition", self.client.get("/books/1/copies").text)
+        catalog = self.client.get("/catalog")
+        self.assertIn("eBook + print", catalog.text)
+        self.assertIn("Digital EPUB", catalog.text)
+        reader, _ = self.member_client(1)
+        opened = reader.get("/member/ebooks/1")
+        self.assertEqual(opened.status_code, 302)
+        self.assertEqual(opened.location, "/static/ebooks/sample.epub")
+        with closing(connect_db(self.database)) as conn:
+            event = conn.execute(
+                "SELECT digital_id, member_id FROM ebook_access_events ORDER BY event_id DESC LIMIT 1"
+            ).fetchone()
+        self.assertEqual((event["digital_id"], event["member_id"]), (1, 1))
+
     def test_reports_filter_by_date_group_and_keep_excel_cells_literal(self):
         self.add_book_and_members()
         self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001"})

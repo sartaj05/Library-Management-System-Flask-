@@ -719,6 +719,24 @@ def reservation_calendar_feed():
     )
 
 
+@portal.get("/member/ebooks/<int:digital_id>")
+def open_ebook(digital_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        edition = conn.execute("""
+            SELECT d.digital_id, d.resource_url, d.format, b.title
+            FROM digital_editions d JOIN books b USING (book_id)
+            WHERE d.digital_id = ? AND d.active = 1
+        """, (digital_id,)).fetchone()
+        if edition is None:
+            abort(404)
+        conn.execute(
+            """INSERT INTO ebook_access_events (digital_id, member_id, ip_address, user_agent)
+               VALUES (?, ?, ?, ?)""",
+            (digital_id, g.member["member_id"], request.remote_addr or "", request.user_agent.string[:500]),
+        )
+    return redirect(edition["resource_url"])
+
+
 @portal.route("/member/reserve/<int:book_id>", methods=("GET", "POST"))
 def reserve(book_id):
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
