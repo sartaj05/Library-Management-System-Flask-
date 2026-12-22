@@ -507,6 +507,29 @@ class LibraryTest(unittest.TestCase):
         with closing(connect_db(self.database)) as conn:
             self.assertIsNotNone(conn.execute("SELECT acknowledged_at FROM system_alerts WHERE alert_id = ?", (alert_id,)).fetchone()[0])
 
+    def test_staff_mfa_management_enables_and_disables_totp(self):
+        self.assertEqual(self.client.get("/staff/mfa").status_code, 200)
+        setup = self.client.get("/staff/mfa/setup")
+        self.assertEqual(setup.status_code, 200)
+        from backend.library_app.security_mfa import _code
+        response = self.client.post(
+            "/staff/mfa/setup",
+            json={"code": _code(setup.json["secret"])},
+            headers={"X-CSRF-Token": self.token},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("MFA enabled", self.client.get("/staff/mfa").text)
+        disabled = self.client.post(
+            "/staff/mfa/disable",
+            json={"password": "long-demo-password"},
+            headers={"X-CSRF-Token": self.token},
+        )
+        self.assertEqual(disabled.status_code, 200, disabled.text)
+        with closing(connect_db(self.database)) as conn:
+            account = conn.execute("SELECT mfa_enabled, mfa_secret FROM users WHERE user_id = 1").fetchone()
+            self.assertEqual(account["mfa_enabled"], 0)
+            self.assertIsNone(account["mfa_secret"])
+
     def test_sso_role_mapping_accepts_configured_claim_values(self):
         from backend.library_app.routes.integration import mapped_role
         with app.app_context(), patch.dict(app.config, {"INSTITUTION_ROLE_CLAIM": "groups", "INSTITUTION_ROLE_MAP": {"library-admin": "admin"}}):

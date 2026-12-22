@@ -304,6 +304,39 @@ def mfa_setup():
     return jsonify(message="MFA enabled for this account.")
 
 
+@staff.get("/staff/mfa")
+def mfa_management():
+    with closing(staff_db()) as conn:
+        account = conn.execute(
+            "SELECT mfa_enabled FROM users WHERE user_id = ?",
+            (g.staff["user_id"],),
+        ).fetchone()
+    return render_template("staff-mfa.html", mfa_enabled=bool(account and account["mfa_enabled"]))
+
+
+@staff.post("/staff/mfa/disable")
+def mfa_disable():
+    data = request.get_json(silent=True) or request.form
+    password = data.get("password", "")
+    if not isinstance(password, str) or not password:
+        return jsonify(message="Enter your current staff password to disable MFA."), 400
+    with closing(staff_db()) as conn, conn:
+        account = conn.execute(
+            "SELECT password_hash, mfa_enabled FROM users WHERE user_id = ? AND active = 1",
+            (g.staff["user_id"],),
+        ).fetchone()
+        if not account or not check_password_hash(account["password_hash"], password):
+            return jsonify(message="The current staff password is incorrect."), 400
+        if not account["mfa_enabled"]:
+            return jsonify(message="MFA is already disabled.")
+        conn.execute(
+            "UPDATE users SET mfa_secret = NULL, mfa_enabled = 0, session_version = session_version + 1 WHERE user_id = ?",
+            (g.staff["user_id"],),
+        )
+    session["staff_version"] += 1
+    return jsonify(message="MFA disabled for this account.")
+
+
 @staff.post("/staff/<int:staff_id>/permissions")
 @admin_required
 def update_permissions(staff_id):

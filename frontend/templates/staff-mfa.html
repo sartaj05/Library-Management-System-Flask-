@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Multi-factor authentication</title>
+    {% include "staff_head.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='mfa.css') }}">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('staff.preferences') }}">Staff preferences</a>
+        <div class="page-heading mfa-page-heading"><div><span class="dashboard-eyebrow"><i aria-hidden="true"></i> Account security</span><h1>Multi-factor authentication</h1><p>Protect your staff account with a time-based code from an authenticator app.</p></div><div class="mfa-status-card"><span class="mfa-status-dot{% if mfa_enabled %} is-enabled{% endif %}" aria-hidden="true"></span><div><strong>{{ 'MFA enabled' if mfa_enabled else 'MFA not enabled' }}</strong><small>{{ 'Your account requires a second factor at sign-in.' if mfa_enabled else 'Add a second factor for stronger protection.' }}</small></div></div></div>
+
+        <div class="mfa-grid">
+            <section class="mfa-card" aria-labelledby="mfa-setup-heading">
+                <h2 id="mfa-setup-heading">Authenticator app</h2>
+                <p>Use any TOTP-compatible app such as Microsoft Authenticator, Google Authenticator, 1Password, or a hardware token.</p>
+                <ul class="mfa-benefits"><li>Codes refresh every 30 seconds.</li><li>Your password remains required.</li><li>Enrollment revokes previous MFA sessions.</li></ul>
+                {% if mfa_enabled %}
+                <p class="alert alert-success" role="status">MFA is active for this account.</p>
+                {% else %}
+                <button class="btn btn-primary" type="button" data-mfa-start>Set up authenticator app</button>
+                <div class="mfa-setup" data-mfa-setup hidden>
+                    <h3>1. Add this account to your app</h3><p>Scan the provisioning link or enter this setup key manually.</p><code class="mfa-secret" data-mfa-secret></code><a class="mfa-uri" data-mfa-uri target="_blank" rel="noreferrer" hidden>Open provisioning link</a>
+                    <form class="mfa-form" data-mfa-verify><label for="mfa-code">2. Enter the six-digit code<input class="form-control" id="mfa-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="btn btn-primary" type="submit">Verify and enable</button></form>
+                </div>
+                {% endif %}
+                <p class="mfa-message" data-mfa-message role="status"></p>
+            </section>
+            <aside class="mfa-card"><div class="mfa-security-note"><strong>Keep a recovery path</strong><p>Store your password securely and contact an administrator if you lose access to your authenticator. Disabling MFA requires your current staff password.</p></div>{% if mfa_enabled %}<form class="mfa-form" data-mfa-disable><label for="mfa-disable-password">Current staff password<input class="form-control" id="mfa-disable-password" name="password" type="password" autocomplete="current-password" required></label><button class="btn btn-outline-danger" type="submit">Disable MFA</button></form>{% endif %}<p class="mt-4"><a class="btn btn-outline-secondary" href="{{ url_for('staff.passkeys') }}">Manage passkeys</a></p></aside>
+        </div>
+    </main>
+    <script src="{{ url_for('static', filename='mfa.js') }}" defer></script>
+</body>
+</html>
