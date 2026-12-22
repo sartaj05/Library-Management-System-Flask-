@@ -14,6 +14,7 @@ from ..api.schemas import ValidationError, parse_book_form, parse_borrow_payload
 from ..database import MIGRATIONS, connect_db
 from ..services.authority_records import list_authorities
 from ..services.dashboard import ensure_dashboard_widgets
+from ..services.analytics import advanced_circulation_metrics
 from ..repositories.library import (
     borrowing_history as fetch_borrowing_history,
     fee_history,
@@ -157,6 +158,7 @@ def dashboard_analytics_data(conn):
             "values": [row["count"] for row in inventory],
         },
         "reservations": {row["status"]: row["count"] for row in reservations},
+        "advanced": advanced_circulation_metrics(conn),
     }
 
 

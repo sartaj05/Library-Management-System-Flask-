@@ -13,6 +13,37 @@ function makeAnalyticsChart(id, type, labels, values, label, colors) {
   window.LibraryCharts.draw(canvas, type, labels, values, label, colors);
 }
 
+function renderBreakdown(id, rows, labelFor, detailFor) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  target.replaceChildren();
+  if (!rows?.length) {
+    const empty = document.createElement('p');
+    empty.className = 'text-muted';
+    empty.textContent = 'No activity yet.';
+    target.appendChild(empty);
+    return;
+  }
+  rows.forEach((row) => {
+    const item = document.createElement('div');
+    item.className = 'analytics-breakdown-row';
+    const copy = document.createElement('div');
+    const label = document.createElement('strong');
+    label.textContent = labelFor(row);
+    copy.appendChild(label);
+    const detail = detailFor?.(row);
+    if (detail) {
+      const small = document.createElement('small');
+      small.textContent = detail;
+      copy.appendChild(small);
+    }
+    const value = document.createElement('strong');
+    value.textContent = row.count ?? row.days_overdue ?? 0;
+    item.append(copy, value);
+    target.appendChild(item);
+  });
+}
+
 async function loadDashboardAnalytics() {
   const page = document.querySelector('[data-analytics-page]');
   const button = document.getElementById('analytics-refresh');
@@ -27,6 +58,11 @@ async function loadDashboardAnalytics() {
     document.getElementById('open-loans').textContent = data.summary.borrowed_books;
     document.getElementById('due-soon').textContent = data.due_soon;
     document.getElementById('overdue').textContent = data.overdue;
+    const advanced = data.advanced || {};
+    document.getElementById('avg-loan-days').textContent = `${advanced.loan_duration_days_avg || 0} days`;
+    document.getElementById('late-return-rate').textContent = `${advanced.late_return_rate || 0}%`;
+    document.getElementById('return-rate').textContent = `${advanced.return_rate || 0}%`;
+    document.getElementById('copy-utilization').textContent = `${advanced.copy_utilization || 0}%`;
     makeAnalyticsChart('monthly-loans', 'line', data.monthly_loans.labels, data.monthly_loans.values, 'Loans');
     makeAnalyticsChart('inventory-status', 'doughnut', data.inventory.labels, data.inventory.values, 'Copies', ['#217346', '#f0ad4e', '#d9534f', '#6c757d']);
     makeAnalyticsChart('top-titles', 'bar', data.top_titles.labels, data.top_titles.values, 'Loans');
@@ -34,6 +70,9 @@ async function loadDashboardAnalytics() {
     document.getElementById('reservation-summary').innerHTML = entries.length
       ? entries.map(([status, count]) => `<div class="d-flex justify-content-between border-bottom py-2"><span>${status}</span><strong>${count}</strong></div>`).join('')
       : '<p class="text-muted">No reservations yet.</p>';
+    renderBreakdown('branch-breakdown', advanced.branch_circulation, (row) => row.label);
+    renderBreakdown('member-type-breakdown', advanced.member_type_circulation, (row) => row.label);
+    renderBreakdown('overdue-members-breakdown', advanced.overdue_members, (row) => row.name, (row) => `${row.title} · ${row.due_date || 'No due date'}`);
     const updated = document.getElementById('analytics-last-updated');
     if (updated) updated.textContent = `Updated ${new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }).format(new Date())}`;
     error?.classList.add('d-none');

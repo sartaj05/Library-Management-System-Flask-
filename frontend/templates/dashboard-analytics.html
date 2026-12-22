@@ -18,6 +18,12 @@
             <div class="card card-body"><span>Due in 7 days</span><strong id="due-soon">Loading…</strong></div>
             <div class="card card-body"><span>Overdue</span><strong id="overdue">Loading…</strong></div>
         </div>
+        <div class="analytics-summary-grid analytics-advanced-summary" aria-label="Advanced circulation indicators">
+            <div class="card card-body"><span>Average loan length</span><strong id="avg-loan-days">Loading...</strong><small>Days until return</small></div>
+            <div class="card card-body"><span>Late return rate</span><strong id="late-return-rate">Loading...</strong><small>Of completed returns</small></div>
+            <div class="card card-body"><span>Return rate</span><strong id="return-rate">Loading...</strong><small>Of all circulation loans</small></div>
+            <div class="card card-body"><span>Copy utilization</span><strong id="copy-utilization">Loading...</strong><small>Currently on loan</small></div>
+        </div>
         <div class="analytics-chart-grid">
             <section class="analytics-panel analytics-panel-wide" aria-labelledby="monthly-heading">
                 <div class="card card-body"><div class="analytics-chart-heading"><div><h2 id="monthly-heading">Loans by month</h2><p>Circulation activity over time</p></div><span class="analytics-live-badge">Live</span></div><div class="analytics-chart-frame"><canvas class="chart-canvas" id="monthly-loans" aria-label="Loans by month chart"></canvas></div></div>
@@ -30,6 +36,15 @@
             </section>
             <section class="analytics-panel" aria-labelledby="reservation-heading">
                 <div class="card card-body"><div class="analytics-chart-heading"><div><h2 id="reservation-heading">Reservation statuses</h2><p>Requests waiting for action</p></div><span class="analytics-live-badge">Live</span></div><div id="reservation-summary" class="pt-2">Loading…</div></div>
+            </section>
+            <section class="analytics-panel" aria-labelledby="branch-heading">
+                <div class="card card-body"><div class="analytics-chart-heading"><div><h2 id="branch-heading">Circulation by branch</h2><p>Checkout demand by location</p></div><span class="analytics-live-badge">Live</span></div><div id="branch-breakdown" class="analytics-breakdown">Loading...</div></div>
+            </section>
+            <section class="analytics-panel" aria-labelledby="member-type-heading">
+                <div class="card card-body"><div class="analytics-chart-heading"><div><h2 id="member-type-heading">Circulation by member type</h2><p>Who is using the collection</p></div><span class="analytics-live-badge">Live</span></div><div id="member-type-breakdown" class="analytics-breakdown">Loading...</div></div>
+            </section>
+            <section class="analytics-panel analytics-panel-wide" aria-labelledby="overdue-members-heading">
+                <div class="card card-body"><div class="analytics-chart-heading"><div><h2 id="overdue-members-heading">Longest overdue loans</h2><p>Prioritize follow-up by days overdue</p></div><span class="analytics-live-badge">Live</span></div><div id="overdue-members-breakdown" class="analytics-breakdown">Loading...</div></div>
             </section>
         </div>
         <p id="analytics-error" class="alert alert-danger d-none" role="alert">Analytics could not be loaded.</p>

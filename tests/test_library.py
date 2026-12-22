@@ -437,6 +437,19 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(payload["monthly_loans"]["values"], [1])
         self.assertIn("Sample", payload["top_titles"]["labels"])
 
+    def test_advanced_circulation_analytics_reports_utilization_and_segments(self):
+        self.add_book_and_members()
+        self.assertEqual(self.post("/borrow", json={"member_id": 1, "book_id": 1}).status_code, 201)
+        response = self.client.get("/api/dashboard/analytics")
+        self.assertEqual(response.status_code, 200, response.text)
+        advanced = response.json["advanced"]
+        self.assertIn("loan_duration_days_avg", advanced)
+        self.assertGreater(advanced["copy_utilization"], 0)
+        self.assertEqual(advanced["branch_circulation"][0]["count"], 1)
+        self.assertEqual(advanced["member_type_circulation"][0]["label"], "general")
+        self.assertEqual(advanced["overdue_members"], [])
+        self.assertIn("Average loan length", self.client.get("/dashboard/analytics").text)
+
     def test_staff_navigation_has_responsive_accessible_toggle(self):
         page = self.client.get("/index")
         self.assertEqual(page.status_code, 200)
