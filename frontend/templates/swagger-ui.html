@@ -4,13 +4,21 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Library API documentation</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='docs.css') }}">
 </head>
-<body>
-    <main id="swagger-ui" aria-label="Library API documentation"></main>
-    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-    <script>
-        window.onload = () => SwaggerUIBundle({ url: "{{ url_for('docs.openapi_json') }}", dom_id: "#swagger-ui" });
-    </script>
+<body class="docs-page">
+    <main class="docs-shell">
+        <section class="docs-hero">
+            <div>
+                <span class="dashboard-eyebrow"><i aria-hidden="true"></i> Developer reference</span>
+                <h1>Library API documentation</h1>
+                <p>Explore the authenticated library endpoints currently published by this installation.</p>
+            </div>
+            <span class="docs-badge" id="docs-count">Loading operations…</span>
+        </section>
+        <section id="docs-endpoints" class="docs-endpoints" aria-label="API operations"></section>
+    </main>
+    <script src="{{ url_for('static', filename='docs.js') }}"></script>
 </body>
 </html>
