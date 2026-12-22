@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>System health</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='system-health.css') }}">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
+        <div class="health-heading"><div><span class="health-kicker">Operations</span><h1>System health</h1><p>Live readiness signals for the library application.</p></div><span class="health-overall health-{{ preflight.status }}">{{ preflight.status|replace('_', ' ')|capitalize }}</span></div>
+        <section class="health-grid" aria-label="System health summary"><article class="health-card"><span>Database</span><strong class="health-value health-text-{{ 'ok' if db_check else 'bad' }}">{{ 'Connected' if db_check else 'Unavailable' }}</strong><small>Schema {{ schema if schema is not none else '?' }} / {{ migration_count }}</small></article><article class="health-card"><span>Queue</span><strong class="health-value health-text-{{ 'ok' if not queue.configured or queue.available else 'bad' }}">{{ 'Available' if queue.available else 'Disabled' if not queue.configured else 'Unavailable' }}</strong><small>Redis background jobs</small></article><article class="health-card"><span>Backups</span><strong class="health-value health-text-{{ 'ok' if latest_backup else 'bad' }}">{{ backup_count }}</strong><small>{% if latest_backup %}Latest {{ backup_age_hours }} hours ago{% else %}No snapshots found{% endif %}</small></article></section>
+        <section class="health-card health-checks-card" aria-labelledby="checks-heading"><div class="health-card-heading"><div><span class="health-kicker">Release gate</span><h2 id="checks-heading">Preflight checks</h2></div><a class="btn btn-outline-primary" href="{{ url_for('ops.preflight') }}">Open JSON check</a></div><div class="health-check-list">{% for check in preflight.checks %}<div class="health-check-row"><span class="health-check-dot health-dot-{{ 'ok' if check.ok else 'bad' }}" aria-hidden="true"></span><div><strong>{{ check.name|replace('_', ' ')|title }}</strong><small>{{ check.message }}</small></div><span class="health-check-status">{{ 'Pass' if check.ok else 'Review' }}</span></div>{% endfor %}</div></section>
+    </main>
+</body>
+</html>

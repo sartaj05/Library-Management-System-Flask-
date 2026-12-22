@@ -327,6 +327,13 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("live database was not replaced", staged.text)
         self.assertTrue(list((backup_dir / "restored").glob("*.sqlite3")))
 
+    def test_staff_system_health_dashboard_reports_preflight(self):
+        page = self.client.get("/staff/system-health")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("System health", page.text)
+        self.assertIn("Database", page.text)
+        self.assertIn("Preflight checks", page.text)
+
     def test_public_health_and_protected_chart(self):
         client = app.test_client()
         self.assertEqual(client.get("/healthz").status_code, 204)

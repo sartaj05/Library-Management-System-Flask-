@@ -1,0 +1,136 @@
+.health-heading,
+.health-card-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.health-heading {
+  margin: 24px 0;
+}
+
+.health-heading h1 {
+  margin: 6px 0;
+}
+
+.health-heading p,
+.health-card small {
+  color: #657786;
+  font-size: .76rem;
+}
+
+.health-kicker {
+  color: #245b7a;
+  font-size: .62rem;
+  font-weight: 850;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.health-overall,
+.health-value,
+.health-check-status {
+  display: inline-block;
+  width: max-content;
+  padding: 6px 10px;
+  border-radius: 99px;
+  font-size: .68rem;
+  font-weight: 850;
+}
+
+.health-ready,
+.health-text-ok,
+.health-dot-ok,
+.health-check-status {
+  color: #126044;
+  background: #d9f5e9;
+}
+
+.health-not_ready,
+.health-text-bad,
+.health-dot-bad {
+  color: #8a351f;
+  background: #ffe5dc;
+}
+
+.health-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.health-card {
+  padding: 20px;
+  border: 1px solid #dbe5ec;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 9px 24px rgba(19, 43, 67, .05);
+}
+
+.health-grid .health-card {
+  display: grid;
+  gap: 8px;
+}
+
+.health-grid .health-card > span {
+  color: #657786;
+  font-size: .7rem;
+  font-weight: 800;
+}
+
+.health-value {
+  font-size: .85rem;
+}
+
+.health-card-heading h2 {
+  margin: 6px 0 0;
+}
+
+.health-checks-card {
+  margin-top: 16px;
+}
+
+.health-check-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.health-check-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e1e9ee;
+  border-radius: 10px;
+}
+
+.health-check-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.health-check-row div {
+  display: grid;
+  gap: 4px;
+}
+
+.health-check-row strong {
+  color: #173044;
+  font-size: .75rem;
+}
+
+@media (max-width: 700px) {
+  .health-heading,
+  .health-card-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+
+  .health-grid {
+    grid-template-columns: 1fr;
+  }
+}
