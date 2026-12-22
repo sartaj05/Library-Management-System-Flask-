@@ -19,6 +19,7 @@ from ..services.email_verification import create_member_email_token, verify_memb
 from ..services.calendar import reservation_calendar
 from ..services.documents import document_path
 from ..services.sessions import issue_session, revoke_session, session_hash
+from ..services.login_alerts import record_suspicious_login
 from ..services.mailer import send_email
 from ..services.member_notifications import sync_member_notifications
 from ..services.payments import PaymentProviderError, StripeCheckoutProvider
@@ -71,6 +72,9 @@ def sign_in():
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         session["auth_session"] = issue_session(
             conn, "member", member["member_id"], member["session_version"], request.user_agent.string, request.remote_addr
+        )
+        record_suspicious_login(
+            conn, "member", member["member_id"], request.user_agent.string, request.remote_addr, session["auth_session"]
         )
     reserve_book = request.args.get("reserve", type=int)
     if reserve_book and 0 < reserve_book < 10**18:
@@ -279,6 +283,33 @@ def revoke_other_member_sessions():
             (g.member["member_id"], current),
         )
     return redirect(url_for("portal.member_sessions"))
+
+
+@portal.get("/member/login-alerts")
+def member_login_alerts():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        alerts = conn.execute(
+            """SELECT alert_id, ip_address, user_agent, reason, created_at, acknowledged_at
+               FROM suspicious_login_alerts
+               WHERE principal_type = 'member' AND member_id = ?
+               ORDER BY acknowledged_at IS NULL DESC, created_at DESC, alert_id DESC""",
+            (g.member["member_id"],),
+        ).fetchall()
+    return render_template("member-login-alerts.html", alerts=alerts)
+
+
+@portal.post("/member/login-alerts/<int:alert_id>/acknowledge")
+def acknowledge_member_login_alert(alert_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        changed = conn.execute(
+            """UPDATE suspicious_login_alerts
+               SET acknowledged_at = CURRENT_TIMESTAMP, acknowledged_by = ?
+               WHERE alert_id = ? AND principal_type = 'member' AND member_id = ?""",
+            (f"member:{g.member['member_id']}", alert_id, g.member["member_id"]),
+        )
+        if not changed.rowcount:
+            abort(404)
+    return redirect(url_for("portal.member_login_alerts"))
 
 
 @portal.get("/member/policies/attachments/<int:document_id>")

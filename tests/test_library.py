@@ -935,6 +935,52 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(member_sessions.status_code, 200)
         self.assertIn("This browser", member_sessions.text)
 
+    def test_suspicious_login_alerts_are_scoped_and_acknowledgeable(self):
+        second = app.test_client()
+        page = second.get("/")
+        csrf = re.search(r'name="csrf-token" content="([^"]+)', page.text)[1]
+        response = second.post(
+            "/loginuser", json={"email": "admin@example.test", "password": "long-demo-password"},
+            headers={"X-CSRF-Token": csrf}, environ_base={"REMOTE_ADDR": "203.0.113.10"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        alerts = self.client.get("/staff/login-alerts")
+        self.assertEqual(alerts.status_code, 200, alerts.text)
+        self.assertIn("New network", alerts.text)
+        with closing(connect_db(self.database)) as conn:
+            alert = conn.execute(
+                "SELECT alert_id, staff_id, acknowledged_at FROM suspicious_login_alerts WHERE principal_type = 'staff'"
+            ).fetchone()
+            self.assertEqual(alert["staff_id"], 1)
+            self.assertIsNone(alert["acknowledged_at"])
+        self.assertEqual(self.post(f"/staff/login-alerts/{alert['alert_id']}/acknowledge").status_code, 302)
+        with closing(connect_db(self.database)) as conn:
+            self.assertIsNotNone(conn.execute(
+                "SELECT acknowledged_at FROM suspicious_login_alerts WHERE alert_id = ?", (alert["alert_id"],)
+            ).fetchone()[0])
+
+        self.add_book_and_members()
+        reader, reader_csrf = self.member_client(1)
+        second_member = app.test_client()
+        second_sign_in = second_member.get("/member/sign-in")
+        second_member_csrf = re.search(r'name="csrf_token" value="([^"]+)', second_sign_in.text)[1]
+        self.assertEqual(second_member.post(
+            "/member/sign-in",
+            data={"csrf_token": second_member_csrf, "kind": "library", "identity": "1", "password": "member-example-password"},
+            environ_base={"REMOTE_ADDR": "198.51.100.12"},
+        ).status_code, 302)
+        member_alerts = reader.get("/member/login-alerts")
+        self.assertEqual(member_alerts.status_code, 200, member_alerts.text)
+        self.assertIn("New network", member_alerts.text)
+        with closing(connect_db(self.database)) as conn:
+            member_alert = conn.execute(
+                "SELECT alert_id FROM suspicious_login_alerts WHERE principal_type = 'member' AND member_id = 1"
+            ).fetchone()
+        self.assertEqual(reader.post(
+            f"/member/login-alerts/{member_alert['alert_id']}/acknowledge",
+            data={"csrf_token": reader_csrf},
+        ).status_code, 302)
+
     def test_member_can_save_search_and_favorite_title(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

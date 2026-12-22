@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Login alerts</title>
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('staff.preferences') }}">Staff preferences</a>
+        <h1>Suspicious login alerts</h1>
+        <p class="text-muted">Review sign-ins that used a new network or browser. If you do not recognize one, revoke the session from device management and change your password.</p>
+        <section class="card card-body">
+            {% if alerts %}
+            <div class="table-responsive">
+                <table class="table">
+                    <caption class="sr-only">Your suspicious login alerts</caption>
+                    <thead><tr><th scope="col">What changed</th><th scope="col">Network</th><th scope="col">Browser</th><th scope="col">Detected</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+                    <tbody>
+                    {% for alert in alerts %}
+                        <tr>
+                            <td data-label="What changed">{{ {"new_ip": "New network", "new_device": "New browser", "new_ip_and_device": "New network and browser"}[alert.reason] }}</td>
+                            <td data-label="Network">{{ alert.ip_address or "Unknown" }}</td>
+                            <td data-label="Browser">{{ alert.user_agent or "Unknown browser" }}</td>
+                            <td data-label="Detected">{{ alert.created_at }} UTC</td>
+                            <td data-label="Status">{{ "Acknowledged" if alert.acknowledged_at else "Needs review" }}</td>
+                            <td data-label="Action">
+                                {% if not alert.acknowledged_at %}<form method="post" action="{{ url_for('staff.acknowledge_login_alert', alert_id=alert.alert_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-primary" type="submit">Acknowledge</button></form>{% else %}<span class="text-muted">Reviewed</span>{% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state"><strong>No suspicious sign-ins</strong><span>We will show an alert here if a future login differs from your known device or network.</span></div>
+            {% endif %}
+        </section>
+        <p class="mt-4"><a class="btn btn-outline-secondary" href="{{ url_for('staff.sessions') }}">Review devices and sessions</a></p>
+    </main>
+</body>
+</html>

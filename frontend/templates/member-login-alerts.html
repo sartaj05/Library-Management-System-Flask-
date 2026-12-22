@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Login alerts · {{ branding.name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='responsive-tables.css') }}">
+</head>
+<body class="public-page portal-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    <div class="public-shell">
+        <a class="skip-link" href="#main-content">Skip to content</a>
+        <header class="public-header"><a class="public-brand" href="{{ url_for('portal.dashboard') }}"><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>MEMBER PORTAL</small></span></a><div class="portal-header-actions"><a href="{{ url_for('catalog.search') }}">{{ t("Online catalog") }}</a><form method="post" action="{{ url_for('portal.sign_out') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-signout" type="submit">{{ t("Sign out") }}</button></form></div></header>
+        <main class="portal-main" id="main-content" tabindex="-1">
+            <section class="profile-hero"><div class="profile-avatar" aria-hidden="true">!</div><div class="profile-hero-copy"><span class="portal-eyebrow"><i aria-hidden="true"></i> Account security</span><h1>Login alerts</h1><p>Review sign-ins that used a new network or browser.</p></div></section>
+            <nav class="portal-tabs" aria-label="Member account navigation"><a href="{{ url_for('portal.dashboard') }}">Overview</a><a href="{{ url_for('portal.profile') }}">My profile</a><a href="{{ url_for('portal.member_sessions') }}">Sessions</a><a class="is-active" href="{{ url_for('portal.member_login_alerts') }}" aria-current="page">Login alerts</a></nav>
+            <section class="portal-card">
+                {% if alerts %}
+                <div class="table-responsive is-stackable portal-table-wrap"><table class="table portal-table"><caption class="sr-only">Your suspicious login alerts</caption><thead><tr><th scope="col">What changed</th><th scope="col">Network</th><th scope="col">Browser</th><th scope="col">Detected</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody>
+                    {% for alert in alerts %}<tr><td data-label="What changed">{{ {"new_ip": "New network", "new_device": "New browser", "new_ip_and_device": "New network and browser"}[alert.reason] }}</td><td data-label="Network">{{ alert.ip_address or "Unknown" }}</td><td data-label="Browser">{{ alert.user_agent or "Unknown browser" }}</td><td data-label="Detected">{{ alert.created_at }} UTC</td><td data-label="Status">{{ "Acknowledged" if alert.acknowledged_at else "Needs review" }}</td><td data-label="Action">{% if not alert.acknowledged_at %}<form method="post" action="{{ url_for('portal.acknowledge_member_login_alert', alert_id=alert.alert_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-primary" type="submit">Acknowledge</button></form>{% else %}<span class="text-muted">Reviewed</span>{% endif %}</td></tr>{% endfor %}
+                </tbody></table></div>
+                {% else %}<div class="portal-empty"><strong>No suspicious sign-ins</strong><span>We will show an alert here if a future login differs from your known device or network.</span></div>{% endif %}
+            </section>
+            <p class="mt-4"><a class="btn btn-outline-secondary" href="{{ url_for('portal.member_sessions') }}">Review devices and sessions</a></p>
+        </main>
+    </div>
+</body>
+</html>

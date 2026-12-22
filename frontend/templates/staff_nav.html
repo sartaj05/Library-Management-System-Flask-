@@ -60,6 +60,7 @@
             <a href="{{ url_for('integration.settings') }}">{{ t("School integration") }}</a>
             {% endif %}
             <a href="{{ url_for('staff.preferences') }}">{{ t("Staff preferences") }}</a>
+            <a href="{{ url_for('staff.login_alerts') }}">Login alerts{% if login_alert_count %}<span class="staff-nav-badge">{{ login_alert_count }}</span>{% endif %}</a>
         </div>
         <div class="staff-nav-account">
             <span class="staff-account-avatar" aria-hidden="true">{{ g.staff.username[:1]|upper }}</span>

@@ -72,13 +72,30 @@ def create_app(config=None):
 
     @application.context_processor
     def staff_notification_center():
-        if not getattr(g, "staff", None) or g.staff["role"] != "admin":
-            return {"open_alert_count": 0}
+        staff = getattr(g, "staff", None)
+        member = getattr(g, "member", None)
+        if not staff and not member:
+            return {"open_alert_count": 0, "login_alert_count": 0}
         with closing(connect_db(application.config["DATABASE"])) as conn:
-            open_alert_count = conn.execute(
-                "SELECT COUNT(*) FROM system_alerts WHERE acknowledged_at IS NULL"
-            ).fetchone()[0]
-        return {"open_alert_count": open_alert_count}
+            open_alert_count = 0
+            login_alert_count = 0
+            if staff and staff["role"] == "admin":
+                open_alert_count = conn.execute(
+                    "SELECT COUNT(*) FROM system_alerts WHERE acknowledged_at IS NULL"
+                ).fetchone()[0]
+            if staff:
+                login_alert_count = conn.execute(
+                    """SELECT COUNT(*) FROM suspicious_login_alerts
+                       WHERE principal_type = 'staff' AND staff_id = ? AND acknowledged_at IS NULL""",
+                    (staff["user_id"],),
+                ).fetchone()[0]
+            elif member:
+                login_alert_count = conn.execute(
+                    """SELECT COUNT(*) FROM suspicious_login_alerts
+                       WHERE principal_type = 'member' AND member_id = ? AND acknowledged_at IS NULL""",
+                    (member["member_id"],),
+                ).fetchone()[0]
+        return {"open_alert_count": open_alert_count, "login_alert_count": login_alert_count}
     return application
 
 

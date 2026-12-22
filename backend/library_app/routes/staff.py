@@ -17,6 +17,7 @@ from ..i18n import SUPPORTED_LOCALES, SUPPORTED_TIMEZONES, local_datetime, trans
 from ..security import LoginRateLimiter
 from ..security_mfa import new_secret, provisioning_uri, verify_totp
 from ..services.mailer import send_email
+from ..services.login_alerts import record_suspicious_login
 from ..services.sessions import issue_session, revoke_session, session_hash, validate_session
 
 staff = Blueprint("staff", __name__)
@@ -270,6 +271,9 @@ def sign_in():
         session["auth_session"] = issue_session(
             conn, "staff", user["user_id"], user["session_version"], request.user_agent.string, request.remote_addr
         )
+        record_suspicious_login(
+            conn, "staff", user["user_id"], request.user_agent.string, request.remote_addr, session["auth_session"]
+        )
     csrf_token()
     return jsonify(message="Signed in.")
 
@@ -295,6 +299,9 @@ def mfa_verify():
     with closing(staff_db()) as conn, conn:
         session["auth_session"] = issue_session(
             conn, "staff", user["user_id"], user["session_version"], request.user_agent.string, request.remote_addr
+        )
+        record_suspicious_login(
+            conn, "staff", user["user_id"], request.user_agent.string, request.remote_addr, session["auth_session"]
         )
     csrf_token()
     return jsonify(message="Signed in.")
@@ -632,6 +639,33 @@ def revoke_other_sessions():
     return redirect(url_for("staff.sessions"))
 
 
+@staff.get("/staff/login-alerts")
+def login_alerts():
+    with closing(staff_db()) as conn:
+        alerts = conn.execute(
+            """SELECT alert_id, ip_address, user_agent, reason, created_at, acknowledged_at
+               FROM suspicious_login_alerts
+               WHERE principal_type = 'staff' AND staff_id = ?
+               ORDER BY acknowledged_at IS NULL DESC, created_at DESC, alert_id DESC""",
+            (g.staff["user_id"],),
+        ).fetchall()
+    return render_template("staff-login-alerts.html", alerts=alerts)
+
+
+@staff.post("/staff/login-alerts/<int:alert_id>/acknowledge")
+def acknowledge_login_alert(alert_id):
+    with closing(staff_db()) as conn, conn:
+        changed = conn.execute(
+            """UPDATE suspicious_login_alerts
+               SET acknowledged_at = CURRENT_TIMESTAMP, acknowledged_by = ?
+               WHERE alert_id = ? AND principal_type = 'staff' AND staff_id = ?""",
+            (f"staff:{g.staff['user_id']}", alert_id, g.staff["user_id"]),
+        )
+        if not changed.rowcount:
+            abort(404)
+    return redirect(url_for("staff.login_alerts"))
+
+
 @staff.post("/logout")
 def sign_out():
     if g.staff and session.get("auth_session"):
@@ -829,6 +863,9 @@ def passkey_auth_verify():
     with closing(staff_db()) as conn, conn:
         session["auth_session"] = issue_session(
             conn, "staff", user["user_id"], user["session_version"], request.user_agent.string, request.remote_addr
+        )
+        record_suspicious_login(
+            conn, "staff", user["user_id"], request.user_agent.string, request.remote_addr, session["auth_session"]
         )
     csrf_token()
     return jsonify(message="Signed in.")

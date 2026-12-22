@@ -1153,10 +1153,33 @@ def add_auth_sessions(conn):
     conn.execute("CREATE INDEX auth_sessions_member ON auth_sessions(member_id, revoked_at, last_seen_at DESC)")
 
 
+def add_suspicious_login_alerts(conn):
+    """Keep a private security alert when a principal signs in from a new context."""
+    conn.execute("""
+        CREATE TABLE suspicious_login_alerts (
+            alert_id INTEGER PRIMARY KEY,
+            principal_type TEXT NOT NULL CHECK (principal_type IN ('staff', 'member')),
+            staff_id INTEGER REFERENCES users(user_id) ON DELETE CASCADE,
+            member_id INTEGER REFERENCES members(member_id) ON DELETE CASCADE,
+            ip_address TEXT NOT NULL DEFAULT '',
+            user_agent TEXT NOT NULL DEFAULT '',
+            reason TEXT NOT NULL CHECK (reason IN ('new_ip', 'new_device', 'new_ip_and_device')),
+            details TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            acknowledged_at TEXT,
+            acknowledged_by TEXT NOT NULL DEFAULT '',
+            CHECK ((principal_type = 'staff' AND staff_id IS NOT NULL AND member_id IS NULL)
+                OR (principal_type = 'member' AND member_id IS NOT NULL AND staff_id IS NULL))
+        )
+    """)
+    conn.execute("CREATE INDEX suspicious_login_alerts_staff ON suspicious_login_alerts(staff_id, acknowledged_at, created_at DESC)")
+    conn.execute("CREATE INDEX suspicious_login_alerts_member ON suspicious_login_alerts(member_id, acknowledged_at, created_at DESC)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_member_password_resets, add_member_saved_searches, add_pickup_notification_details, add_member_localization, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records, add_institution_tenants, add_permission_templates, add_member_deletion_requests, add_offline_circulation_operations, add_notification_campaigns, add_overdue_escalation_rules, add_digital_library, add_policy_documents, add_auth_sessions,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_member_password_resets, add_member_saved_searches, add_pickup_notification_details, add_member_localization, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records, add_institution_tenants, add_permission_templates, add_member_deletion_requests, add_offline_circulation_operations, add_notification_campaigns, add_overdue_escalation_rules, add_digital_library, add_policy_documents, add_auth_sessions, add_suspicious_login_alerts,
 )
 
 
