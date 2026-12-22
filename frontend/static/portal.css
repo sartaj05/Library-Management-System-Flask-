@@ -239,6 +239,12 @@
   text-align: center;
 }
 
+.reservation-focused {
+  border-color: var(--app-primary) !important;
+  background: #eef9f7;
+  box-shadow: 0 0 0 3px rgba(31, 157, 115, .12);
+}
+
 .portal-receipts {
   display: grid;
   gap: 8px;

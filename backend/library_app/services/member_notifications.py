@@ -35,8 +35,9 @@ def sync_member_notifications(conn, member_id):
 
     ready = conn.execute(
         """
-        SELECT r.reservation_id, r.ready_cycle, b.title, br.name AS branch, r.expires_at
+        SELECT r.reservation_id, r.ready_cycle, b.title, c.accession, br.name AS branch, r.expires_at
         FROM reservations r JOIN books b USING (book_id) JOIN branches br USING (branch_id)
+        LEFT JOIN book_copies c ON c.copy_id = r.copy_id
         WHERE r.member_id = ? AND r.status = 'ready'
         ORDER BY r.reservation_id DESC
         """,
@@ -49,8 +50,8 @@ def sync_member_notifications(conn, member_id):
             member_id,
             "reservation",
             "Reservation ready for pickup",
-            f"{row['title']} is ready at {row['branch']}.{expiry}",
-            "/member/reservations",
+            f"{row['title']} is ready at {row['branch']}. Collect copy {row['accession'] or 'at the service desk'}.{expiry}",
+            f"/member/reservations?focus={row['reservation_id']}",
             f"reservation-ready:{row['reservation_id']}:{row['ready_cycle']}",
         )
 

@@ -14,7 +14,7 @@ TEMPLATES = {
     ),
     "hold_ready": (
         "Library hold ready for pickup",
-        "Hello {name},\n\n{title} is ready for pickup at {branch} until {expires_at} UTC.",
+        "Hello {name},\n\n{title} is ready for pickup at {branch} until {expires_at} UTC.\nPickup copy: {accession}. Please collect it at the library service desk.",
     ),
     "test": (
         "Library notification test",

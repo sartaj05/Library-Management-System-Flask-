@@ -91,9 +91,10 @@ def deliver_ready_holds(path=None, deliver=send_email):
         with conn:
             refresh_waitlists(conn)
         notices = conn.execute("""
-            SELECT r.reservation_id, r.ready_cycle, r.expires_at, b.title, m.name, m.email, br.name AS branch
+            SELECT r.reservation_id, r.ready_cycle, r.expires_at, b.title, m.name, m.email, c.accession, br.name AS branch
             FROM reservations r JOIN books b USING (book_id) JOIN members m USING (member_id)
             JOIN branches br ON br.branch_id = r.branch_id
+            LEFT JOIN book_copies c ON c.copy_id = r.copy_id
             LEFT JOIN member_notification_preferences np USING (member_id)
             WHERE r.status = 'ready' AND m.email <> '' AND COALESCE(np.email_hold_ready, 1) = 1 AND r.notice_attempts < 3
             AND (r.notice_status = 'pending' OR (r.notice_status = 'failed' AND r.notice_at <= datetime('now', '-1 hour')))

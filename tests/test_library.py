@@ -815,12 +815,18 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("Waitlist position: <strong>1</strong>", second_reader.get("/member/reservations").text)
         self.assertEqual(self.post("/return", json={"borrow_id": first_loan}).status_code, 200)
         self.assertIn("Ready for pickup", second_reader.get("/member/reservations").text)
+        inbox = second_reader.get("/member/inbox")
+        self.assertIn("Reservation ready for pickup", inbox.text)
+        self.assertIn("BOOK-1-001", inbox.text)
+        self.assertIn("focus=1", inbox.text)
         self.assertIn("Waiting", third_reader.get("/member/reservations").text)
         self.assertEqual(self.post("/borrow", json={"member_id": third, "accession": "BOOK-1-001"}).status_code, 409)
         with patch("backend.library_app.routes.reservations.send_email") as send:
             self.assertEqual(deliver_ready_holds(self.database, send), (1, 0))
             self.assertEqual(deliver_ready_holds(self.database, send), (0, 0))
             self.assertEqual(send.call_args.args[0], "two@example.test")
+            self.assertIn("BOOK-1-001", send.call_args.args[2])
+            self.assertIn("service desk", send.call_args.args[2])
         with closing(connect_db(self.database)) as conn, conn:
             conn.execute("UPDATE reservations SET expires_at = '2000-01-01' WHERE status = 'ready'")
         self.assertIn("Ready for pickup", third_reader.get("/member/reservations").text)

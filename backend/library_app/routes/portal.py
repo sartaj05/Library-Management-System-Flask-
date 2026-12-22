@@ -600,7 +600,8 @@ def reservations():
     branches_by_book = {}
     for row in branch_rows:
         branches_by_book.setdefault(row["book_id"], []).append(row)
-    return render_template("member-reservations.html", reservations=rows, branches_by_book=branches_by_book)
+    return render_template("member-reservations.html", reservations=rows, branches_by_book=branches_by_book,
+                           focus_id=request.args.get("focus", type=int))
 
 
 @portal.route("/member/reserve/<int:book_id>", methods=("GET", "POST"))
