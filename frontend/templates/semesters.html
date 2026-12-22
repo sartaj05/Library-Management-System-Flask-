@@ -21,7 +21,7 @@
         {% endif %}
         <ul>{% for item in items %}
             <li><a href="{{ url_for('semesters.details', semester_id=item.semester_id) }}">{{ item.name }}</a> ? {{ item.starts_on }} to {{ item.ends_on }}</li>
-        {% else %}<li>No semesters yet.</li>{% endfor %}</ul>
+        {% else %}<li class="empty-state"><strong>No semesters yet</strong><span>Create an academic term to issue textbooks and manage clearance.</span></li>{% endfor %}</ul>
     </main>
 </body>
 </html>

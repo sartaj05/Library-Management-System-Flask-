@@ -47,7 +47,7 @@
                 <tr><th><a href="{{ url_for('acquisitions.details', acquisition_id=item.acquisition_id) }}">{{ item.title }}</a></th>
                     <td>{{ item.source }} ? {{ item.kind }}</td><td>{{ item.received_qty }} / {{ item.requested_qty }}</td><td>{{ "%.2f"|format(item.total_cents/100) }}</td>
                     <td>{{ "Cancelled" if item.cancelled_at else "Received" if item.received_qty == item.requested_qty else "Partially received" if item.received_qty else "Requested" }}</td></tr>
-            {% else %}<tr><td colspan="5">No acquisitions yet.</td></tr>{% endfor %}</tbody>
+            {% else %}<tr><td colspan="5" class="empty-state-cell"><div class="empty-state"><strong>No acquisitions yet</strong><span>Create a supplier request to start tracking new titles and donations.</span></div></td></tr>{% endfor %}</tbody>
         </table></div>
     </main>
 </body>

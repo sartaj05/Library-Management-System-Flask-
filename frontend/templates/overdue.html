@@ -16,7 +16,7 @@
             <tbody>
                 {% for loan in loans %}
                 <tr><td><a href="{{ url_for('circulation.loan_details', borrow_id=loan.borrow_id) }}">{{ loan.borrow_id }}</a></td><td>{{ loan.title }}</td><td>{{ loan.name }}</td><td>{{ loan.email }}</td><td>{{ loan.due_date }}</td></tr>
-                {% else %}<tr><td colspan="5">No overdue loans.</td></tr>{% endfor %}
+                {% else %}<tr><td colspan="5" class="empty-state-cell"><div class="empty-state"><strong>No overdue loans</strong><span>Everything is on schedule. This view will surface loans that need attention.</span></div></td></tr>{% endfor %}
             </tbody>
         </table></div>
         {% if g.staff.role == "admin" %}
@@ -43,10 +43,10 @@
         </form>
         <h3>Recent deliveries</h3>
         <ul>{% for item in deliveries %}<li>Loan {{ item.borrow_id }} ? {{ item.kind }} ? {{ item.status }} ? {{ item.updated_at }} UTC</li>
-        {% else %}<li>No deliveries recorded.</li>{% endfor %}</ul>
+        {% else %}<li class="empty-state"><strong>No deliveries recorded</strong><span>Reminder delivery attempts will appear here.</span></li>{% endfor %}</ul>
         <h3>Notification delivery log</h3>
         <ul>{% for item in logs %}<li>{{ item.kind }} to {{ item.recipient }} ? {{ item.status }} (attempt {{ item.attempt }}) ? {{ item.created_at }} UTC</li>
-        {% else %}<li>No notification log entries.</li>{% endfor %}</ul>
+        {% else %}<li class="empty-state"><strong>No notification log entries</strong><span>Messages sent by the library will appear here.</span></li>{% endfor %}</ul>
         {% endif %}
     </main>
 </body>

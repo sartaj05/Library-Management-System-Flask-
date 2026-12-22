@@ -16,7 +16,7 @@
             <tbody>
                 {% for hold in reservations %}
                 <tr><td>{{ hold.title }}</td><td>{{ hold.name }} ? {{ hold.institution_id or hold.member_id }}</td><td>{{ hold.status|capitalize }}{% if hold.queue_position %} (position {{ hold.queue_position }}){% endif %}</td><td>{{ hold.branch }}</td><td>{{ hold.accession or "?" }}</td><td>{{ hold.expires_at or "?" }}</td><td>{{ hold.notice_status if hold.status == "ready" else "?" }}</td></tr>
-                {% else %}<tr><td colspan="7">No open reservations.</td></tr>{% endfor %}
+                {% else %}<tr><td colspan="7" class="empty-state-cell"><div class="empty-state"><strong>No open reservations</strong><span>When a member places a hold, the request will appear in this queue.</span></div></td></tr>{% endfor %}
             </tbody>
         </table></div>
     </main>

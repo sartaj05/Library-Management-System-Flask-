@@ -99,6 +99,46 @@ button.is-loading::after {
   line-height: 1.45;
 }
 
+.empty-state {
+  display: grid;
+  min-height: 138px;
+  place-items: center;
+  align-content: center;
+  gap: 7px;
+  padding: 24px;
+  color: var(--app-muted);
+  background: linear-gradient(180deg, #fff, #fbfdff);
+  text-align: center;
+}
+
+.empty-state::before {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 11px;
+  color: var(--app-primary);
+  background: #eaf2f7;
+  content: "—";
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.empty-state strong {
+  color: var(--app-ink);
+  font-size: .86rem;
+}
+
+.empty-state span {
+  max-width: 420px;
+  font-size: .75rem;
+  line-height: 1.5;
+}
+
+.empty-state-cell {
+  padding: 0 !important;
+}
+
 @keyframes library-spinner {
   to { transform: translate(-50%, -50%) rotate(360deg); }
 }
