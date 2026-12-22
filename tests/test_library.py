@@ -322,9 +322,11 @@ class LibraryTest(unittest.TestCase):
         manifest = self.client.get("/manifest.webmanifest")
         self.assertEqual(manifest.status_code, 200)
         self.assertEqual(manifest.json["display"], "standalone")
+        manifest.close()
         worker = self.client.get("/service-worker.js")
         self.assertEqual(worker.status_code, 200)
         self.assertEqual(worker.headers["Service-Worker-Allowed"], "/")
+        worker.close()
         self.add_book_and_members()
         request_id = "offline-checkout-request-001"
         first = self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001", "client_request_id": request_id})
@@ -428,7 +430,11 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("Dashboard analytics", page.text)
         self.assertIn("analytics-live-toggle", page.text)
         self.assertIn("analytics-refresh", page.text)
-        analytics_script = self.client.get("/static/analytics.js").get_data(as_text=True)
+        analytics_response = self.client.get("/static/analytics.js")
+        try:
+            analytics_script = analytics_response.get_data(as_text=True)
+        finally:
+            analytics_response.close()
         self.assertIn("setInterval", analytics_script)
         response = self.client.get("/api/dashboard/analytics")
         self.assertEqual(response.status_code, 200)
@@ -449,6 +455,18 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(advanced["member_type_circulation"][0]["label"], "general")
         self.assertEqual(advanced["overdue_members"], [])
         self.assertIn("Average loan length", self.client.get("/dashboard/analytics").text)
+
+    def test_final_audit_indexes_cover_dashboard_queries(self):
+        with closing(connect_db(self.database)) as conn:
+            indexes = {
+                row["name"]
+                for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")
+            }
+        self.assertTrue({
+            "borrowing_active_due",
+            "borrowing_activity_date",
+            "reservations_by_status_branch",
+        }.issubset(indexes))
 
     def test_staff_navigation_has_responsive_accessible_toggle(self):
         page = self.client.get("/index")

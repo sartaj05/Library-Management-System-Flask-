@@ -32,7 +32,7 @@
         </details>
         <div class="table-responsive">
             <table class="table">
-                <thead><tr><th>Type</th><th>Heading</th><th>Description</th><th>Linked titles</th><th>Update</th></tr></thead>
+                <thead><tr><th scope="col">Type</th><th scope="col">Heading</th><th scope="col">Description</th><th scope="col">Linked titles</th><th scope="col">Update</th></tr></thead>
                 <tbody>
                 {% for record in records %}
                 {% set edit_form = "authority-edit-" ~ record.authority_id %}

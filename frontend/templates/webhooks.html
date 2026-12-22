@@ -22,11 +22,11 @@
             <button class="btn btn-primary">Add webhook</button>
         </form>
         <h2>Subscriptions</h2>
-        <div class="table-responsive"><table class="table"><thead><tr><th>Endpoint</th><th>Events</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
+        <div class="table-responsive"><table class="table"><thead><tr><th scope="col">Endpoint</th><th scope="col">Events</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead>
             <tbody>{% for item in subscriptions %}<tr><td>{{ item.url }}</td><td>{{ item.events }}</td><td>{{ "Active" if item.active else "Paused" }}</td><td>{{ item.created_at }}</td><td><form method="post" action="{{ url_for('webhooks.toggle', subscription_id=item.subscription_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">{{ "Pause" if item.active else "Resume" }}</button></form></td></tr>{% else %}<tr><td colspan="5">No webhook subscriptions.</td></tr>{% endfor %}</tbody>
         </table></div>
         <h2>Recent deliveries</h2>
-        <div class="table-responsive"><table class="table"><thead><tr><th>Event</th><th>Status</th><th>Attempts</th><th>Response</th><th>Error</th></tr></thead>
+        <div class="table-responsive"><table class="table"><thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Response</th><th scope="col">Error</th></tr></thead>
             <tbody>{% for item in deliveries %}<tr><td>{{ item.event_type }}</td><td>{{ item.status }}</td><td>{{ item.attempts }}</td><td>{{ item.response_status or "—" }}</td><td>{{ item.error or "—" }}</td></tr>{% else %}<tr><td colspan="5">No webhook deliveries yet.</td></tr>{% endfor %}</tbody>
         </table></div>
     </main>

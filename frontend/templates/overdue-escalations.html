@@ -48,7 +48,7 @@
             <h2 id="rules-heading">Configured rules</h2>
             <div class="table-responsive is-stackable">
                 <table class="table">
-                    <thead><tr><th>Rule</th><th>Trigger</th><th>Repeat</th><th>Recipient</th><th>Status</th><th>Action</th></tr></thead>
+                    <thead><tr><th scope="col">Rule</th><th scope="col">Trigger</th><th scope="col">Repeat</th><th scope="col">Recipient</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
                     <tbody>
                     {% for rule in rules %}
                         <tr>
@@ -73,7 +73,7 @@
             </div>
             <div class="table-responsive is-stackable">
                 <table class="table">
-                    <thead><tr><th>Rule</th><th>Member</th><th>Due date</th><th>Recipient</th><th>Status</th><th>Updated</th></tr></thead>
+                    <thead><tr><th scope="col">Rule</th><th scope="col">Member</th><th scope="col">Due date</th><th scope="col">Recipient</th><th scope="col">Status</th><th scope="col">Updated</th></tr></thead>
                     <tbody>
                     {% for delivery in deliveries %}
                         <tr><td data-label="Rule">{{ delivery.rule_name }}</td><td data-label="Member">{{ delivery.member_name }}</td><td data-label="Due date">{{ delivery.due_date }}</td><td data-label="Recipient">{{ delivery.recipient_email }}</td><td data-label="Status">{{ delivery.status|title }}{% if delivery.error %}<small class="d-block text-danger">{{ delivery.error }}</small>{% endif %}</td><td data-label="Updated">{{ delivery.updated_at }} UTC</td></tr>

@@ -42,7 +42,7 @@
         </details>
         {% else %}<p>Add a supplier or donor before requesting a title.</p>{% endif %}
         <div class="table-responsive"><table class="table">
-            <thead><tr><th>Requested title</th><th>Source</th><th>Received / Requested</th><th>Cost recorded</th><th>Status</th></tr></thead>
+            <thead><tr><th scope="col">Requested title</th><th scope="col">Source</th><th scope="col">Received / Requested</th><th scope="col">Cost recorded</th><th scope="col">Status</th></tr></thead>
             <tbody>{% for item in items %}
                 <tr><th><a href="{{ url_for('acquisitions.details', acquisition_id=item.acquisition_id) }}">{{ item.title }}</a></th>
                     <td>{{ item.source }} ? {{ item.kind }}</td><td>{{ item.received_qty }} / {{ item.requested_qty }}</td><td>{{ "%.2f"|format(item.total_cents/100) }}</td>

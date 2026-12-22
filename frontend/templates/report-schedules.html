@@ -28,7 +28,7 @@
             <button class="btn btn-primary align-self-start">Create schedule</button>
         </form>
         <div class="table-responsive"><table class="table">
-            <thead><tr><th>Name</th><th>Report</th><th>Format</th><th>Frequency</th><th>Next run (UTC)</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th scope="col">Name</th><th scope="col">Report</th><th scope="col">Format</th><th scope="col">Frequency</th><th scope="col">Next run (UTC)</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
             <tbody>{% for item in schedules %}<tr>
                 <td>{{ item.name }}</td><td>{{ item.kind|capitalize }}</td><td>{{ item.format|upper }}</td><td>{{ item.frequency|capitalize }}</td><td>{{ item.next_run_at }}</td><td>{{ "Active" if item.active else "Paused" }}</td>
                 <td><form method="post" action="{{ url_for('reports.toggle_schedule', schedule_id=item.schedule_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">{{ "Pause" if item.active else "Resume" }}</button></form></td>

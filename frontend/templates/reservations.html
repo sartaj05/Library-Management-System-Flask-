@@ -13,7 +13,7 @@
         <h1>Reservation queue</h1>
         <p><a class="btn btn-outline-primary" href="{{ url_for('holds.calendar_feed') }}">Download pickup calendar</a></p>
         <div class="table-responsive"><table class="table">
-            <thead><tr><th>Title</th><th>Member</th><th>Status</th><th>Pickup branch</th><th>Accession</th><th>Pickup deadline (UTC)</th><th>Email</th></tr></thead>
+            <thead><tr><th scope="col">Title</th><th scope="col">Member</th><th scope="col">Status</th><th scope="col">Pickup branch</th><th scope="col">Accession</th><th scope="col">Pickup deadline (UTC)</th><th scope="col">Email</th></tr></thead>
             <tbody>
                 {% for hold in reservations %}
                 <tr><td>{{ hold.title }}</td><td>{{ hold.name }} ? {{ hold.institution_id or hold.member_id }}</td><td>{{ hold.status|capitalize }}{% if hold.queue_position %} (position {{ hold.queue_position }}){% endif %}</td><td>{{ hold.branch }}</td><td>{{ hold.accession or "?" }}</td><td>{{ hold.expires_at or "?" }}</td><td>{{ hold.notice_status if hold.status == "ready" else "?" }}</td></tr>

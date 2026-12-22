@@ -35,7 +35,7 @@
                     <div class="permission-grid mb-3">{% for permission in permissions %}<label class="permission-option"><input type="checkbox" name="permissions" value="{{ permission }}"><span class="permission-option-copy"><strong>{{ permission|capitalize }}</strong><small>Include {{ permission }} access.</small></span><span class="permission-check" aria-hidden="true">âœ“</span></label>{% endfor %}</div>
                     <button class="btn btn-outline-primary" type="submit">Create template</button>
                 </form>
-                {% if templates %}<div class="table-responsive mt-4"><table class="table"><thead><tr><th>Template</th><th>Permissions</th></tr></thead><tbody>{% for template in templates %}<tr><th scope="row">{{ template.name }}<small class="d-block text-muted">{{ template.description }}</small></th><td>{{ template_grants.get(template.template_id, [])|join(', ')|capitalize }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+                {% if templates %}<div class="table-responsive mt-4"><table class="table"><thead><tr><th scope="col">Template</th><th scope="col">Permissions</th></tr></thead><tbody>{% for template in templates %}<tr><th scope="row">{{ template.name }}<small class="d-block text-muted">{{ template.description }}</small></th><td>{{ template_grants.get(template.template_id, [])|join(', ')|capitalize }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
             </div>
         </section>
 

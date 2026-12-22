@@ -21,7 +21,7 @@
         {% endif %}
         {% if scanned %}<p role="status">Counted {{ scanned }}.</p>{% endif %}
         <div class="table-responsive"><table class="table">
-            <thead><tr><th>Copy</th><th>Expected shelf</th><th>Count result</th><th>Reconciliation</th></tr></thead>
+            <thead><tr><th scope="col">Copy</th><th scope="col">Expected shelf</th><th scope="col">Count result</th><th scope="col">Reconciliation</th></tr></thead>
             <tbody>{% for item in items %}
                 <tr><td>{{ item.accession }} ? {{ item.title }}</td><td>{{ item.expected_shelf }}</td>
                     <td>{{ item.outcome | capitalize }}{% if item.reason %} ? {{ item.reason }}{% endif %}</td>

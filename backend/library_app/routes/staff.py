@@ -324,13 +324,20 @@ def mfa_setup():
     secret = session.get("mfa_setup_secret")
     if not secret or not verify_totp(secret, data.get("code", "")):
         return jsonify(message="Enter the current six-digit code from your authenticator."), 400
+    new_version = int(session.get("staff_version", 0)) + 1
     with closing(staff_db()) as conn, conn:
         conn.execute(
             "UPDATE users SET mfa_secret = ?, mfa_enabled = 1, session_version = session_version + 1 WHERE user_id = ?",
             (secret, g.staff["user_id"]),
         )
+        if session.get("auth_session"):
+            conn.execute(
+                """UPDATE auth_sessions SET session_version = ?
+                   WHERE session_hash = ? AND principal_type = 'staff' AND staff_id = ?""",
+                (new_version, session_hash(session["auth_session"]), g.staff["user_id"]),
+            )
     session.pop("mfa_setup_secret", None)
-    session["staff_version"] += 1
+    session["staff_version"] = new_version
     return jsonify(message="MFA enabled for this account.")
 
 
@@ -350,6 +357,7 @@ def mfa_disable():
     password = data.get("password", "")
     if not isinstance(password, str) or not password:
         return jsonify(message="Enter your current staff password to disable MFA."), 400
+    new_version = int(session.get("staff_version", 0)) + 1
     with closing(staff_db()) as conn, conn:
         account = conn.execute(
             "SELECT password_hash, mfa_enabled FROM users WHERE user_id = ? AND active = 1",
@@ -363,7 +371,13 @@ def mfa_disable():
             "UPDATE users SET mfa_secret = NULL, mfa_enabled = 0, session_version = session_version + 1 WHERE user_id = ?",
             (g.staff["user_id"],),
         )
-    session["staff_version"] += 1
+        if session.get("auth_session"):
+            conn.execute(
+                """UPDATE auth_sessions SET session_version = ?
+                   WHERE session_hash = ? AND principal_type = 'staff' AND staff_id = ?""",
+                (new_version, session_hash(session["auth_session"]), g.staff["user_id"]),
+            )
+    session["staff_version"] = new_version
     return jsonify(message="MFA disabled for this account.")
 
 

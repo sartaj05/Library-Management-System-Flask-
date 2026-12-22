@@ -32,7 +32,7 @@
         </form>
         <p class="audit-result-summary" aria-live="polite">{{ event_count }} matching event{% if event_count != 1 %}s{% endif %}</p>
         <div class="table-responsive"><table class="table">
-            <thead><tr><th>Time (UTC)</th><th>Staff member</th><th>Action</th><th>Record</th><th>Reason</th></tr></thead>
+            <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Staff member</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Reason</th></tr></thead>
             <tbody>
                 {% for event in events %}
                 <tr><td>{{ event.event_date|local_datetime }}</td><td>{{ event.username }}</td><td>{{ event.action }}</td><td>

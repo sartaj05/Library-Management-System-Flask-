@@ -23,9 +23,9 @@
         <p>New fine generation is {{ "enabled" if enabled else "disabled" }}. Existing payments and balances remain on the ledger.</p>
         <link rel="stylesheet" href="{{ url_for('static', filename='responsive-tables.css') }}">
         <div class="table-responsive is-stackable"><table class="table">
-            <thead><tr><th>Loan</th><th>Member</th><th>Title</th><th>Charge</th><th>Paid</th><th>Waived</th><th>Outstanding</th></tr></thead>
+            <thead><tr><th scope="col">Loan</th><th scope="col">Member</th><th scope="col">Title</th><th scope="col">Charge</th><th scope="col">Paid</th><th scope="col">Waived</th><th scope="col">Outstanding</th></tr></thead>
             <tbody>{% for fine in items %}
-            <tr><th data-label="Loan"><a href="{{ url_for('circulation.loan_details', borrow_id=fine.borrow_id) }}">{{ fine.borrow_id }}</a></th><td data-label="Member">{{ fine.name or "?" }}</td><td data-label="Title">{{ fine.title or "?" }}</td>
+            <tr><th scope="row" data-label="Loan"><a href="{{ url_for('circulation.loan_details', borrow_id=fine.borrow_id) }}">{{ fine.borrow_id }}</a></th><td data-label="Member">{{ fine.name or "?" }}</td><td data-label="Title">{{ fine.title or "?" }}</td>
             {% for label, value in (("Charge", fine.charge_cents), ("Paid", fine.paid_cents), ("Waived", fine.waived_cents), ("Outstanding", fine.balance_cents)) %}<td data-label="{{ label }}">{{ "%.2f" | format(value / 100) }}</td>{% endfor %}</tr>
             {% else %}<tr><td colspan="7" class="empty-state-cell"><div class="empty-state"><strong>No fines recorded</strong><span>Outstanding balances and payment history will appear here.</span></div></td></tr>{% endfor %}</tbody>
         </table></div>

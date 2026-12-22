@@ -12,7 +12,7 @@
         <h1>Renewal requests</h1>
         <p>Approve requests only after checking branch demand, overdue status, and the member record.</p>
         <div class="table-responsive"><table class="table">
-            <thead><tr><th>Member</th><th>Title</th><th>Copy</th><th>Current due</th><th>Requested due</th><th>Status</th><th>Action</th></tr></thead>
+            <thead><tr><th scope="col">Member</th><th scope="col">Title</th><th scope="col">Copy</th><th scope="col">Current due</th><th scope="col">Requested due</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
             <tbody>{% for item in requests %}
                 <tr><td>{{ item.member or item.member_id }}</td><td>{{ item.title or item.book_id }}</td><td>{{ item.accession or "—" }}</td><td>{{ item.old_due_date }}</td><td>{{ item.proposed_due_date }}</td><td>{{ item.status|capitalize }}</td><td>
                     {% if item.status == "pending" %}

@@ -27,7 +27,7 @@
         <section class="card card-body" aria-labelledby="institution-list-heading">
             <div class="d-flex justify-content-between align-items-center mb-3"><h2 id="institution-list-heading">Registered institutions</h2><span class="badge badge-light">{{ institutions|length }} total</span></div>
             {% if institutions %}
-            <div class="table-responsive"><table class="table"><thead><tr><th>Code</th><th>Name</th><th>Language</th><th>Timezone</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            <div class="table-responsive"><table class="table"><thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Language</th><th scope="col">Timezone</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody>
             {% for institution in institutions %}<tr><th scope="row"><code>{{ institution.code }}</code></th><td>{{ institution.name }}</td><td>{{ institution.locale|upper }}</td><td>{{ institution.timezone }}</td><td><span class="badge {{ 'badge-success' if institution.active else 'badge-secondary' }}">{{ 'Active' if institution.active else 'Inactive' }}</span></td><td><form method="post" action="{{ url_for('tenants.toggle', institution_id=institution.institution_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm {{ 'btn-outline-danger' if institution.active else 'btn-outline-success' }}">{{ 'Deactivate' if institution.active else 'Activate' }}</button></form></td></tr>{% endfor %}
             </tbody></table></div>
             {% else %}<div class="empty-state" role="status"><strong>No institutions registered.</strong><p>Create the first institution workspace above.</p></div>{% endif %}

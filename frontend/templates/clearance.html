@@ -22,7 +22,7 @@
         </form>
         <div class="print-only"><p>{{ branding.name }} · Student clearance</p><hr></div>
         <div class="table-responsive"><table class="table">
-            <thead><tr>{% for column in columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+            <thead><tr>{% for column in columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
             <tbody>{% for row in rows %}<tr>{% for value in row %}<td>{{ value if value is not none else "?" }}</td>{% endfor %}</tr>
             {% else %}<tr><td colspan="7">No students on this semester roster.</td></tr>{% endfor %}</tbody>
         </table></div>

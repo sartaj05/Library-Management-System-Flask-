@@ -26,7 +26,7 @@
         <h2>Copy transfers</h2>
         <link rel="stylesheet" href="{{ url_for('static', filename='responsive-tables.css') }}">
         <div class="table-responsive is-stackable"><table class="table">
-            <thead><tr><th>Copy</th><th>From</th><th>To</th><th>Dispatched (UTC)</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th scope="col">Copy</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Dispatched (UTC)</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
             <tbody>{% for transfer in transfers %}
                 <tr><td data-label="Copy">{{ transfer.accession }} ? {{ transfer.title }}</td><td data-label="From">{{ transfer.origin }}</td><td data-label="To">{{ transfer.destination }}{% if transfer.destination_shelf %} ? {{ transfer.destination_shelf }}{% endif %}</td>
                     <td data-label="Dispatched">{{ transfer.opened_at }}</td><td data-label="Status">{{ transfer.state|replace("_", " ")|capitalize }}</td>

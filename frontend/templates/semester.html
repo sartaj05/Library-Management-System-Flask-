@@ -28,7 +28,7 @@
             <button class="btn btn-primary">Return copies</button>
         </form>
         <div class="table-responsive"><table class="table">
-            <thead><tr><th>Loan</th><th>Student</th><th>Textbook</th><th>Accession</th><th>Due</th><th>Returned</th></tr></thead>
+            <thead><tr><th scope="col">Loan</th><th scope="col">Student</th><th scope="col">Textbook</th><th scope="col">Accession</th><th scope="col">Due</th><th scope="col">Returned</th></tr></thead>
             <tbody>{% for loan in loans %}<tr><td><a href="{{ url_for('circulation.loan_details', borrow_id=loan.borrow_id) }}">{{ loan.borrow_id }}</a></td>
                 <td>{{ loan.name }}</td><td>{{ loan.title }}</td><td>{{ loan.accession }}</td><td>{{ loan.due_date }}</td><td>{{ loan.return_date or "?" }}</td></tr>
             {% else %}<tr><td colspan="6">No textbooks issued for this semester.</td></tr>{% endfor %}</tbody>

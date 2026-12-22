@@ -42,7 +42,7 @@
         <div class="table-responsive">
             {% set headers = required[kind] + optional[kind] %}
             <table class="table">
-                <thead><tr><th>Row</th><th>Status</th>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
+                <thead><tr><th scope="col">Row</th><th scope="col">Status</th>{% for header in headers %}<th scope="col">{{ header }}</th>{% endfor %}</tr></thead>
                 <tbody>
                     {% for number, row in rows %}
                     {% set row_error = errors_by_row.get(number) %}
