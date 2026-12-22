@@ -11,11 +11,12 @@
     <main id="main-content" class="container py-3" tabindex="-1">
         <a href="{{ url_for('core.index') }}">Dashboard</a>
         <h1>Overdue loans</h1>
-        <div class="table-responsive"><table class="table">
+        <link rel="stylesheet" href="{{ url_for('static', filename='responsive-tables.css') }}">
+        <div class="table-responsive is-stackable"><table class="table">
             <thead><tr><th>Loan</th><th>Book</th><th>Member</th><th>Email</th><th>Due date</th></tr></thead>
             <tbody>
                 {% for loan in loans %}
-                <tr><td><a href="{{ url_for('circulation.loan_details', borrow_id=loan.borrow_id) }}">{{ loan.borrow_id }}</a></td><td>{{ loan.title }}</td><td>{{ loan.name }}</td><td>{{ loan.email }}</td><td>{{ loan.due_date }}</td></tr>
+                <tr><td data-label="Loan"><a href="{{ url_for('circulation.loan_details', borrow_id=loan.borrow_id) }}">{{ loan.borrow_id }}</a></td><td data-label="Book">{{ loan.title }}</td><td data-label="Member">{{ loan.name }}</td><td data-label="Email">{{ loan.email }}</td><td data-label="Due date">{{ loan.due_date }}</td></tr>
                 {% else %}<tr><td colspan="5" class="empty-state-cell"><div class="empty-state"><strong>No overdue loans</strong><span>Everything is on schedule. This view will surface loans that need attention.</span></div></td></tr>{% endfor %}
             </tbody>
         </table></div>
