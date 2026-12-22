@@ -316,6 +316,12 @@
   object-fit: cover;
 }
 
+.book-cover-fallback {
+  color: var(--catalog-accent);
+  font-family: Georgia, serif;
+  font-size: 2.3rem;
+}
+
 .book-card-content {
   display: flex;
   min-width: 0;
@@ -338,16 +344,24 @@
   text-transform: uppercase;
 }
 
-.book-availability-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #cf7278;
+.book-availability-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #a14d53;
+  font-size: .6rem;
+  font-weight: 800;
 }
 
-.book-availability-dot.is-available {
-  background: #52bb91;
-  box-shadow: 0 0 0 4px rgba(82, 187, 145, .13);
+.book-availability-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.book-availability-state.is-available {
+  color: #31856e;
 }
 
 .book-card h3 {
@@ -412,6 +426,13 @@
   margin-top: 3px;
   color: #8a9aa9;
   font-size: .65rem;
+}
+
+.book-shelf {
+  overflow: hidden;
+  max-width: 230px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .book-card-footer a {

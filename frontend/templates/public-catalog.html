@@ -65,12 +65,12 @@
                 </div>
                 <div class="catalog-results">
                     {% for book in books %}
-                    <article class="book-card">
+                    <article class="book-card" data-available="{{ 'true' if book.available else 'false' }}">
                         <div class="book-cover">
-                            {% if book.cover_url %}<img src="{{ book.cover_url }}" alt="Cover for {{ book.title }}" loading="lazy">{% else %}<span aria-hidden="true">{{ book.title[:1]|upper }}</span>{% endif %}
+                            {% if book.cover_url %}<img src="{{ book.cover_url }}" alt="Cover for {{ book.title }}" loading="lazy" onerror="this.hidden=true; this.nextElementSibling.hidden=false"><span class="book-cover-fallback" aria-hidden="true" hidden>{{ book.title[:1]|upper }}</span>{% else %}<span class="book-cover-fallback" aria-hidden="true">{{ book.title[:1]|upper }}</span>{% endif %}
                         </div>
                         <div class="book-card-content">
-                            <div class="book-card-topline"><span class="book-type">Book</span><span class="book-availability-dot {% if book.available %}is-available{% endif %}"></span></div>
+                            <div class="book-card-topline"><span class="book-type">Book</span><span class="book-availability-state {% if book.available %}is-available{% endif %}"><i aria-hidden="true"></i>{{ "Available now" if book.available else "On loan" }}</span></div>
                             <h3>{{ book.title }}</h3>
                             <p class="book-author">{{ book.author }}</p>
                             <div class="book-card-tags">
@@ -78,7 +78,7 @@
                                 {% if book.isbn %}<span>ISBN {{ book.isbn }}</span>{% endif %}
                             </div>
                             <div class="book-card-footer">
-                                <div><strong class="book-availability">{{ (book.available ~ " available") if book.available else "Currently unavailable" }}</strong>{% if book.shelves %}<small>Location {{ book.shelves }}</small>{% endif %}</div>
+                                <div><strong class="book-availability">{{ (book.available ~ " available") if book.available else "Currently unavailable" }}</strong>{% if book.shelves %}<small class="book-shelf">Location {{ book.shelves }}</small>{% else %}<small class="book-shelf">Ask the library for location</small>{% endif %}</div>
                                 <a href="{{ url_for('portal.reserve', book_id=book.book_id, branch_id=selected) }}">Reserve <span aria-hidden="true">→</span></a>
                             </div>
                         </div>
