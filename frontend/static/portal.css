@@ -245,6 +245,22 @@
   box-shadow: 0 0 0 3px rgba(31, 157, 115, .12);
 }
 
+.reservation-eta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 8px 0 12px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  color: #245b7a;
+  background: #eef5fa;
+  font-size: .72rem;
+}
+
+.reservation-eta small {
+  color: #6b7b8c;
+}
+
 .portal-receipts {
   display: grid;
   gap: 8px;

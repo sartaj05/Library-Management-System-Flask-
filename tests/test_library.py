@@ -813,6 +813,7 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual(reader.post("/member/reserve/1", data={"csrf_token": token}).status_code, 302)
         self.assertIn("Waiting", second_reader.get("/member/reservations").text)
         self.assertIn("Waitlist position: <strong>1</strong>", second_reader.get("/member/reservations").text)
+        self.assertIn("Estimated pickup:", second_reader.get("/member/reservations").text)
         self.assertEqual(self.post("/return", json={"borrow_id": first_loan}).status_code, 200)
         self.assertIn("Ready for pickup", second_reader.get("/member/reservations").text)
         inbox = second_reader.get("/member/inbox")

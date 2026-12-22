@@ -597,10 +597,34 @@ def reservations():
             SELECT DISTINCT c.book_id, br.branch_id, br.name FROM book_copies c
             JOIN branches br USING (branch_id) WHERE c.status <> 'withdrawn' ORDER BY br.name
         """).fetchall()
+        policy = conn.execute(
+            "SELECT loan_days FROM loan_policies WHERE member_type = ?", (g.member["member_type"],)
+        ).fetchone()
+        average_loan_days = max(1, int(policy["loan_days"] if policy else 14))
     branches_by_book = {}
     for row in branch_rows:
         branches_by_book.setdefault(row["book_id"], []).append(row)
-    return render_template("member-reservations.html", reservations=rows, branches_by_book=branches_by_book,
+    reservation_items = []
+    for row in rows:
+        item = dict(row)
+        if item["status"] == "waiting" and item["queue_position"]:
+            with closing(connect_db(current_app.config["DATABASE"])) as eta_conn:
+                next_due = eta_conn.execute(
+                    """SELECT MIN(l.due_date) AS due_date
+                       FROM borrowing l LEFT JOIN book_copies c ON c.copy_id = l.copy_id
+                       WHERE l.book_id = ? AND l.return_date IS NULL AND l.voided_at IS NULL
+                         AND COALESCE(c.branch_id, l.checkout_branch_id) = ?""",
+                    (item["book_id"], item["branch_id"]),
+                ).fetchone()["due_date"]
+            try:
+                start = date.fromisoformat(str(next_due)[:10]) if next_due else date.today()
+            except ValueError:
+                start = date.today()
+            item["eta_date"] = max(date.today(), start) + timedelta(
+                days=max(1, item["queue_position"]) * average_loan_days
+            )
+        reservation_items.append(item)
+    return render_template("member-reservations.html", reservations=reservation_items, branches_by_book=branches_by_book,
                            focus_id=request.args.get("focus", type=int))
 
 
