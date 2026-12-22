@@ -17,6 +17,7 @@ from ..i18n import SUPPORTED_LOCALES, SUPPORTED_TIMEZONES, local_datetime, trans
 from ..security import LoginRateLimiter
 from ..security_mfa import new_secret, provisioning_uri, verify_totp
 from ..services.api_keys import API_SCOPES, create_api_key
+from ..services.dashboard import WIDGETS, ensure_dashboard_widgets
 from ..services.mailer import send_email
 from ..services.login_alerts import record_suspicious_login
 from ..services.sessions import issue_session, revoke_session, session_hash, validate_session
@@ -673,6 +674,27 @@ def revoke_api_key(api_key_id):
         if not changed.rowcount:
             abort(404)
     return redirect(url_for("staff.api_keys"))
+
+
+@staff.route("/staff/dashboard-widgets", methods=("GET", "POST"))
+def dashboard_widgets():
+    with closing(staff_db()) as conn, conn:
+        rows = ensure_dashboard_widgets(conn, g.staff["user_id"])
+        if request.method == "POST":
+            visible = set(request.form.getlist("visible"))
+            for fallback_position, (key, _, _) in enumerate(WIDGETS):
+                try:
+                    position = max(0, min(99, int(request.form.get(f"position_{key}", fallback_position))))
+                except (TypeError, ValueError):
+                    position = fallback_position
+                conn.execute(
+                    """UPDATE staff_dashboard_widgets SET position = ?, visible = ?
+                       WHERE staff_id = ? AND widget_key = ?""",
+                    (position, int(key in visible), g.staff["user_id"], key),
+                )
+            return redirect(url_for("staff.dashboard_widgets"))
+        rows = ensure_dashboard_widgets(conn, g.staff["user_id"])
+    return render_template("staff-dashboard-widgets.html", widgets=WIDGETS, settings={row["widget_key"]: row for row in rows})
 
 
 @staff.get("/staff/login-alerts")

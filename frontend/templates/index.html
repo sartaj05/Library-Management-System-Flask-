@@ -22,7 +22,8 @@
             <a class="dashboard-catalog-link" href="{{ url_for('catalog.search') }}"><span aria-hidden="true">↗</span> Open online catalog</a>
         </section>
 
-        <section class="dashboard-section" aria-labelledby="overview-heading">
+        {% for widget in widgets %}
+        {% if widget.widget_key == "summary" %}<section class="dashboard-section" aria-labelledby="overview-heading">
             <div class="dashboard-section-heading"><div><span class="dashboard-section-label">Overview</span><h2 id="overview-heading">Your library at a glance</h2></div><span class="dashboard-updated"><i aria-hidden="true"></i> Live data</span></div>
             <div class="dashboard-stats-grid">
                 <article class="dashboard-stat-card">
@@ -44,7 +45,7 @@
             </div>
         </section>
 
-        <section class="dashboard-section" aria-labelledby="actions-heading">
+        {% elif widget.widget_key == "quick_actions" %}<section class="dashboard-section" aria-labelledby="actions-heading">
             <div class="dashboard-section-heading"><div><span class="dashboard-section-label">Quick actions</span><h2 id="actions-heading">Move work forward</h2></div></div>
             <div class="dashboard-actions-grid">
                 <a class="dashboard-action-card" href="{{ url_for('core.addbook') }}"><span class="dashboard-action-icon" aria-hidden="true">＋</span><span><strong>Add a book</strong><small>Add a title and its first copies</small></span><b aria-hidden="true">→</b></a>
@@ -53,6 +54,16 @@
                 <a class="dashboard-action-card" href="{{ url_for('core.returnbook') }}"><span class="dashboard-action-icon" aria-hidden="true">↩</span><span><strong>Return a book</strong><small>Close a loan and update stock</small></span><b aria-hidden="true">→</b></a>
             </div>
         </section>
+        {% elif widget.widget_key == "attention" %}<section class="dashboard-section" aria-labelledby="attention-heading">
+            <div class="dashboard-section-heading"><div><span class="dashboard-section-label">Operations</span><h2 id="attention-heading">Needs attention</h2></div></div>
+            <div class="dashboard-stats-grid dashboard-widget-stats"><article class="dashboard-stat-card"><div><span class="dashboard-stat-label">Overdue loans</span><strong>{{ attention.overdue }}</strong><small>Need follow-up today</small></div></article><article class="dashboard-stat-card"><div><span class="dashboard-stat-label">Due this week</span><strong>{{ attention.due_soon }}</strong><small>Due in the next 7 days</small></div></article><article class="dashboard-stat-card"><div><span class="dashboard-stat-label">Waiting reservations</span><strong>{{ attention.reservations.get('waiting', 0) }}</strong><small>Members in the queue</small></div></article><article class="dashboard-stat-card"><div><span class="dashboard-stat-label">Ready reservations</span><strong>{{ attention.reservations.get('ready', 0) }}</strong><small>Ready for pickup</small></div></article></div>
+        </section>
+        {% elif widget.widget_key == "activity" %}<section class="dashboard-section" aria-labelledby="activity-heading">
+            <div class="dashboard-section-heading"><div><span class="dashboard-section-label">Circulation</span><h2 id="activity-heading">Recent activity</h2></div></div>
+            <div class="dashboard-stat-card dashboard-activity-card">{% if recent_activity %}<div class="dashboard-activity-list">{% for item in recent_activity %}<div class="dashboard-activity-row"><div><strong>{{ item.title }}</strong><small>{{ item.name }} · {{ item.borrow_date }}</small></div><span>{{ "Returned" if item.return_date else "Due " ~ (item.due_date or "not set") }}</span></div>{% endfor %}</div>{% else %}<div class="empty-state"><strong>No circulation activity yet</strong><span>Checkouts and returns will appear here.</span></div>{% endif %}</div>
+        </section>
+        {% endif %}
+        {% endfor %}
     </main>
     <script src="{{ url_for('static', filename='index.js') }}"></script>
 </body>

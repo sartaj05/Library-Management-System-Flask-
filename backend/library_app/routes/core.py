@@ -13,6 +13,7 @@ from ..api.responses import success
 from ..api.schemas import ValidationError, parse_book_form, parse_borrow_payload, parse_return_payload
 from ..database import MIGRATIONS, connect_db
 from ..services.authority_records import list_authorities
+from ..services.dashboard import ensure_dashboard_widgets
 from ..repositories.library import (
     borrowing_history as fetch_borrowing_history,
     fee_history,
@@ -85,7 +86,32 @@ def _record_circulation_response(conn, operation, client_request_id, payload, st
 
 @core.route("/index")
 def index():
-    return render_template("index.html")
+    with closing(get_db_connection()) as conn, conn:
+        widgets = ensure_dashboard_widgets(conn, g.staff["user_id"])
+        today = date.today().isoformat()
+        overdue = conn.execute(
+            """SELECT COUNT(*) FROM borrowing
+               WHERE return_date IS NULL AND voided_at IS NULL AND due_date < ?""", (today,)
+        ).fetchone()[0]
+        due_soon = conn.execute(
+            """SELECT COUNT(*) FROM borrowing
+               WHERE return_date IS NULL AND voided_at IS NULL
+                 AND due_date >= ? AND due_date <= date(?, '+7 day')""", (today, today)
+        ).fetchone()[0]
+        reservation_counts = conn.execute(
+            "SELECT status, COUNT(*) AS count FROM reservations GROUP BY status"
+        ).fetchall()
+        recent_activity = conn.execute(
+            """SELECT l.borrow_id, l.borrow_date, l.due_date, l.return_date, b.title, m.name
+               FROM borrowing l JOIN books b USING (book_id) JOIN members m USING (member_id)
+               ORDER BY l.borrow_id DESC LIMIT 5"""
+        ).fetchall()
+    return render_template(
+        "index.html", widgets=[dict(row) for row in widgets if row["visible"]],
+        attention={"overdue": overdue, "due_soon": due_soon,
+                   "reservations": {row["status"]: row["count"] for row in reservation_counts}},
+        recent_activity=recent_activity,
+    )
 
 
 def dashboard_analytics_data(conn):

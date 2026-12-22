@@ -1025,6 +1025,30 @@ class LibraryTest(unittest.TestCase):
         payload = self.client.get("/staff/api-rate-limits?format=json").json
         self.assertEqual(payload["blocked"], 1)
 
+    def test_staff_can_customize_dashboard_widget_visibility_and_order(self):
+        settings = self.client.get("/staff/dashboard-widgets")
+        self.assertEqual(settings.status_code, 200, settings.text)
+        self.assertIn("Customize dashboard", settings.text)
+        saved = self.post("/staff/dashboard-widgets", data={
+            "visible": ["attention", "activity"],
+            "position_attention": "1", "position_activity": "0",
+            "position_summary": "2", "position_quick_actions": "3",
+        })
+        self.assertEqual(saved.status_code, 302, saved.text)
+        dashboard = self.client.get("/index")
+        self.assertEqual(dashboard.status_code, 200, dashboard.text)
+        self.assertIn("Needs attention", dashboard.text)
+        self.assertIn("Recent activity", dashboard.text)
+        self.assertNotIn("Your library at a glance", dashboard.text)
+        self.assertNotIn("Move work forward", dashboard.text)
+        with closing(connect_db(self.database)) as conn:
+            rows = conn.execute(
+                "SELECT widget_key, position, visible FROM staff_dashboard_widgets WHERE staff_id = 1 ORDER BY position"
+            ).fetchall()
+        self.assertEqual([(row["widget_key"], row["visible"]) for row in rows], [
+            ("activity", 1), ("attention", 1), ("summary", 0), ("quick_actions", 0)
+        ])
+
     def test_member_can_save_search_and_favorite_title(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

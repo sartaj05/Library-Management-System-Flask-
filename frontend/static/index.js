@@ -6,16 +6,22 @@ async function loadStats() {
       const stats = await response.json();
 
       // Populate each card with data from backend
-      document.getElementById("totalBooks").textContent = stats.total_books || 0;
-      document.getElementById("totalMembers").textContent = stats.total_members || 0;
-      document.getElementById("borrowedBooks").textContent = stats.borrowed_books || 0;
-      document.getElementById("returnedBooks").textContent = stats.returned_books || 0;
+      const values = {
+        totalBooks: stats.total_books || 0,
+        totalMembers: stats.total_members || 0,
+        borrowedBooks: stats.borrowed_books || 0,
+        returnedBooks: stats.returned_books || 0,
+      };
+      Object.entries(values).forEach(([id, value]) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value;
+      });
   } catch (error) {
       console.error("Error loading stats:", error);
-      document.getElementById("totalBooks").textContent = "Error";
-      document.getElementById("totalMembers").textContent = "Error";
-      document.getElementById("borrowedBooks").textContent = "Error";
-      document.getElementById("returnedBooks").textContent = "Error";
+      ["totalBooks", "totalMembers", "borrowedBooks", "returnedBooks"].forEach((id) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = "Error";
+      });
   }
 }
 

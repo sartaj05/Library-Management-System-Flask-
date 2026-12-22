@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Customize dashboard</title>
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
+        <h1>Customize dashboard</h1>
+        <p class="text-muted">Choose the widgets you want to see and set their display order. These preferences apply only to your staff account.</p>
+        <form method="post" class="card card-body" style="max-width: 56rem;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% for key, label, description in widgets %}{% set setting = settings[key] %}<div class="form-row align-items-center border-bottom py-3"><label class="custom-control custom-checkbox col-md-7"><input class="custom-control-input" type="checkbox" name="visible" value="{{ key }}"{% if setting.visible %} checked{% endif %}><span class="custom-control-label"><strong>{{ label }}</strong><small class="d-block text-muted">{{ description }}</small></span></label><label class="form-group col-md-3 mb-0">Display order <input class="form-control" type="number" name="position_{{ key }}" min="0" max="99" value="{{ setting.position }}"><small class="text-muted">Lower numbers appear first.</small></label></div>{% endfor %}
+            <div class="mt-3"><button class="btn btn-primary" type="submit">Save dashboard</button> <a class="btn btn-outline-secondary" href="{{ url_for('core.index') }}">Cancel</a></div>
+        </form>
+    </main>
+</body>
+</html>
