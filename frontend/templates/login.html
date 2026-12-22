@@ -3,74 +3,126 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#10283f">
     <title>Login - Library Management System</title>
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css"
-    />
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
-    <link rel="stylesheet" href="../static/styles.css">
-    <style>
-        .container {
-            max-width: 400px;
-            margin-top: 50px;
-            padding: 30px;
-            background-color: white;
-            border-radius: 8px;
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-        }
-        .login-container h1 {
-            font-size: 1.75rem;
-            text-align: center;
-            margin-bottom: 1.5rem;
-            color: #333;
-        }
-        .btn-custom {
-            width: 100%;
-            font-size: 1rem;
-            font-weight: 600;
-        }
-        .footer-text {
-            text-align: center;
-            margin-top: 1rem;
-        }
-    </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='login.css') }}">
     {% include "staff_head.html" %}
 </head>
-<body>
-    <div class="container-fluid m-0 p-0">
-        <!-- Navbar -->
-        <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
-            <a class="navbar-brand font-weight-bold" href="#">Library <i class="fas fa-book"></i></a>
-            <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-           
-        </nav>
-  
-        
-    <div class=" container login-container">
-    <a class="mr-3" href="{{ url_for('catalog.search') }}">Online catalog</a>
-        <h1>Log In</h1>
-        {% if config.INSTITUTION_ISSUER %}<p><a href="{{ url_for('integration.start') }}">Sign in with your institution</a></p>{% endif %}
-        <form id="loginForm" onsubmit="return handleLogin(event)">
-            <div class="form-group">
-                <label for="email">Email</label>
-                <input type="email" class="form-control" name="email" id="email" placeholder="Enter your email" required>
+<body class="login-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    <div class="login-shell">
+        <section class="login-showcase" aria-label="Library staff workspace">
+            <div class="showcase-glow showcase-glow-one" aria-hidden="true"></div>
+            <div class="showcase-glow showcase-glow-two" aria-hidden="true"></div>
+            <div class="showcase-grid" aria-hidden="true"></div>
+
+            <header class="login-brand">
+                <span class="login-brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                        <path d="M5 4.75A2.75 2.75 0 0 1 7.75 2H19v17.25A2.75 2.75 0 0 0 16.25 16.5H5V4.75Z"></path>
+                        <path d="M5 16.5h11.25A2.75 2.75 0 0 1 19 19.25V21H7.75A2.75 2.75 0 0 1 5 18.25V16.5Z"></path>
+                        <path d="M8.5 6.5h7M8.5 9.5h7"></path>
+                    </svg>
+                </span>
+                <span class="login-brand-copy">
+                    <strong>{{ branding.name }}</strong>
+                    <small>STAFF PORTAL</small>
+                </span>
+            </header>
+
+            <div class="showcase-content">
+                <span class="showcase-eyebrow"><span aria-hidden="true"></span> Library operations, simplified</span>
+                <h2>Keep every <em>story</em> moving.</h2>
+                <p>One calm workspace for your collection, your members, and the moments that make a library matter.</p>
+
+                <ul class="showcase-features" aria-label="Library staff portal features">
+                    <li>
+                        <span class="feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" focusable="false"><path d="M4 19.5V6.75A2.75 2.75 0 0 1 6.75 4H20v12.5H6.75A2.75 2.75 0 0 0 4 19.25"></path><path d="M4 19.25A2.75 2.75 0 0 0 6.75 22H20M8 8h8M8 11h6"></path></svg>
+                        </span>
+                        <span><strong>Know your collection</strong><small>Inventory and catalog at a glance</small></span>
+                    </li>
+                    <li>
+                        <span class="feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" focusable="false"><path d="M16 20v-1.5A3.5 3.5 0 0 0 12.5 15h-5A3.5 3.5 0 0 0 4 18.5V20"></path><circle cx="10" cy="8" r="3.5"></circle><path d="M16 5.25a3.5 3.5 0 0 1 0 6.8M18 15.25a3.5 3.5 0 0 1 2 3.25V20"></path></svg>
+                        </span>
+                        <span><strong>Serve every reader</strong><small>Members, loans, and reservations together</small></span>
+                    </li>
+                    <li>
+                        <span class="feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" focusable="false"><path d="M12 3 5 6v5c0 4.3 2.95 8.28 7 10 4.05-1.72 7-5.7 7-10V6l-7-3Z"></path><path d="m9 12 2 2 4-4"></path></svg>
+                        </span>
+                        <span><strong>Work with confidence</strong><small>Secure access and auditable activity</small></span>
+                    </li>
+                </ul>
             </div>
-            <div class="form-group">
-                <label for="password">Password</label>
-                <input type="password" class="form-control" name='password' id="password" placeholder="Enter your password" required>
+
+            <footer class="showcase-footer">
+                <span><i aria-hidden="true"></i> Secure staff access</span>
+                <span>Made for the people behind the shelves</span>
+            </footer>
+        </section>
+
+        <main class="login-panel">
+            <div class="login-panel-inner">
+                <div class="login-panel-header">
+                    <span class="login-kicker">WELCOME BACK</span>
+                    <h1>Log In</h1>
+                    <p>Sign in to continue managing your library workspace.</p>
+                </div>
+
+                <a class="catalog-link" href="{{ url_for('catalog.search') }}">
+                    <span class="catalog-link-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15.5A2.5 2.5 0 0 0 17.5 16H4V5.5Z"></path><path d="M4 16h13.5A2.5 2.5 0 0 1 20 18.5V21H6.5A2.5 2.5 0 0 1 4 18.5V16ZM8 7h8M8 10h6"></path></svg>
+                    </span>
+                    <span>Online catalog</span>
+                    <span class="catalog-link-arrow" aria-hidden="true">↗</span>
+                </a>
+
+                <div class="login-divider" aria-hidden="true"><span>Staff access</span></div>
+
+                <form id="loginForm" class="login-form" onsubmit="return handleLogin(event)">
+                    <div class="form-field">
+                        <label for="email">Email</label>
+                        <div class="input-wrap">
+                            <svg class="input-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m4 7 8 6 8-6"></path></svg>
+                            <input type="email" name="email" id="email" placeholder="you@library.org" autocomplete="email" required>
+                        </div>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="password">Password</label>
+                        <div class="input-wrap">
+                            <svg class="input-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"></path></svg>
+                            <input type="password" name="password" id="password" placeholder="Enter your password" autocomplete="current-password" required>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="login-submit">
+                        <span>Log In</span>
+                        <span class="submit-arrow" aria-hidden="true">→</span>
+                    </button>
+                </form>
+
+                <div class="login-alternatives">
+                    <span class="alternative-label">Prefer passwordless access?</span>
+                    <button type="button" id="passkey-login" class="passkey-button">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="8.5" cy="9" r="3.5"></circle><path d="M11 11.5 20 20.5M16 16.5l2-2M18.5 19l2-2"></path></svg>
+                        <span>Sign in with passkey</span>
+                    </button>
+                    <p id="passkey-login-status" class="login-status" role="status"></p>
+                </div>
+
+                {% if config.INSTITUTION_ISSUER %}
+                <a class="institution-link" href="{{ url_for('integration.start') }}">Sign in with your institution <span aria-hidden="true">→</span></a>
+                {% endif %}
+
+                <p class="login-help">Need access? Contact your library administrator.</p>
             </div>
-            <button type="submit" class="btn btn-primary btn-custom">Log In</button>
-        </form>
-        <button type="button" id="passkey-login" class="btn btn-outline-secondary btn-custom mt-2">Sign in with passkey</button>
-        <p id="passkey-login-status" class="small mt-2" role="status"></p>
-    </div>
+        </main>
     </div>
 
-    <!-- JavaScript -->
-    <script src="../static/login.js"></script>
+    <script src="{{ url_for('static', filename='login.js') }}"></script>
     <script src="{{ url_for('static', filename='passkey-login.js') }}"></script>
 </body>
 </html>

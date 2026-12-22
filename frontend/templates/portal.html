@@ -1,60 +1,48 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ g.locale|default('en') }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10283f">
     <title>My library account</title>
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='catalog.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
 </head>
-<body>
-    <main class="container py-4">
-        <div class="d-flex align-items-center justify-content-between mb-3">
-            <a href="{{ url_for('catalog.search') }}">Online catalog</a>
-            <form method="post" action="{{ url_for('portal.sign_out') }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-sm btn-outline-secondary">Sign out</button>
-            </form>
-        </div>
-        <h1>My library account</h1>
-        <p>{{ g.member.name }} ? Outstanding fines {{ "%.2f"|format(balance) }}</p>
-        <p><a href="{{ url_for('portal.profile') }}">Edit my profile</a> <span class="mx-2">·</span> <a href="{{ url_for('portal.reservations') }}">My reservations</a> <span class="mx-2">·</span> <a href="{{ url_for('portal.notification_preferences') }}">Email preferences</a></p>
-        <h2>My loans</h2>
-        <div class="table-responsive"><table class="table">
-            <thead><tr><th>Title</th><th>Due date</th><th>Status</th><th>Fine</th><th>Renewal</th></tr></thead>
-            <tbody>
-                {% for loan in loans %}
-                <tr>
-                    <td>{{ loan.title }}</td><td>{{ loan.due_date or "?" }}</td>
-                    <td>{{ "Voided" if loan.voided_at else "Returned" if loan.return_date else "Overdue" if loan.due_date and loan.due_date < today else "Open" }}</td>
-                    <td>{{ "Waived" if loan.waived_at else "%.2f"|format((loan.balance_cents or 0)/100) }}{% if loan.balance_cents %}
-                        <form method="post" action="{{ url_for('portal.online_payment', borrow_id=loan.borrow_id) }}" class="mt-1">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button class="btn btn-sm btn-outline-success">Pay online</button>
-                        </form>{% endif %}</td>
-                    <td>{% if loan.renewal_request_status == "pending" %}<span class="text-muted">Renewal pending approval</span>
-                    {% elif eligible and not loan.voided_at and not loan.return_date and loan.due_date and loan.due_date >= today and loan.renewals < loan.renewal_limit %}
-                        <form method="post" action="{{ url_for('portal.renew', borrow_id=loan.borrow_id) }}">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button class="btn btn-sm btn-outline-primary">Renew</button>
-                        </form>
-                    {% endif %}</td>
-                </tr>
-                {% else %}<tr><td colspan="5">No loans yet.</td></tr>{% endfor %}
-            </tbody>
-        </table></div>
-        {% if receipts %}
-        <h2>Payment receipts</h2>
-        <ul>{% for payment in receipts %}<li><a href="{{ url_for('portal.payment_receipt', payment_id=payment.payment_id) }}">Receipt {{ payment.payment_id }}</a> ? {{ "%.2f"|format(payment.amount_cents/100) }}</li>{% endfor %}</ul>
-        {% endif %}
-        {% if not session.get('oidc_link') %}
-        <h2>Change password</h2>
-        <form method="post" action="{{ url_for('portal.password') }}" class="col-md-6 px-0">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <label class="d-block">Current password<input type="password" name="current_password" autocomplete="current-password" class="form-control" required></label>
-            <label class="d-block">New password<input type="password" name="new_password" autocomplete="new-password" minlength="12" maxlength="256" class="form-control" required></label>
-            <button class="btn btn-outline-secondary">Change password</button>
-        </form>
-        {% endif %}
-    </main>
+<body class="public-page portal-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    <div class="public-shell">
+        <header class="public-header">
+            <a class="public-brand" href="{{ url_for('portal.dashboard') }}"><span class="public-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4.75A2.75 2.75 0 0 1 7.75 2H19v17.25A2.75 2.75 0 0 0 16.25 16.5H5V4.75Z"></path><path d="M5 16.5h11.25A2.75 2.75 0 0 1 19 19.25V21H7.75A2.75 2.75 0 0 1 5 18.25V16.5Z"></path><path d="M8.5 6.5h7M8.5 9.5h7"></path></svg></span><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>MEMBER PORTAL</small></span></a>
+            <div class="portal-header-actions"><a href="{{ url_for('catalog.search') }}">Online catalog <span aria-hidden="true">↗</span></a><form method="post" action="{{ url_for('portal.sign_out') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-signout">Sign out</button></form></div>
+        </header>
+
+        <main class="portal-main">
+            <section class="portal-welcome">
+                <div><span class="portal-eyebrow"><i aria-hidden="true"></i> Member account</span><h1>Welcome back, {{ g.member.name }}</h1><p>Keep track of your reading, reservations, and library activity.</p></div>
+                <div class="portal-balance"><span>Outstanding fines</span><strong>{{ "%.2f"|format(balance) }}</strong><small>Current account balance</small></div>
+            </section>
+
+            <nav class="portal-tabs" aria-label="Member account navigation">
+                <a class="is-active" href="{{ url_for('portal.dashboard') }}">Overview</a>
+                <a href="{{ url_for('portal.reservations') }}">My reservations</a>
+                <a href="{{ url_for('portal.profile') }}">My profile</a>
+                <a href="{{ url_for('portal.notification_preferences') }}">Email preferences</a>
+            </nav>
+
+            <section class="portal-card" aria-labelledby="loans-heading">
+                <div class="portal-card-heading"><div><span class="portal-section-label">Your reading</span><h2 id="loans-heading">My loans</h2></div><span class="portal-count">{{ loans|length }} total</span></div>
+                <div class="table-responsive portal-table-wrap"><table class="table portal-table"><thead><tr><th>Title</th><th>Due date</th><th>Status</th><th>Fine</th><th>Renewal</th></tr></thead><tbody>
+                    {% for loan in loans %}
+                    <tr><td><strong>{{ loan.title }}</strong></td><td>{{ loan.due_date or "—" }}</td><td><span class="portal-status portal-status-{{ 'returned' if loan.return_date else 'overdue' if loan.due_date and loan.due_date < today else 'open' }}">{{ "Voided" if loan.voided_at else "Returned" if loan.return_date else "Overdue" if loan.due_date and loan.due_date < today else "Open" }}</span></td><td>{{ "Waived" if loan.waived_at else "%.2f"|format((loan.balance_cents or 0)/100) }}{% if loan.balance_cents %}<form method="post" action="{{ url_for('portal.online_payment', borrow_id=loan.borrow_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-success">Pay online</button></form>{% endif %}</td><td>{% if loan.renewal_request_status == "pending" %}<span class="text-muted">Renewal pending approval</span>{% elif eligible and not loan.voided_at and not loan.return_date and loan.due_date and loan.due_date >= today and loan.renewals < loan.renewal_limit %}<form method="post" action="{{ url_for('portal.renew', borrow_id=loan.borrow_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-primary">Renew</button></form>{% else %}<span class="text-muted">—</span>{% endif %}</td></tr>
+                    {% else %}<tr><td colspan="5"><span class="portal-empty">No loans yet. Your next chapter is waiting.</span></td></tr>{% endfor %}
+                </tbody></table></div>
+            </section>
+
+            {% if receipts %}<section class="portal-card"><div class="portal-card-heading"><div><span class="portal-section-label">Payment history</span><h2>Payment receipts</h2></div></div><div class="portal-receipts">{% for payment in receipts %}<a href="{{ url_for('portal.payment_receipt', payment_id=payment.payment_id) }}"><span>Receipt {{ payment.payment_id }}</span><strong>{{ "%.2f"|format(payment.amount_cents/100) }} →</strong></a>{% endfor %}</div></section>{% endif %}
+
+            {% if not session.get('oidc_link') %}<section class="portal-card portal-password-card"><div><span class="portal-section-label">Account security</span><h2>Change password</h2><p>Choose a strong password you do not use anywhere else.</p></div><form method="post" action="{{ url_for('portal.password') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label><label>New password<input type="password" name="new_password" autocomplete="new-password" minlength="12" maxlength="256" required></label><button class="btn btn-primary">Change password</button></form></section>{% endif %}
+        </main>
+        <footer class="public-footer"><span>© {{ branding.name }}</span><span>Your library, wherever you are.</span></footer>
+    </div>
 </body>
 </html>

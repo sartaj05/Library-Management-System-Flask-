@@ -1,14 +1,25 @@
+<link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='staff-nav.css') }}">
 <a class="skip-link" href="#main-content">Skip to main content</a>
 <nav class="staff-nav" data-staff-nav aria-label="Staff navigation" style="--library-primary: {{ branding.primary_color }}; --library-accent: {{ branding.accent_color }};">
     <div class="staff-nav-bar container">
-        <span class="staff-nav-brand">{% if branding.logo_url %}<img class="staff-nav-logo" src="{{ branding.logo_url }}" alt="">{% endif %}{{ branding.name }}</span>
-        <button class="staff-nav-toggle" type="button" aria-expanded="false" aria-controls="staff-nav-links" data-staff-nav-toggle>
-            <span aria-hidden="true">☰</span> {{ t("Menu") }}
-        </button>
+        <a class="staff-nav-brand" href="{{ url_for('core.index') }}">
+            <span class="staff-nav-brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path d="M5 4.75A2.75 2.75 0 0 1 7.75 2H19v17.25A2.75 2.75 0 0 0 16.25 16.5H5V4.75Z"></path><path d="M5 16.5h11.25A2.75 2.75 0 0 1 19 19.25V21H7.75A2.75 2.75 0 0 1 5 18.25V16.5Z"></path><path d="M8.5 6.5h7M8.5 9.5h7"></path></svg>
+            </span>
+            <span class="staff-nav-brand-copy"><strong>{{ branding.name }}</strong><small>STAFF PORTAL</small></span>
+        </a>
+        <div class="staff-nav-actions">
+            <a class="staff-nav-catalog" href="{{ url_for('catalog.search') }}"><span aria-hidden="true">↗</span> Online catalog</a>
+            <button class="staff-nav-toggle" type="button" aria-expanded="false" aria-controls="staff-nav-links" data-staff-nav-toggle>
+                <span class="staff-nav-toggle-icon" aria-hidden="true">☰</span> {{ t("Menu") }}
+            </button>
+        </div>
     </div>
     <div class="staff-nav-links container" id="staff-nav-links" data-staff-nav-links>
+        <div class="staff-nav-links-heading"><span>Workspace</span><small>Manage your library</small></div>
         <div class="staff-nav-items">
+            <a href="{{ url_for('core.index') }}">{{ t("Dashboard") }}</a>
             <a href="{{ url_for('catalog.search') }}">{{ t("Online catalog") }}</a>
             <a href="{{ url_for('labels.print_labels') }}">{{ t("Labels") }}</a>
             <a href="{{ url_for('reminders.queue') }}">{{ t("Overdue") }}</a>
@@ -39,10 +50,11 @@
             <a href="{{ url_for('staff.preferences') }}">{{ t("Staff preferences") }}</a>
         </div>
         <div class="staff-nav-account">
-            <span>{{ g.staff.username }} · {{ g.staff.role }}</span>
+            <span class="staff-account-avatar" aria-hidden="true">{{ g.staff.username[:1]|upper }}</span>
+            <span class="staff-account-copy"><strong>{{ g.staff.username }}</strong><small>{{ g.staff.role|capitalize }}</small></span>
             <form method="post" action="{{ url_for('staff.sign_out') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-sm btn-outline-secondary">{{ t("Sign out") }}</button>
+                <button type="submit" class="staff-sign-out">{{ t("Sign out") }}</button>
             </form>
         </div>
     </div>

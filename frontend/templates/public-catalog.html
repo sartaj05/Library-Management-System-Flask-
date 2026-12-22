@@ -1,49 +1,105 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ g.locale|default('en') }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10283f">
     <title>Library catalog</title>
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='catalog.css') }}">
 </head>
-<body>
-    <main class="container py-4">
-        <a href="{{ url_for('staff.login') }}">Staff sign in</a> ? <a href="{{ url_for('portal.sign_in') }}">Member sign in</a>
-        <h1>Library catalog</h1>
-        <form method="get" class="mb-4">
-            <label>Branch<select class="form-control mb-2" name="branch_id"><option value="">All branches</option>{% for branch in branches %}<option value="{{ branch.branch_id }}"{% if selected == branch.branch_id %} selected{% endif %}>{{ branch.name }}{% if branch.campus %} ? {{ branch.campus }}{% endif %}</option>{% endfor %}</select></label>
-            <label for="catalog-query">Search by title, author, ISBN, or subject</label>
-            <div class="input-group">
-                <input id="catalog-query" type="search" name="q" value="{{ q }}" maxlength="160" class="form-control">
-                <div class="input-group-append"><button class="btn btn-primary">Search</button></div>
-            </div>
-            <div class="form-row mt-2">
-                <label class="col-md-4">Author <input class="form-control" name="author" value="{{ author }}" maxlength="80"></label>
-                <label class="col-md-4">Subject <input class="form-control" name="subject" value="{{ subject }}" maxlength="120"></label>
-                <label class="col-md-2">Availability
-                    <select class="form-control" name="availability"><option value="all"{% if availability == "all" %} selected{% endif %}>All</option><option value="available"{% if availability == "available" %} selected{% endif %}>Available</option><option value="unavailable"{% if availability == "unavailable" %} selected{% endif %}>Unavailable</option></select>
-                </label>
-                <label class="col-md-2">Sort
-                    <select class="form-control" name="sort"><option value="title"{% if sort == "title" %} selected{% endif %}>Title</option><option value="author"{% if sort == "author" %} selected{% endif %}>Author</option><option value="availability"{% if sort == "availability" %} selected{% endif %}>Availability</option></select>
-                </label>
-            </div>
-        </form>
-        {% for book in books %}
-        <article class="card card-body mb-3">
-            {% if book.cover_url %}<img src="{{ book.cover_url }}" alt="Cover for {{ book.title }}" width="80" height="120" loading="lazy" class="mb-2 align-self-start">{% endif %}
-            <h2 class="h4">{{ book.title }}</h2>
-            <p class="mb-2">{{ book.author }}</p>
-            {% if book.isbn %}<p class="mb-1">ISBN {{ book.isbn }}</p>{% endif %}
-            {% if book.subject %}<p class="mb-1">Subject {{ book.subject }}</p>{% endif %}
-            <p class="mb-1"><strong>{{ (book.available ~ " available") if book.available else "Currently unavailable" }}</strong></p>
-            <p class="mb-1"><a href="{{ url_for('portal.reserve', book_id=book.book_id, branch_id=selected) }}">Reserve this title</a></p>
-            {% if book.shelves %}<p class="mb-0">Location {{ book.shelves }}</p>{% endif %}
-        </article>
-        {% else %}
-        <p class="catalog-empty" role="status">No matching titles. Try clearing a filter or searching by another term.</p>
-        {% endfor %}
-        {% if page > 1 %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page-1, branch_id=selected) }}">Previous page</a>{% endif %}
-        {% if more %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page+1, branch_id=selected) }}">Next page</a>{% endif %}
-    </main>
+<body class="public-page catalog-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    <div class="public-shell">
+        <header class="public-header">
+            <a class="public-brand" href="{{ url_for('catalog.search') }}">
+                <span class="public-brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false"><path d="M5 4.75A2.75 2.75 0 0 1 7.75 2H19v17.25A2.75 2.75 0 0 0 16.25 16.5H5V4.75Z"></path><path d="M5 16.5h11.25A2.75 2.75 0 0 1 19 19.25V21H7.75A2.75 2.75 0 0 1 5 18.25V16.5Z"></path><path d="M8.5 6.5h7M8.5 9.5h7"></path></svg>
+                </span>
+                <span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>ONLINE LIBRARY</small></span>
+            </a>
+            <nav class="public-header-links" aria-label="Account links">
+                <a href="{{ url_for('staff.login') }}">Staff sign in</a>
+                <a class="public-header-primary" href="{{ url_for('portal.sign_in') }}">Member sign in <span aria-hidden="true">→</span></a>
+            </nav>
+        </header>
+
+        <main class="catalog-main">
+            <section class="catalog-hero">
+                <span class="catalog-eyebrow"><i aria-hidden="true"></i> Explore the collection</span>
+                <h1>Library catalog</h1>
+                <p>Find your next read, check availability, and discover where every title lives.</p>
+            </section>
+
+            <section class="catalog-search-card" aria-label="Catalog search">
+                <form method="get">
+                    <div class="catalog-search-row">
+                        <label class="catalog-branch">Branch
+                            <select name="branch_id">
+                                <option value="">All branches</option>
+                                {% for branch in branches %}<option value="{{ branch.branch_id }}"{% if selected == branch.branch_id %} selected{% endif %}>{{ branch.name }}{% if branch.campus %} · {{ branch.campus }}{% endif %}</option>{% endfor %}
+                            </select>
+                        </label>
+                        <label class="catalog-query" for="catalog-query">Search by title, author, ISBN, or subject
+                            <span class="catalog-query-wrap">
+                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
+                                <input id="catalog-query" type="search" name="q" value="{{ q }}" maxlength="160" placeholder="Try a title, author, or ISBN">
+                                <button type="submit">Search <span aria-hidden="true">→</span></button>
+                            </span>
+                        </label>
+                    </div>
+                    <div class="catalog-filter-grid">
+                        <label>Author<input name="author" value="{{ author }}" maxlength="80" placeholder="Filter by author"></label>
+                        <label>Subject<input name="subject" value="{{ subject }}" maxlength="120" placeholder="Filter by subject"></label>
+                        <label>Availability<select name="availability"><option value="all"{% if availability == "all" %} selected{% endif %}>All titles</option><option value="available"{% if availability == "available" %} selected{% endif %}>Available now</option><option value="unavailable"{% if availability == "unavailable" %} selected{% endif %}>Unavailable</option></select></label>
+                        <label>Sort<select name="sort"><option value="title"{% if sort == "title" %} selected{% endif %}>Title</option><option value="author"{% if sort == "author" %} selected{% endif %}>Author</option><option value="availability"{% if sort == "availability" %} selected{% endif %}>Availability</option></select></label>
+                    </div>
+                </form>
+            </section>
+
+            <section class="catalog-results-section" aria-live="polite">
+                <div class="catalog-results-heading">
+                    <div><span class="catalog-section-label">Your search results</span><h2>{% if q or author or subject %}Matching titles{% else %}Recently added titles{% endif %}</h2></div>
+                    <span class="catalog-results-count">{{ books|length }} shown</span>
+                </div>
+                <div class="catalog-results">
+                    {% for book in books %}
+                    <article class="book-card">
+                        <div class="book-cover">
+                            {% if book.cover_url %}<img src="{{ book.cover_url }}" alt="Cover for {{ book.title }}" loading="lazy">{% else %}<span aria-hidden="true">{{ book.title[:1]|upper }}</span>{% endif %}
+                        </div>
+                        <div class="book-card-content">
+                            <div class="book-card-topline"><span class="book-type">Book</span><span class="book-availability-dot {% if book.available %}is-available{% endif %}"></span></div>
+                            <h3>{{ book.title }}</h3>
+                            <p class="book-author">{{ book.author }}</p>
+                            <div class="book-card-tags">
+                                {% if book.subject %}<span>{{ book.subject }}</span>{% endif %}
+                                {% if book.isbn %}<span>ISBN {{ book.isbn }}</span>{% endif %}
+                            </div>
+                            <div class="book-card-footer">
+                                <div><strong class="book-availability">{{ (book.available ~ " available") if book.available else "Currently unavailable" }}</strong>{% if book.shelves %}<small>Location {{ book.shelves }}</small>{% endif %}</div>
+                                <a href="{{ url_for('portal.reserve', book_id=book.book_id, branch_id=selected) }}">Reserve <span aria-hidden="true">→</span></a>
+                            </div>
+                        </div>
+                    </article>
+                    {% else %}
+                    <div class="catalog-empty" role="status">
+                        <span class="catalog-empty-icon" aria-hidden="true">⌕</span>
+                        <strong>No matching titles</strong>
+                        <p>Try clearing a filter or searching by another term.</p>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% if page > 1 or more %}
+                <nav class="catalog-pagination" aria-label="Catalog pages">
+                    {% if page > 1 %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page-1, branch_id=selected) }}">← Previous page</a>{% endif %}
+                    <span>Page {{ page }}</span>
+                    {% if more %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page+1, branch_id=selected) }}">Next page →</a>{% endif %}
+                </nav>
+                {% endif %}
+            </section>
+        </main>
+
+        <footer class="public-footer"><span>© {{ branding.name }}</span><span>Every shelf has a story.</span></footer>
+    </div>
 </body>
 </html>
