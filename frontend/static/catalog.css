@@ -701,6 +701,13 @@
   text-decoration: none;
 }
 
+.catalog-availability-link {
+  order: 4;
+  color: var(--app-muted) !important;
+  font-size: .62rem;
+  text-decoration: none;
+}
+
 .catalog-save-search-link {
   margin: 13px 0 0;
   font-size: .68rem;

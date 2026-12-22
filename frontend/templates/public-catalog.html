@@ -115,6 +115,7 @@
                                 </form>
                                 {% endif %}
                                 {% if session.get('member_id') and book.available %}<a class="catalog-self-checkout" href="{{ url_for('portal.self_checkout', book_id=book.book_id, branch_id=selected) }}">Self-checkout</a>{% endif %}
+                                <a class="catalog-availability-link" href="{{ url_for('catalog.availability', book_id=book.book_id) }}">By branch</a>
                                 <div><strong class="book-availability">{{ (book.available ~ " available") if book.available else "Currently unavailable" }}</strong>{% if book.shelves %}<small class="book-shelf">Location {{ book.shelves }}</small>{% else %}<small class="book-shelf">Ask the library for location</small>{% endif %}</div>
                                 <a href="{{ url_for('portal.reserve', book_id=book.book_id, branch_id=selected) }}">Reserve <span aria-hidden="true">→</span></a>
                             </div>

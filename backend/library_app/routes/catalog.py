@@ -240,6 +240,28 @@ def search():
                            favorite_book_ids=favorite_book_ids)
 
 
+@catalog.get("/catalog/availability/<int:book_id>")
+def availability(book_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        book = conn.execute(
+            "SELECT book_id, title, author, subject, cover_url FROM books WHERE book_id = ?", (book_id,)
+        ).fetchone()
+        if book is None:
+            abort(404)
+        branches = conn.execute("""
+            SELECT br.branch_id, br.name, br.campus,
+                   COUNT(DISTINCT c.copy_id) AS total,
+                   COUNT(DISTINCT CASE WHEN c.status = 'available'
+                       AND t.transfer_id IS NULL AND r.reservation_id IS NULL THEN c.copy_id END) AS available
+            FROM branches br JOIN book_copies c USING (branch_id)
+            LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
+            LEFT JOIN reservations r ON r.copy_id = c.copy_id AND r.status = 'ready' AND r.expires_at > CURRENT_TIMESTAMP
+            WHERE c.book_id = ? AND c.status <> 'withdrawn'
+            GROUP BY br.branch_id ORDER BY br.name COLLATE NOCASE
+        """, (book_id,)).fetchall()
+    return render_template("catalog-availability.html", book=book, branches=branches)
+
+
 @catalog.post("/books/<int:book_id>/metadata")
 def update_metadata(book_id):
     try:

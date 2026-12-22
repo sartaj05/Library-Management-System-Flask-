@@ -318,6 +318,18 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(chart.mimetype, "image/png")
         self.assertTrue(chart.data.startswith(b"\x89PNG"))
 
+    def test_catalog_shows_multi_branch_availability_map(self):
+        self.add_book_and_members()
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("INSERT INTO branches (code, name, campus) VALUES ('WEST', 'West library', 'West campus')")
+            conn.execute("UPDATE book_copies SET branch_id = 2 WHERE copy_id = 2")
+        page = self.client.get("/catalog/availability/1")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Where to find this title", page.text)
+        self.assertIn("West library", page.text)
+        self.assertIn("West campus", page.text)
+        self.assertIn('data-branch-id="1"', page.text)
+
     def test_dashboard_analytics_returns_chart_data(self):
         self.add_book_and_members()
         self.assertEqual(self.post("/borrow", json={"member_id": 1, "book_id": 1}).status_code, 201)

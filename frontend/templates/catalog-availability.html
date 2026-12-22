@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ book.title }} availability · {{ branding.name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='catalog.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='availability-map.css') }}">
+</head>
+<body class="public-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    <div class="public-shell">
+        <header class="public-header"><a class="public-brand" href="{{ url_for('catalog.search') }}"><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>ONLINE CATALOG</small></span></a><div class="public-header-links"><a href="{{ url_for('catalog.search') }}">Browse catalog</a>{% if session.get('member_id') %}<a class="public-header-primary" href="{{ url_for('portal.dashboard') }}">My account</a>{% else %}<a class="public-header-primary" href="{{ url_for('portal.sign_in') }}">Member sign in</a>{% endif %}</div></header>
+        <main class="catalog-main availability-map-main" id="main-content" tabindex="-1">
+            <a class="availability-map-back" href="{{ url_for('catalog.search', q=book.title) }}">← Back to catalog</a>
+            <section class="catalog-hero"><span class="catalog-eyebrow"><i aria-hidden="true"></i> Collection map</span><h1>Where to find this title</h1><p><strong>{{ book.title }}</strong> by {{ book.author }}{% if book.subject %} · {{ book.subject }}{% endif %}</p></section>
+            {% if branches %}<div class="availability-map-grid">{% for branch in branches %}<article class="availability-branch-card{% if branch.available %} is-available{% endif %}" data-branch-id="{{ branch.branch_id }}"><div class="availability-branch-pin" aria-hidden="true">⌖</div><div><span class="availability-branch-label">Library branch</span><h2>{{ branch.name }}</h2>{% if branch.campus %}<p>{{ branch.campus }}</p>{% endif %}<div class="availability-branch-count"><strong>{{ branch.available }}</strong><span>available now</span><small>{{ branch.total }} total copies</small></div>{% if branch.available %}<span class="availability-branch-status">Ready to borrow or reserve</span>{% else %}<span class="availability-branch-status is-muted">Currently on loan</span>{% endif %}</div></article>{% endfor %}</div>{% else %}<div class="catalog-empty" role="status"><strong>No branch copies found</strong><p>This title has no active copies in the collection.</p></div>{% endif %}
+        </main>
+        <footer class="public-footer"><span>© {{ branding.name }}</span><span>Find your next read, wherever it lives.</span></footer>
+    </div>
+</body>
+</html>
