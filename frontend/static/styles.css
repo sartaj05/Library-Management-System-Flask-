@@ -650,6 +650,51 @@ details > p {
   font-size: 0.8rem;
 }
 
+.notification-template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.notification-template-card {
+  height: 100%;
+}
+
+.notification-template-card h2 {
+  margin: .15rem 0 .35rem;
+  font-size: 1.25rem;
+  text-transform: capitalize;
+}
+
+.notification-template-card time {
+  font-size: .78rem;
+  white-space: nowrap;
+}
+
+.notification-template-body {
+  min-height: 9rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.5;
+}
+
+.notification-template-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  align-items: center;
+  color: var(--app-muted);
+  font-size: .86rem;
+}
+
+.notification-template-fields code {
+  padding: .15rem .4rem;
+  border: 1px solid var(--app-border);
+  border-radius: .35rem;
+  color: var(--app-primary);
+  background: var(--app-canvas);
+}
+
 .text-muted {
   color: var(--app-muted) !important;
 }

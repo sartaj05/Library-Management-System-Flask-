@@ -1,6 +1,7 @@
 import sqlite3
 from contextlib import closing
 from datetime import date
+from string import Formatter
 
 from flask import Blueprint, current_app, redirect, render_template, request, url_for
 
@@ -12,6 +13,20 @@ from .reservations import deliver_ready_holds
 from .staff import admin_required
 
 reminders = Blueprint("reminders", __name__)
+
+TEMPLATE_FIELDS = {
+    "due_soon": ("name", "title", "due_date"),
+    "overdue": ("name", "title", "due_date"),
+    "hold_ready": ("name", "title", "branch", "expires_at", "accession"),
+    "test": (),
+}
+
+TEMPLATE_DESCRIPTIONS = {
+    "due_soon": "Sent when a loan is approaching its due date.",
+    "overdue": "Sent when a loan passes its due date.",
+    "hold_ready": "Sent when a reserved book is ready for pickup.",
+    "test": "Used by the test email action on the overdue page.",
+}
 
 OPEN_LOANS = """
     SELECT l.borrow_id, l.due_date, m.name, m.email, m.phone, m.class_name, m.department,
@@ -30,6 +45,21 @@ OPEN_LOANS = """
 
 def settings(conn):
     return conn.execute("SELECT * FROM reminder_settings WHERE settings_id = 1").fetchone()
+
+
+def _validate_template(value, allowed_fields):
+    """Reject unknown fields and formatting expressions before storing a template."""
+    fields = set(allowed_fields)
+    for _, field_name, format_spec, conversion in Formatter().parse(value):
+        if field_name is None:
+            continue
+        if field_name not in fields or format_spec or conversion:
+            return False
+    try:
+        value.format(**{field: "sample" for field in fields})
+    except (KeyError, ValueError, IndexError):
+        return False
+    return True
 
 
 @reminders.get("/overdue")
@@ -163,23 +193,39 @@ def test_message():
     return redirect(url_for("reminders.queue", test_message="1" if delivered else "0"))
 
 
+@reminders.get("/overdue/templates")
+@admin_required
+def templates():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        rows = conn.execute(
+            "SELECT * FROM notification_templates ORDER BY CASE kind WHEN 'due_soon' THEN 1 WHEN 'overdue' THEN 2 WHEN 'hold_ready' THEN 3 WHEN 'test' THEN 4 ELSE 5 END, kind"
+        ).fetchall()
+    template_rows = {row["kind"]: row for row in rows}
+    return render_template(
+        "notification-templates.html",
+        templates=template_rows,
+        template_fields=TEMPLATE_FIELDS,
+        template_descriptions=TEMPLATE_DESCRIPTIONS,
+        saved=request.args.get("saved") == "1",
+        invalid=request.args.get("invalid") == "1",
+    )
+
+
 @reminders.post("/overdue/templates/<kind>")
 @admin_required
 def update_template(kind):
     if kind not in TEMPLATES:
-        return redirect(url_for("reminders.queue", invalid="1"))
+        return redirect(url_for("reminders.templates", invalid="1"))
     subject = request.form.get("subject", "").strip()[:200]
     body = request.form.get("body", "").strip()[:4000]
     if not subject or not body:
-        return redirect(url_for("reminders.queue", invalid="1"))
-    try:
-        subject.format(name="", title="", due_date="", branch="", expires_at="")
-        body.format(name="", title="", due_date="", branch="", expires_at="")
-    except (KeyError, ValueError):
-        return redirect(url_for("reminders.queue", invalid="1"))
+        return redirect(url_for("reminders.templates", invalid="1"))
+    allowed_fields = TEMPLATE_FIELDS.get(kind, ())
+    if not _validate_template(subject, allowed_fields) or not _validate_template(body, allowed_fields):
+        return redirect(url_for("reminders.templates", invalid="1"))
     with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
         conn.execute(
             "UPDATE notification_templates SET subject_template = ?, body_template = ?, updated_at = CURRENT_TIMESTAMP WHERE kind = ?",
             (subject, body, kind),
         )
-    return redirect(url_for("reminders.queue"))
+    return redirect(url_for("reminders.templates", saved="1"))

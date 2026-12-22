@@ -517,6 +517,29 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual(deliver_reminders(self.database, today, send), (0, 0))
             self.assertEqual({args.args[0] for args in send.call_args_list}, {"one@example.test", "two@example.test"})
 
+    def test_admin_can_customize_notification_templates_with_safe_placeholders(self):
+        page = self.client.get("/overdue/templates")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Email templates", page.text)
+        self.assertIn("{accession}", page.text)
+        saved = self.post("/overdue/templates/hold_ready", data={
+            "subject": "Pickup ready for {title}",
+            "body": "Hello {name}, collect {title} at {branch}. Copy {accession} is held until {expires_at}.",
+        })
+        self.assertEqual(saved.status_code, 302)
+        self.assertIn("saved=1", saved.location)
+        with closing(connect_db(self.database)) as conn:
+            row = conn.execute(
+                "SELECT subject_template, body_template FROM notification_templates WHERE kind = 'hold_ready'"
+            ).fetchone()
+        self.assertEqual(row["subject_template"], "Pickup ready for {title}")
+        self.assertIn("{accession}", row["body_template"])
+        rejected = self.post("/overdue/templates/hold_ready", data={
+            "subject": "Unsafe {unknown}", "body": "Hello {name}",
+        })
+        self.assertEqual(rejected.status_code, 302)
+        self.assertIn("invalid=1", rejected.location)
+
     def test_staff_audit_keeps_fines_and_lost_copies_out_of_circulation(self):
         self.add_book_and_members()
         loan = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]

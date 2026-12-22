@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Email templates</title>
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <p><a href="{{ url_for('reminders.queue') }}">← Overdue reminders</a></p>
+        <div class="d-flex justify-content-between align-items-start flex-wrap mb-3">
+            <div>
+                <p class="eyebrow">COMMUNICATIONS</p>
+                <h1>Email templates</h1>
+                <p class="text-muted">Keep member-facing messages on brand while preserving the data fields used by each workflow.</p>
+            </div>
+            <a class="btn btn-outline-secondary" href="{{ url_for('reminders.queue') }}">Back to reminders</a>
+        </div>
+        {% if saved %}<p class="alert alert-success" role="status">Template saved successfully.</p>{% endif %}
+        {% if invalid %}<p class="alert alert-danger" role="alert">Enter a subject and message, and use only the listed placeholders.</p>{% endif %}
+        <div class="alert alert-info" role="note">
+            <strong>Placeholder safety</strong>
+            <span>Use placeholders exactly as shown. Unknown fields, formatting expressions, and code are not accepted.</span>
+        </div>
+        <section class="notification-template-grid" aria-label="Notification templates">
+        {% for kind, fields in template_fields.items() %}
+            {% set row = templates.get(kind) %}
+            {% if row %}
+            <article class="card card-body notification-template-card">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <p class="eyebrow">{{ kind|replace('_', ' ')|upper }}</p>
+                        <h2>{{ kind|replace('_', ' ')|title }}</h2>
+                        <p class="text-muted">{{ template_descriptions.get(kind, '') }}</p>
+                    </div>
+                    <time class="text-muted" datetime="{{ row.updated_at }}">Updated {{ row.updated_at }} UTC</time>
+                </div>
+                <form method="post" action="{{ url_for('reminders.update_template', kind=kind) }}" data-loading-form>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label class="form-group">Subject
+                        <input class="form-control" type="text" name="subject" value="{{ row.subject_template }}" maxlength="200" required>
+                    </label>
+                    <label class="form-group">Message
+                        <textarea class="form-control notification-template-body" name="body" rows="6" maxlength="4000" required>{{ row.body_template }}</textarea>
+                    </label>
+                    <p class="notification-template-fields"><strong>Available placeholders:</strong>
+                        {% if fields %}{% for field in fields %}<code>{{ '{' ~ field ~ '}' }}</code>{% endfor %}{% else %}<span>none</span>{% endif %}
+                    </p>
+                    <button class="btn btn-primary" type="submit">Save {{ kind|replace('_', ' ')|title }} template</button>
+                </form>
+            </article>
+            {% endif %}
+        {% endfor %}
+        </section>
+    </main>
+</body>
+</html>
