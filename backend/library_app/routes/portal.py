@@ -16,6 +16,7 @@ from .members import eligibility_error, save_member
 from .reservations import refresh_title, refresh_waitlists
 from ..i18n import SUPPORTED_LOCALES
 from ..services.email_verification import create_member_email_token, verify_member_email
+from ..services.calendar import reservation_calendar
 from ..services.mailer import send_email
 from ..services.member_notifications import sync_member_notifications
 from ..services.payments import PaymentProviderError, StripeCheckoutProvider
@@ -690,6 +691,32 @@ def reservations():
         reservation_items.append(item)
     return render_template("member-reservations.html", reservations=reservation_items, branches_by_book=branches_by_book,
                            focus_id=request.args.get("focus", type=int))
+
+
+@portal.get("/member/reservations/calendar.ics")
+def reservation_calendar_feed():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        refresh_waitlists(conn)
+        query = """
+            SELECT r.reservation_id, r.expires_at, b.title, c.accession, br.name AS branch
+            FROM reservations r
+            JOIN books b USING (book_id)
+            JOIN branches br ON br.branch_id = r.branch_id
+            LEFT JOIN book_copies c USING (copy_id)
+            WHERE r.member_id = ? AND r.status = 'ready' AND r.expires_at > CURRENT_TIMESTAMP
+        """
+        params = [g.member["member_id"]]
+        reservation_id = request.args.get("reservation_id", type=int)
+        if reservation_id:
+            query += " AND r.reservation_id = ?"
+            params.append(reservation_id)
+        query += " ORDER BY r.expires_at, r.reservation_id"
+        rows = conn.execute(query, params).fetchall()
+    return current_app.response_class(
+        reservation_calendar(rows, "My library pickup reservations"),
+        mimetype="text/calendar",
+        headers={"Content-Disposition": "attachment; filename=library-reservations.ics"},
+    )
 
 
 @portal.route("/member/reserve/<int:book_id>", methods=("GET", "POST"))

@@ -11,6 +11,7 @@
     <main id="main-content" class="container py-3" tabindex="-1">
         <a href="{{ url_for('core.index') }}">Dashboard</a>
         <h1>Reservation queue</h1>
+        <p><a class="btn btn-outline-primary" href="{{ url_for('holds.calendar_feed') }}">Download pickup calendar</a></p>
         <div class="table-responsive"><table class="table">
             <thead><tr><th>Title</th><th>Member</th><th>Status</th><th>Pickup branch</th><th>Accession</th><th>Pickup deadline (UTC)</th><th>Email</th></tr></thead>
             <tbody>

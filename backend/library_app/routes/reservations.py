@@ -6,6 +6,7 @@ from flask import Blueprint, current_app, render_template
 
 from ..database import connect_db
 from ..services.mailer import send_email
+from ..services.calendar import reservation_calendar
 from ..services.notifications import send_notification
 
 holds = Blueprint("holds", __name__)
@@ -84,6 +85,26 @@ def desk():
             WHERE r.status IN ('waiting', 'ready') ORDER BY r.book_id, r.reservation_id
         """).fetchall()
     return render_template("reservations.html", reservations=rows)
+
+
+@holds.get("/reservations/calendar.ics")
+def calendar_feed():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        refresh_waitlists(conn)
+        rows = conn.execute("""
+            SELECT r.reservation_id, r.expires_at, b.title, c.accession, br.name AS branch
+            FROM reservations r
+            JOIN books b USING (book_id)
+            JOIN branches br ON br.branch_id = r.branch_id
+            LEFT JOIN book_copies c USING (copy_id)
+            WHERE r.status = 'ready' AND r.expires_at > CURRENT_TIMESTAMP
+            ORDER BY r.expires_at, r.reservation_id
+        """).fetchall()
+    return current_app.response_class(
+        reservation_calendar(rows, "Library reservation pickup queue"),
+        mimetype="text/calendar",
+        headers={"Content-Disposition": "attachment; filename=library-reservations.ics"},
+    )
 
 
 def deliver_ready_holds(path=None, deliver=send_email):

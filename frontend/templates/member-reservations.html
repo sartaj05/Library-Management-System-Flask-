@@ -20,12 +20,13 @@
         <a href="{{ url_for('portal.dashboard') }}">My library account</a>
         <a class="ml-3" href="{{ url_for('catalog.search') }}">Online catalog</a>
         <h1>My reservations</h1>
+        <p><a class="btn btn-outline-primary" href="{{ url_for('portal.reservation_calendar_feed') }}">Add pickup windows to calendar</a></p>
         <ul class="list-group">
             {% for hold in reservations %}
             <li id="reservation-{{ hold.reservation_id }}" class="list-group-item{% if focus_id == hold.reservation_id %} reservation-focused{% endif %}">
                 <strong>{{ hold.title }}</strong> ? {{ hold.branch }} ? {{ "Ready for pickup" if hold.status == "ready" else hold.status|capitalize }}
                 {% if hold.status == "waiting" %}<p class="mb-1">Waitlist position: <strong>{{ hold.queue_position }}</strong>. The queue is allocated in request order as copies become available.</p><p class="reservation-eta">Estimated pickup: <strong>{{ hold.eta_date }}</strong> <small>based on current circulation</small></p>{% endif %}
-                {% if hold.status == "ready" %}<p>Pick up by {{ hold.expires_at }} UTC at the service desk.{% if hold.accession %} Copy {{ hold.accession }} is held for you.{% endif %}</p>{% endif %}
+                {% if hold.status == "ready" %}<p>Pick up by {{ hold.expires_at }} UTC at the service desk.{% if hold.accession %} Copy {{ hold.accession }} is held for you.{% endif %}</p><a href="{{ url_for('portal.reservation_calendar_feed', reservation_id=hold.reservation_id) }}">Add this pickup to calendar</a>{% endif %}
                 {% if hold.status == "waiting" and branches_by_book.get(hold.book_id)|length > 1 %}
                 <form method="post" action="{{ url_for('portal.move_reservation', reservation_id=hold.reservation_id) }}" class="form-inline mb-2">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

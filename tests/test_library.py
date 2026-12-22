@@ -1080,6 +1080,26 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(self.post("/borrow", json={"member_id": third, "accession": "BOOK-1-001"}).status_code, 201)
         self.assertIn("Fulfilled", third_reader.get("/member/reservations").text)
 
+    def test_reservation_calendar_exports_ready_pickup_windows(self):
+        self.add_book_and_members()
+        first_loan = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        self.assertEqual(self.post("/borrow", json={"member_id": 1, "book_id": 1}).status_code, 201)
+        reader, csrf = self.member_client(2)
+        self.assertEqual(reader.post("/member/reserve/1", data={"csrf_token": csrf}).status_code, 302)
+        self.assertEqual(self.post("/return", json={"borrow_id": first_loan}).status_code, 200)
+        feed = reader.get("/member/reservations/calendar.ics")
+        self.assertEqual(feed.status_code, 200)
+        self.assertEqual(feed.mimetype, "text/calendar")
+        self.assertIn("BEGIN:VCALENDAR", feed.text)
+        self.assertIn("BEGIN:VEVENT", feed.text)
+        self.assertIn("SUMMARY:Library pickup: Sample", feed.text)
+        self.assertIn("LOCATION:Main library", feed.text)
+        single = reader.get("/member/reservations/calendar.ics?reservation_id=1")
+        self.assertIn("reservation-1@library-management-system", single.text)
+        staff_feed = self.client.get("/reservations/calendar.ics")
+        self.assertEqual(staff_feed.status_code, 200)
+        self.assertIn("BOOK-1-001", feed.text)
+
     def test_reports_filter_by_date_group_and_keep_excel_cells_literal(self):
         self.add_book_and_members()
         self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001"})
