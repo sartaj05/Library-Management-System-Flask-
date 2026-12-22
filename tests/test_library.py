@@ -193,6 +193,8 @@ class LibraryTest(unittest.TestCase):
             "kind": "books", "sheet": (BytesIO(b"title,author\nOther,Author\nNew Title,Author\n"), "books.csv")
         })
         self.assertIn("Row 3", duplicate.text)
+        self.assertIn("Blocked", duplicate.text)
+        self.assertIn("1 ready", duplicate.text)
         self.assertNotIn('name="token"', duplicate.text)
         self.assertEqual(len(self.client.get("/books").json), 1)
 

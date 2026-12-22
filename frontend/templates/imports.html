@@ -5,6 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Spreadsheet import</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='imports.css') }}">
     </head>
 <body>
     {% include "staff_nav.html" %}
@@ -33,13 +34,19 @@
         {% endif %}
         {% if rows %}
         <h2>Preview of {{ count }} {{ kind }}</h2>
+        <div class="import-summary" aria-live="polite">
+            <span class="import-summary-ready">{{ valid_count }} ready</span>
+            <span class="import-summary-blocked">{{ error_count }} blocked</span>
+            {% if token %}<span class="import-summary-note">Nothing has been written yet. Confirm below when the preview looks right.</span>{% else %}<span class="import-summary-note">Fix blocked rows before importing.</span>{% endif %}
+        </div>
         <div class="table-responsive">
             {% set headers = required[kind] + optional[kind] %}
             <table class="table">
-                <thead><tr><th>Row</th>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
+                <thead><tr><th>Row</th><th>Status</th>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
                 <tbody>
                     {% for number, row in rows %}
-                    <tr><th scope="row">{{ number }}</th>{% for header in headers %}<td>{{ row.get(header, "") }}</td>{% endfor %}</tr>
+                    {% set row_error = errors_by_row.get(number) %}
+                    <tr class="{% if row_error %}import-row-blocked{% else %}import-row-ready{% endif %}"><th scope="row">{{ number }}</th><td><span class="import-row-status">{{ "Blocked" if row_error else "Ready" }}</span>{% if row_error %}<small>{{ row_error }}</small>{% endif %}</td>{% for header in headers %}<td>{{ row.get(header, "") }}</td>{% endfor %}</tr>
                     {% endfor %}
                 </tbody>
             </table>

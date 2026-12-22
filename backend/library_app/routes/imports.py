@@ -191,6 +191,9 @@ def validate_and_insert(conn, kind, rows):
 
 
 def import_page(**context):
+    context.setdefault("errors_by_row", {})
+    context.setdefault("valid_count", None)
+    context.setdefault("error_count", 0)
     return render_template(
         "imports.html", required=REQUIRED_COLUMNS, optional=OPTIONAL_COLUMNS, **context
     )
@@ -228,8 +231,9 @@ def upload():
                 VALUES (?, ?, ?, ?, datetime('now', '+15 minutes'))
             """, (token, g.staff["user_id"], kind, json.dumps(rows)))
     success = "Dry run complete: no database rows were changed." if dry_run and not errors else None
-    return import_page(kind=kind, count=len(rows), rows=rows[:10], errors=errors[:100], token=token,
-                       success=success, dry_run=dry_run)
+    return import_page(kind=kind, count=len(rows), rows=rows[:10], errors=errors[:100],
+                       errors_by_row=dict(errors), valid_count=len(rows) - len(errors),
+                       error_count=len(errors), token=token, success=success, dry_run=dry_run)
 
 
 @imports.post("/imports/commit")
@@ -248,7 +252,9 @@ def confirm():
         errors = validate_and_insert(conn, batch["kind"], rows)
         if errors:
             conn.rollback()
-            return import_page(errors=errors[:100], error="Records changed after the preview. No rows were imported."), 409
+            return import_page(kind=batch["kind"], count=len(rows), rows=rows[:10], errors=errors[:100],
+                               errors_by_row=dict(errors), valid_count=len(rows) - len(errors),
+                               error_count=len(errors), error="Records changed after the preview. No rows were imported."), 409
         conn.execute("DELETE FROM import_batches WHERE token = ?", (token,))
     return redirect(url_for("imports.complete", count=len(rows), kind=batch["kind"]))
 
