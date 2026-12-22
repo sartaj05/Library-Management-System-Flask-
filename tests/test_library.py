@@ -757,7 +757,7 @@ class LibraryTest(unittest.TestCase):
     def test_oidc_validates_tokens_and_uses_explicit_account_links(self):
         from joserfc import jwk, jwt
         from requests import Response
-        from integration import configure_oidc
+        from backend.library_app.routes.integration import configure_oidc
 
         issuer = "https://school.example.test"
         key = jwk.RSAKey.generate_key(parameters={"kid": "demo"})
