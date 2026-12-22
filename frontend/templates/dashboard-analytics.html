@@ -9,10 +9,9 @@
 </head>
 <body>
     {% include "staff_nav.html" %}
-    <main id="main-content" class="container py-3" tabindex="-1">
+    <main id="main-content" class="container py-3" tabindex="-1" data-analytics-page>
         <a href="{{ url_for('core.index') }}">Dashboard</a>
-        <h1>Dashboard analytics</h1>
-        <p class="text-muted">A live view of circulation, inventory, and upcoming due dates.</p>
+        <div class="analytics-page-heading"><div><h1>Dashboard analytics</h1><p class="text-muted">A live view of circulation, inventory, and upcoming due dates.</p></div><div class="analytics-refresh-controls"><span id="analytics-last-updated" aria-live="polite">Updating…</span><label><input id="analytics-live-toggle" type="checkbox" checked> Live refresh</label><button id="analytics-refresh" type="button" class="btn btn-outline-primary">Refresh now</button></div></div>
         <div class="analytics-summary-grid" id="analytics-summary" aria-live="polite">
             <div class="card card-body"><span>Total titles</span><strong id="total-books">Loading…</strong></div>
             <div class="card card-body"><span>Open loans</span><strong id="open-loans">Loading…</strong></div>

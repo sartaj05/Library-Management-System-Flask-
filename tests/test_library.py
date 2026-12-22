@@ -322,6 +322,10 @@ class LibraryTest(unittest.TestCase):
         page = self.client.get("/dashboard/analytics")
         self.assertEqual(page.status_code, 200)
         self.assertIn("Dashboard analytics", page.text)
+        self.assertIn("analytics-live-toggle", page.text)
+        self.assertIn("analytics-refresh", page.text)
+        analytics_script = self.client.get("/static/analytics.js").get_data(as_text=True)
+        self.assertIn("setInterval", analytics_script)
         response = self.client.get("/api/dashboard/analytics")
         self.assertEqual(response.status_code, 200)
         payload = response.json
