@@ -41,6 +41,11 @@
                 <a href="{{ url_for('portal.notification_preferences') }}">Email preferences</a>
             </nav>
 
+            <section class="portal-card borrowing-limits-card" aria-labelledby="borrowing-limits-heading">
+                <div class="portal-card-heading"><div><span class="portal-section-label">Your access</span><h2 id="borrowing-limits-heading">Borrowing limits</h2></div><span class="portal-count">{{ remaining_loan_slots }} slots left</span></div>
+                <div class="borrowing-limit-grid"><div class="borrowing-limit-main"><div class="borrowing-limit-label"><span>Open loans</span><strong>{{ open_loan_count }} of {{ loan_limit }}</strong></div><div class="borrowing-limit-track" role="progressbar" aria-label="Open loans used" aria-valuemin="0" aria-valuemax="{{ loan_limit }}" aria-valuenow="{{ open_loan_count }}"><span style="width: {{ [100, (open_loan_count / loan_limit * 100)]|min }}%"></span></div></div><div class="borrowing-limit-item"><span>Renewals per loan</span><strong>{{ renewal_limit }}</strong></div><div class="borrowing-limit-item"><span>Account expiry</span><strong>{{ g.member.expires_on or "No expiry" }}</strong></div></div>
+            </section>
+
             <section class="portal-card" aria-labelledby="loans-heading">
                 <div class="portal-card-heading"><div><span class="portal-section-label">Your reading</span><h2 id="loans-heading">My loans</h2></div><span class="portal-count">{{ loans|length }} total</span></div>
                 <div class="table-responsive is-stackable portal-table-wrap"><table class="table portal-table"><thead><tr><th>Title</th><th>Due date</th><th>Status</th><th>Fine</th><th>Renewal</th></tr></thead><tbody>

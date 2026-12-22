@@ -170,6 +170,15 @@ def dashboard():
             LEFT JOIN books b USING (book_id)
             WHERE s.member_id = ? ORDER BY s.created_at DESC LIMIT 10
         """, (g.member["member_id"],)).fetchall()
+        policy = conn.execute(
+            "SELECT loan_limit, renewal_limit FROM loan_policies WHERE member_type = ?",
+            (g.member["member_type"],),
+        ).fetchone()
+        loan_limit = policy["loan_limit"] if policy else 5
+        renewal_limit = policy["renewal_limit"] if policy else 1
+        open_loan_count = sum(
+            1 for loan in loans if not loan["return_date"] and not loan["voided_at"]
+        )
         unread_count = conn.execute(
             "SELECT COUNT(*) FROM member_notifications WHERE member_id = ? AND read_at IS NULL",
             (g.member["member_id"],),
@@ -211,7 +220,10 @@ def dashboard():
     return render_template("portal.html", loans=loans, balance=total, receipts=receipts,
                            payment_sessions=payment_sessions, today=date.today().isoformat(),
                            eligible=not eligibility_error(g.member), unread_count=unread_count,
-                           recommendations=recommendations, recommendation_subjects=subjects)
+                           recommendations=recommendations, recommendation_subjects=subjects,
+                           open_loan_count=open_loan_count, loan_limit=loan_limit,
+                           remaining_loan_slots=max(0, loan_limit - open_loan_count),
+                           renewal_limit=renewal_limit)
 
 
 @portal.route("/member/self-checkout/<int:book_id>", methods=("GET", "POST"))

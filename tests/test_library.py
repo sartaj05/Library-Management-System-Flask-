@@ -610,6 +610,8 @@ class LibraryTest(unittest.TestCase):
         two = self.post("/borrow", json={"member_id": 2, "book_id": 1}).json["borrow_id"]
         reader, csrf = self.member_client(1)
         page = reader.get("/member").text
+        self.assertIn("Borrowing limits", page)
+        self.assertIn("1 of 5", page)
         self.assertIn(f"/member/loans/{one}/renew", page)
         self.assertNotIn(f"/member/loans/{two}/renew", page)
         self.assertEqual(reader.post(f"/member/loans/{two}/renew", data={"csrf_token": csrf}).status_code, 404)
