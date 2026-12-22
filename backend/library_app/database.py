@@ -949,10 +949,44 @@ def add_institution_tenants(conn):
     )
 
 
+def add_permission_templates(conn):
+    """Create reusable capability bundles for staff accounts."""
+    conn.execute("""
+        CREATE TABLE permission_templates (
+            template_id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            description TEXT NOT NULL DEFAULT '',
+            created_by INTEGER REFERENCES users(user_id),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE permission_template_grants (
+            template_id INTEGER NOT NULL REFERENCES permission_templates(template_id) ON DELETE CASCADE,
+            permission TEXT NOT NULL CHECK (permission IN ('circulation', 'inventory', 'finance', 'reports')),
+            PRIMARY KEY (template_id, permission)
+        )
+    """)
+    conn.execute("ALTER TABLE users ADD COLUMN permission_template_id INTEGER REFERENCES permission_templates(template_id)")
+    for name, description, permissions in (
+        ("Circulation desk", "Issue, renew, and return items.", ("circulation",)),
+        ("Inventory manager", "Maintain titles, copies, and stocktaking.", ("inventory",)),
+        ("Library coordinator", "Manage circulation, inventory, and reports.", ("circulation", "inventory", "reports")),
+    ):
+        template_id = conn.execute(
+            "INSERT INTO permission_templates (name, description) VALUES (?, ?)",
+            (name, description),
+        ).lastrowid
+        conn.executemany(
+            "INSERT INTO permission_template_grants (template_id, permission) VALUES (?, ?)",
+            ((template_id, permission) for permission in permissions),
+        )
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_member_password_resets, add_member_saved_searches, add_pickup_notification_details, add_member_localization, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records, add_institution_tenants,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_member_password_resets, add_member_saved_searches, add_pickup_notification_details, add_member_localization, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records, add_institution_tenants, add_permission_templates,
 )
 
 

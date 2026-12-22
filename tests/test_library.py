@@ -275,6 +275,24 @@ class LibraryTest(unittest.TestCase):
             access = conn.execute("SELECT branch_id, can_edit FROM staff_branch_access WHERE staff_id = 1").fetchone()
         self.assertEqual((access["branch_id"], access["can_edit"]), (2, 1))
 
+    def test_permission_templates_can_be_created_and_applied(self):
+        self.assertEqual(self.client.get("/staff/permissions").status_code, 200)
+        created = self.post(
+            "/staff/permission-templates",
+            data={"name": "Desk lead", "description": "Circulation and reports", "permissions": ["circulation", "reports"]},
+        )
+        self.assertEqual(created.status_code, 302, created.text)
+        with closing(connect_db(self.database)) as conn:
+            template = conn.execute("SELECT * FROM permission_templates WHERE name = 'Desk lead'").fetchone()
+            self.assertIsNotNone(template)
+            template_id = template["template_id"]
+        applied = self.post("/staff/1/apply-permission-template", data={"template_id": template_id})
+        self.assertEqual(applied.status_code, 302, applied.text)
+        with closing(connect_db(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT permission_template_id FROM users WHERE user_id = 1").fetchone()[0], template_id)
+            permissions = {row["permission"] for row in conn.execute("SELECT permission FROM staff_permissions WHERE staff_id = 1")}
+        self.assertEqual(permissions, {"circulation", "reports"})
+
     def test_school_ids_expiry_and_deactivation_preserve_loans(self):
         self.add_book_and_members()
         fields = {"name": "Student", "institution_id": "001A", "member_type": "student",

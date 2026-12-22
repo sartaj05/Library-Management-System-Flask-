@@ -26,6 +26,19 @@
             <p><strong>How access works</strong> A librarian with no saved branch rows can work across all branches. Once branch access is saved, only selected branches are available. Editing a branch always requires view access.</p>
         </div>
 
+        <section class="permissions-account mb-4" aria-labelledby="templates-heading">
+            <div class="permissions-account-body">
+                <div class="permissions-section-header"><div><span class="permissions-kicker">Reusable access</span><h2 id="templates-heading">Permission templates</h2></div><small>Save a standard capability bundle and apply it to any librarian.</small></div>
+                <form method="post" action="{{ url_for('staff.create_permission_template') }}" class="permissions-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="form-row"><label class="form-group col">Template name <input class="form-control" name="name" maxlength="80" required></label><label class="form-group col">Description <input class="form-control" name="description" maxlength="240" required></label></div>
+                    <div class="permission-grid mb-3">{% for permission in permissions %}<label class="permission-option"><input type="checkbox" name="permissions" value="{{ permission }}"><span class="permission-option-copy"><strong>{{ permission|capitalize }}</strong><small>Include {{ permission }} access.</small></span><span class="permission-check" aria-hidden="true">âœ“</span></label>{% endfor %}</div>
+                    <button class="btn btn-outline-primary" type="submit">Create template</button>
+                </form>
+                {% if templates %}<div class="table-responsive mt-4"><table class="table"><thead><tr><th>Template</th><th>Permissions</th></tr></thead><tbody>{% for template in templates %}<tr><th scope="row">{{ template.name }}<small class="d-block text-muted">{{ template.description }}</small></th><td>{{ template_grants.get(template.template_id, [])|join(', ')|capitalize }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+            </div>
+        </section>
+
         <div class="permissions-list">
         {% for account in accounts %}
         <section class="permissions-account" aria-labelledby="account-{{ account.user_id }}">
@@ -48,6 +61,12 @@
                         {% endfor %}
                     </div>
                     <button class="btn btn-primary" type="submit">Save permissions</button>
+                </form>
+
+                <form method="post" action="{{ url_for('staff.apply_permission_template', staff_id=account.user_id) }}" class="permissions-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="permissions-section-header"><div><span class="permissions-kicker">Template</span><h3>Apply reusable access</h3></div><small>{{ templates|length }} templates available</small></div>
+                    {% if templates %}<div class="form-row align-items-end"><label class="form-group col">Permission template<select class="form-control" name="template_id" aria-label="Permission template for {{ account.username }}">{% for template in templates %}<option value="{{ template.template_id }}"{% if account.permission_template_id == template.template_id %} selected{% endif %}>{{ template.name }}</option>{% endfor %}</select></label><div class="form-group col-auto"><button class="btn btn-outline-primary">Apply template</button></div></div>{% else %}<p class="text-muted">Create a template above to reuse access settings.</p>{% endif %}
                 </form>
 
                 <form method="post" action="{{ url_for('staff.update_branch_access', staff_id=account.user_id) }}" class="permissions-form branch-access-form">

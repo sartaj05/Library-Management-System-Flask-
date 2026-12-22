@@ -352,6 +352,7 @@ def update_permissions(staff_id):
     with closing(staff_db()) as conn, conn:
         if conn.execute("SELECT 1 FROM users WHERE user_id = ?", (staff_id,)).fetchone() is None:
             return jsonify(message="Staff account not found."), 404
+        conn.execute("UPDATE users SET permission_template_id = NULL WHERE user_id = ?", (staff_id,))
         conn.execute("DELETE FROM staff_permissions WHERE staff_id = ?", (staff_id,))
         conn.executemany(
             "INSERT INTO staff_permissions (staff_id, permission, granted) VALUES (?, ?, 1)",
@@ -367,7 +368,7 @@ def update_permissions(staff_id):
 def permission_screen():
     with closing(staff_db()) as conn:
         accounts = conn.execute(
-            "SELECT user_id, username, email, role, active FROM users ORDER BY username"
+            "SELECT user_id, username, email, role, active, permission_template_id FROM users ORDER BY username"
         ).fetchall()
         permission_rows = conn.execute(
             "SELECT staff_id, permission FROM staff_permissions WHERE granted = 1 ORDER BY staff_id, permission"
@@ -376,17 +377,78 @@ def permission_screen():
         branch_access_rows = conn.execute(
             "SELECT staff_id, branch_id, can_view, can_edit FROM staff_branch_access ORDER BY staff_id, branch_id"
         ).fetchall()
+        templates = conn.execute(
+            "SELECT * FROM permission_templates ORDER BY name"
+        ).fetchall()
+        template_rows = conn.execute(
+            "SELECT template_id, permission FROM permission_template_grants ORDER BY template_id, permission"
+        ).fetchall()
     grants = {account["user_id"]: set() for account in accounts}
     for row in permission_rows:
         grants.setdefault(row["staff_id"], set()).add(row["permission"])
     branch_access = {}
     for row in branch_access_rows:
         branch_access.setdefault(row["staff_id"], {})[row["branch_id"]] = row
+    template_grants = {}
+    for row in template_rows:
+        template_grants.setdefault(row["template_id"], set()).add(row["permission"])
     return render_template(
         "permissions.html", accounts=accounts, permissions=PERMISSIONS,
         grants=grants, branches=branch_rows, branch_access=branch_access,
-        defaults=DEFAULT_PERMISSIONS,
+        defaults=DEFAULT_PERMISSIONS, templates=templates, template_grants=template_grants,
     )
+
+
+@staff.post("/staff/permission-templates")
+@admin_required
+def create_permission_template():
+    from .audit import staff_event
+
+    name = request.form.get("name", "").strip()
+    description = request.form.get("description", "").strip()
+    requested = set(request.form.getlist("permissions"))
+    if not 2 <= len(name) <= 80 or len(description) > 240 or not requested.issubset(PERMISSIONS) or not requested:
+        abort(400, "Enter a template name, description, and at least one valid permission.")
+    try:
+        with closing(staff_db()) as conn, conn:
+            template_id = conn.execute(
+                "INSERT INTO permission_templates (name, description, created_by) VALUES (?, ?, ?)",
+                (name, description, g.staff["user_id"]),
+            ).lastrowid
+            conn.executemany(
+                "INSERT INTO permission_template_grants (template_id, permission) VALUES (?, ?)",
+                ((template_id, permission) for permission in sorted(requested)),
+            )
+            staff_event(conn, "Permission template created", "permission_template", template_id, name)
+    except sqlite3.IntegrityError:
+        abort(409, "A permission template with that name already exists.")
+    return redirect(url_for("staff.permission_screen"))
+
+
+@staff.post("/staff/<int:staff_id>/apply-permission-template")
+@admin_required
+def apply_permission_template(staff_id):
+    from .audit import staff_event
+
+    template_id = request.form.get("template_id", type=int)
+    with closing(staff_db()) as conn, conn:
+        template = conn.execute(
+            "SELECT * FROM permission_templates WHERE template_id = ?", (template_id,)
+        ).fetchone()
+        if template is None or conn.execute("SELECT 1 FROM users WHERE user_id = ?", (staff_id,)).fetchone() is None:
+            abort(404)
+        permissions = [row["permission"] for row in conn.execute(
+            "SELECT permission FROM permission_template_grants WHERE template_id = ? ORDER BY permission",
+            (template_id,),
+        ).fetchall()]
+        conn.execute("DELETE FROM staff_permissions WHERE staff_id = ?", (staff_id,))
+        conn.executemany(
+            "INSERT INTO staff_permissions (staff_id, permission, granted) VALUES (?, ?, 1)",
+            ((staff_id, permission) for permission in permissions),
+        )
+        conn.execute("UPDATE users SET permission_template_id = ? WHERE user_id = ?", (template_id, staff_id))
+        staff_event(conn, "Permission template applied", "staff", staff_id, template["name"])
+    return redirect(url_for("staff.permission_screen"))
 
 
 @staff.post("/staff/<int:staff_id>/branch-access")
