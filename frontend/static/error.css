@@ -1,0 +1,72 @@
+.error-page {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 28px 16px;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(82, 187, 145, .12), transparent 32%),
+    var(--app-canvas);
+}
+
+.error-shell {
+  width: min(100%, 620px);
+  padding: 38px;
+  border: 1px solid var(--app-border);
+  border-radius: 24px;
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+  text-align: center;
+}
+
+.error-mark {
+  display: grid;
+  width: 70px;
+  height: 70px;
+  margin: 0 auto 22px;
+  place-items: center;
+  border-radius: 22px;
+  color: var(--app-primary);
+  background: #eaf2f7;
+  font-size: 1.7rem;
+  font-weight: 850;
+}
+
+.error-code {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--app-primary);
+  font-size: .7rem;
+  font-weight: 850;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.error-shell h1 {
+  margin-bottom: 12px;
+}
+
+.error-message {
+  max-width: 470px;
+  margin: 0 auto;
+  color: var(--app-muted);
+  font-size: .9rem;
+}
+
+.error-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.error-reference {
+  margin: 22px 0 0;
+  color: #9aa8b6;
+  font-size: .68rem;
+}
+
+@media (max-width: 520px) {
+  .error-shell { padding: 28px 20px; }
+  .error-actions { flex-direction: column; }
+  .error-actions .btn { width: 100%; }
+}
