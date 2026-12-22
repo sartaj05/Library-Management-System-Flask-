@@ -1,0 +1,16 @@
+.audit-result-summary {
+  margin: 6px 0 12px;
+  color: #5b6b78;
+  font-size: .78rem;
+  font-weight: 700;
+}
+
+.audit-result-summary::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #1f9d73;
+  content: "";
+}

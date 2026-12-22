@@ -5,6 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Staff audit log</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='audit.css') }}">
     </head>
 <body>
     {% include "staff_nav.html" %}
@@ -14,7 +15,7 @@
         <form method="get" class="mb-3">
             <div class="form-row align-items-end">
             <label class="form-group col-md-2">Record <select name="kind" class="form-control">
-                {% for value in ("", "loan", "fine", "copy", "stocktake", "finance", "acquisition", "integration", "branch", "transfer") %}
+                {% for value in record_kinds %}
                 <option value="{{ value }}"{% if value == filters.kind %} selected{% endif %}>{{ value|capitalize or "All records" }}</option>
                 {% endfor %}
             </select></label>
@@ -23,10 +24,13 @@
             <label class="form-group col-md-2">From<input class="form-control" type="date" name="start" value="{{ filters.start }}"></label>
             <label class="form-group col-md-2">To<input class="form-control" type="date" name="end" value="{{ filters.end }}"></label>
             <label class="form-group col-md-2">Search<input class="form-control" name="q" value="{{ filters.q }}" placeholder="Reason or record"></label>
+            <label class="form-group col-md-2">Record ID<input class="form-control" name="record_id" value="{{ filters.record_id }}" inputmode="numeric" maxlength="18" placeholder="Exact ID"></label>
             </div>
             <button class="btn btn-outline-primary mr-2">Filter</button>
-            <a class="btn btn-outline-secondary" href="{{ url_for('audit.export', **filters) }}">Export CSV</a>
+            <a class="btn btn-outline-secondary mr-2" href="{{ url_for('audit.export', **filters) }}">Export CSV</a>
+            <a class="btn btn-link" href="{{ url_for('audit.history') }}">Reset filters</a>
         </form>
+        <p class="audit-result-summary" aria-live="polite">{{ event_count }} matching event{% if event_count != 1 %}s{% endif %}</p>
         <div class="table-responsive"><table class="table">
             <thead><tr><th>Time (UTC)</th><th>Staff member</th><th>Action</th><th>Record</th><th>Reason</th></tr></thead>
             <tbody>
@@ -38,8 +42,8 @@
                 {% else %}<tr><td colspan="5">No matching events.</td></tr>{% endfor %}
             </tbody>
         </table></div>
-        {% if page > 1 %}<a href="{{ url_for('audit.history', kind=filters.kind, action=filters.action, staff=filters.staff, q=filters.q, start=filters.start, end=filters.end, page=page-1) }}">Previous page</a>{% endif %}
-        {% if more %}<a href="{{ url_for('audit.history', kind=filters.kind, action=filters.action, staff=filters.staff, q=filters.q, start=filters.start, end=filters.end, page=page+1) }}">Next page</a>{% endif %}
+        {% if page > 1 %}<a href="{{ url_for('audit.history', **dict(filters, page=page-1)) }}">Previous page</a>{% endif %}
+        {% if more %}<a href="{{ url_for('audit.history', **dict(filters, page=page+1)) }}">Next page</a>{% endif %}
     </main>
 </body>
 </html>

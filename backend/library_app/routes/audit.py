@@ -33,14 +33,15 @@ def audit_filters():
         "action": request.args.get("action", "").strip()[:100],
         "staff": request.args.get("staff", "").strip()[:120],
         "q": request.args.get("q", "").strip()[:200],
+        "record_id": request.args.get("record_id", "").strip()[:18],
         "start": start,
         "end": end,
     }
 
 
 def audit_query(filters, *, limit=None, offset=0):
-    conditions = ["(? = '' OR a.record_kind = ?)", "(? = '' OR a.action = ?)", "(? = '' OR u.username = ?)"]
-    params = [filters["kind"], filters["kind"], filters["action"], filters["action"], filters["staff"], filters["staff"]]
+    conditions = ["(? = '' OR a.record_kind = ?)", "(? = '' OR a.action = ?)", "(? = '' OR u.username = ?)", "(? = '' OR CAST(a.record_id AS TEXT) = ?)"]
+    params = [filters["kind"], filters["kind"], filters["action"], filters["action"], filters["staff"], filters["staff"], filters["record_id"], filters["record_id"]]
     if filters["q"]:
         conditions.append("(a.action LIKE ? OR a.record_kind LIKE ? OR a.reason LIKE ? OR u.username LIKE ?)")
         search = f"%{filters['q']}%"
@@ -80,8 +81,12 @@ def history():
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
         events = conn.execute(*audit_query(filters, limit=51, offset=(page - 1) * 50)).fetchall()
         staff_members = conn.execute("SELECT username FROM users ORDER BY username COLLATE NOCASE").fetchall()
+        count_query, count_params = audit_query(filters)
+        count_query = "SELECT COUNT(*) FROM (" + count_query + ")"
+        event_count = conn.execute(count_query, count_params).fetchone()[0]
     return render_template("audit.html", events=events[:50], more=len(events) > 50, page=page,
-                           filters=filters, staff_members=staff_members)
+                           filters=filters, staff_members=staff_members, event_count=event_count,
+                           record_kinds=RECORD_KINDS)
 
 
 @audit.get("/staff/audit/export")
