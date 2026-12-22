@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
+    <script src="{{ url_for('static', filename='loading.js') }}" defer></script>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Saved searches and favorites · {{ branding.name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='accessibility.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='saved-items.css') }}">
+</head>
+<body class="public-page portal-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    <div class="public-shell">
+        <a class="skip-link" href="#main-content">Skip to main content</a>
+        <header class="public-header">
+            <a class="public-brand" href="{{ url_for('portal.dashboard') }}"><span class="public-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4.75A2.75 2.75 0 0 1 7.75 2H19v17.25A2.75 2.75 0 0 0 16.25 16.5H5V4.75Z"></path><path d="M5 16.5h11.25A2.75 2.75 0 0 1 19 19.25V21H7.75A2.75 2.75 0 0 1 5 18.25V16.5Z"></path><path d="M8.5 6.5h7M8.5 9.5h7"></path></svg></span><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>MEMBER PORTAL</small></span></a>
+            <div class="portal-header-actions"><a href="{{ url_for('catalog.search') }}">Online catalog <span aria-hidden="true">â†—</span></a><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"><span data-theme-icon aria-hidden="true">â˜¾</span><span data-theme-label>Dark</span></button><form method="post" action="{{ url_for('portal.sign_out') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-signout" type="submit">Sign out</button></form></div>
+        </header>
+        <main class="portal-main" id="main-content" tabindex="-1">
+            <section class="profile-hero"><div class="profile-avatar" aria-hidden="true">★</div><div class="profile-hero-copy"><span class="portal-eyebrow"><i aria-hidden="true"></i> Personal collection</span><h1>Saved searches and favorites</h1><p>Keep your favorite titles close and return to useful catalog searches in one click.</p></div></section>
+            <nav class="portal-tabs" aria-label="Member account navigation"><a href="{{ url_for('portal.dashboard') }}">Overview</a><a href="{{ url_for('portal.member_inbox') }}">Inbox</a><a class="is-active" href="{{ url_for('portal.saved_searches') }}" aria-current="page">Saved</a><a href="{{ url_for('portal.reservations') }}">My reservations</a><a href="{{ url_for('portal.profile') }}">My profile</a></nav>
+
+            <section class="portal-card saved-items-card" aria-labelledby="saved-searches-heading"><div class="portal-card-heading"><div><span class="portal-section-label">Quick access</span><h2 id="saved-searches-heading">Saved searches</h2></div><span class="portal-count">{{ searches|length }} saved</span></div><div class="saved-search-list">{% for item in searches %}<article class="saved-search-row"><div><strong>{{ item.name }}</strong><small>{% if item.query %}“{{ item.query }}” · {% endif %}{{ item.availability|capitalize }}{% if item.branch_name %} · {{ item.branch_name }}{% endif %}</small></div><div class="saved-row-actions"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('catalog.search', q=item.query, author=item.author, subject=item.subject, availability=item.availability, sort=item.sort, branch_id=item.branch_id) }}">Run search</a><form method="post" action="{{ url_for('portal.delete_saved_search', saved_search_id=item.saved_search_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary" type="submit">Remove</button></form></div></article>{% else %}<div class="empty-state"><strong>No saved searches yet</strong><p>Save a useful catalog search to find it again quickly.</p><a class="btn btn-outline-primary" href="{{ url_for('catalog.search') }}">Browse catalog</a></div>{% endfor %}</div></section>
+
+            <section class="portal-card saved-items-card" aria-labelledby="favorites-heading"><div class="portal-card-heading"><div><span class="portal-section-label">Your reading list</span><h2 id="favorites-heading">Favorite titles</h2></div><span class="portal-count">{{ favorites|length }} saved</span></div><div class="favorite-list">{% for item in favorites %}<article class="favorite-row">{% if item.cover_url %}<img src="{{ item.cover_url }}" alt="" width="44" height="62" loading="lazy">{% else %}<span class="favorite-cover" aria-hidden="true">{{ item.title[:1]|upper }}</span>{% endif %}<div><strong>{{ item.title }}</strong><small>{{ item.author }}</small></div><a class="btn btn-sm btn-outline-primary" href="{{ url_for('catalog.search', q=item.title) }}">Find copies</a><form method="post" action="{{ url_for('portal.toggle_favorite', book_id=item.book_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary" type="submit">Remove</button></form></article>{% else %}<div class="empty-state"><strong>No favorite titles yet</strong><p>Save a title from the online catalog to build your reading list.</p><a class="btn btn-outline-primary" href="{{ url_for('catalog.search') }}">Browse catalog</a></div>{% endfor %}</div></section>
+        </main>
+        <footer class="public-footer"><span>Â© {{ branding.name }}</span><span>Your library, wherever you are.</span></footer>
+    </div>
+</body>
+</html>

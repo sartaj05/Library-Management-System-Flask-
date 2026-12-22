@@ -632,6 +632,72 @@
   font-size: .66rem;
 }
 
+.catalog-save-search {
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--app-border);
+}
+
+.catalog-save-search summary {
+  color: var(--catalog-primary);
+  cursor: pointer;
+  font-size: .72rem;
+  font-weight: 800;
+}
+
+.catalog-save-search form {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.catalog-save-search label {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  color: var(--app-muted);
+  font-size: .65rem;
+  font-weight: 800;
+}
+
+.catalog-save-search input {
+  min-height: 38px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  padding: 0 11px;
+  color: var(--app-ink);
+  background: var(--app-canvas);
+}
+
+.catalog-save-search-button,
+.catalog-favorite-button {
+  border: 1px solid var(--catalog-primary);
+  border-radius: 8px;
+  padding: 9px 11px;
+  color: var(--catalog-primary);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: .64rem;
+  font-weight: 800;
+}
+
+.catalog-favorite-button.is-saved {
+  color: #fff;
+  background: var(--catalog-primary);
+}
+
+.catalog-favorite-form {
+  margin-left: auto;
+  order: 3;
+}
+
+.catalog-save-search-link {
+  margin: 13px 0 0;
+  font-size: .68rem;
+}
+
 @media (max-width: 900px) {
   .catalog-results {
     grid-template-columns: 1fr;
@@ -677,6 +743,16 @@
 
   .catalog-search-card {
     padding: 16px;
+  }
+
+  .catalog-save-search form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .catalog-favorite-form {
+    margin-left: 0;
+    order: 0;
   }
 
   .catalog-results-heading {

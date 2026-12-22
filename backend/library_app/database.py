@@ -764,6 +764,34 @@ def add_member_password_resets(conn):
     conn.execute("CREATE INDEX member_password_reset_expiration ON member_password_resets(expires_at)")
 
 
+def add_member_saved_searches(conn):
+    conn.execute("""
+        CREATE TABLE member_saved_searches (
+            saved_search_id INTEGER PRIMARY KEY,
+            member_id INTEGER NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            query TEXT NOT NULL DEFAULT '',
+            author TEXT NOT NULL DEFAULT '',
+            subject TEXT NOT NULL DEFAULT '',
+            availability TEXT NOT NULL DEFAULT 'all' CHECK (availability IN ('all', 'available', 'unavailable')),
+            sort TEXT NOT NULL DEFAULT 'title',
+            branch_id INTEGER REFERENCES branches(branch_id),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("CREATE INDEX member_saved_searches_by_member ON member_saved_searches(member_id, created_at DESC)")
+    conn.execute("""
+        CREATE TABLE member_favorites (
+            favorite_id INTEGER PRIMARY KEY,
+            member_id INTEGER NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+            book_id INTEGER NOT NULL REFERENCES books(book_id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(member_id, book_id)
+        )
+    """)
+    conn.execute("CREATE INDEX member_favorites_by_member ON member_favorites(member_id, created_at DESC)")
+
+
 def add_webhooks(conn):
     conn.execute("""
         CREATE TABLE webhook_subscriptions (
@@ -889,7 +917,7 @@ def add_authority_records(conn):
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_member_password_resets, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_member_password_resets, add_member_saved_searches, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records,
 )
 
 

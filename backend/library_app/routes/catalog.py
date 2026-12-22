@@ -2,7 +2,7 @@ import re
 import sqlite3
 from contextlib import closing
 
-from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, session, url_for
 
 from .branching import branch_options, owning_branch, transfer_pending
 from ..services.branch_access import can_access_branch
@@ -225,10 +225,19 @@ def search():
                LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
                WHERE c.status <> 'withdrawn'"""
         ).fetchone()
+        favorite_book_ids = set()
+        if session.get("member_id"):
+            favorite_book_ids = {
+                row["book_id"] for row in conn.execute(
+                    "SELECT book_id FROM member_favorites WHERE member_id = ?",
+                    (session["member_id"],),
+                ).fetchall()
+            }
     return render_template("public-catalog.html", books=books[:CATALOG_PAGE_SIZE], more=len(books) > CATALOG_PAGE_SIZE,
                            q=query, author=author, subject=subject, availability=availability, sort=sort, page=page,
                            branches=locations, selected=selected, facet_subjects=facet_subjects,
-                           facet_branches=facet_branches, availability_counts=availability_counts)
+                           facet_branches=facet_branches, availability_counts=availability_counts,
+                           favorite_book_ids=favorite_book_ids)
 
 
 @catalog.post("/books/<int:book_id>/metadata")

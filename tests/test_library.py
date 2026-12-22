@@ -659,6 +659,48 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(fresh.post("/member/sign-in", data={"csrf_token": login_csrf, "kind": "library", "identity": "1", "password": "old-member-password"}).status_code, 401)
         self.assertEqual(fresh.post("/member/sign-in", data={"csrf_token": login_csrf, "kind": "library", "identity": "1", "password": "new-member-password"}).status_code, 302)
 
+    def test_member_can_save_search_and_favorite_title(self):
+        self.add_book_and_members()
+        reader, csrf = self.member_client(1)
+        catalog = reader.get("/catalog", query_string={"q": "Sample"})
+        self.assertEqual(catalog.status_code, 200)
+        self.assertIn("Save title", catalog.text)
+
+        saved = reader.post("/member/saved-searches", data={
+            "csrf_token": csrf,
+            "name": "My sample shelf",
+            "q": "Sample",
+            "author": "Author",
+            "subject": "",
+            "availability": "available",
+            "sort": "title",
+            "branch_id": "",
+        })
+        self.assertEqual(saved.status_code, 302)
+        self.assertEqual(reader.post("/member/favorites/1/toggle", data={"csrf_token": csrf}).status_code, 302)
+
+        page = reader.get("/member/saved-searches")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("My sample shelf", page.text)
+        self.assertIn("Favorite titles", page.text)
+        self.assertIn("Sample", page.text)
+        self.assertIn("Saved", reader.get("/catalog", query_string={"q": "Sample"}).text)
+
+        with closing(connect_db(self.database)) as conn:
+            saved_search = conn.execute(
+                "SELECT saved_search_id FROM member_saved_searches WHERE member_id = 1"
+            ).fetchone()
+        self.assertIsNotNone(saved_search)
+        self.assertEqual(
+            reader.post(
+                f"/member/saved-searches/{saved_search['saved_search_id']}/delete",
+                data={"csrf_token": csrf},
+            ).status_code,
+            302,
+        )
+        self.assertEqual(reader.post("/member/favorites/1/toggle", data={"csrf_token": csrf}).status_code, 302)
+        self.assertNotIn("My sample shelf", reader.get("/member/saved-searches").text)
+
     def test_member_can_edit_own_profile_without_changing_staff_fields(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

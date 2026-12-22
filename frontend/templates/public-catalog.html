@@ -68,6 +68,24 @@
                         {% if facet_subjects %}<section class="catalog-facet"><span class="catalog-facet-label">Popular subjects</span><div class="catalog-facet-options">{% for facet in facet_subjects %}<a class="{% if subject == facet.subject %}is-active{% endif %}" href="{{ url_for('catalog.search', q=q, author=author, subject=facet.subject, availability=availability, sort=sort, branch_id=selected) }}">{{ facet.subject }} <b>{{ facet.count }}</b></a>{% endfor %}</div></section>{% endif %}
                     </div>
                 </form>
+                {% if session.get('member_id') %}
+                <details class="catalog-save-search">
+                    <summary>Save this search</summary>
+                    <form method="post" action="{{ url_for('portal.save_search') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="q" value="{{ q }}">
+                        <input type="hidden" name="author" value="{{ author }}">
+                        <input type="hidden" name="subject" value="{{ subject }}">
+                        <input type="hidden" name="availability" value="{{ availability }}">
+                        <input type="hidden" name="sort" value="{{ sort }}">
+                        <input type="hidden" name="branch_id" value="{{ selected or '' }}">
+                        <label>Name<input name="name" maxlength="80" required placeholder="e.g. Science fiction"></label>
+                        <button class="catalog-save-search-button" type="submit">Save search</button>
+                    </form>
+                </details>
+                {% else %}
+                <p class="catalog-save-search-link"><a href="{{ url_for('portal.sign_in') }}">Sign in to save searches and favorite titles</a></p>
+                {% endif %}
             </section>
 
             <section class="catalog-results-section" aria-live="polite">
@@ -90,6 +108,12 @@
                                 {% if book.isbn %}<span>ISBN {{ book.isbn }}</span>{% endif %}
                             </div>
                             <div class="book-card-footer">
+                                {% if session.get('member_id') %}
+                                <form class="catalog-favorite-form" method="post" action="{{ url_for('portal.toggle_favorite', book_id=book.book_id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button class="catalog-favorite-button{% if book.book_id in favorite_book_ids %} is-saved{% endif %}" type="submit" aria-pressed="{{ 'true' if book.book_id in favorite_book_ids else 'false' }}">{{ "Saved" if book.book_id in favorite_book_ids else "Save title" }}</button>
+                                </form>
+                                {% endif %}
                                 <div><strong class="book-availability">{{ (book.available ~ " available") if book.available else "Currently unavailable" }}</strong>{% if book.shelves %}<small class="book-shelf">Location {{ book.shelves }}</small>{% else %}<small class="book-shelf">Ask the library for location</small>{% endif %}</div>
                                 <a href="{{ url_for('portal.reserve', book_id=book.book_id, branch_id=selected) }}">Reserve <span aria-hidden="true">→</span></a>
                             </div>

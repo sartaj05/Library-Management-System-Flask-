@@ -365,6 +365,79 @@ def mark_all_notifications_read():
     return redirect(url_for("portal.member_inbox"))
 
 
+@portal.get("/member/saved-searches")
+def saved_searches():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        searches = conn.execute(
+            """SELECT s.*, br.name AS branch_name FROM member_saved_searches s
+               LEFT JOIN branches br ON br.branch_id = s.branch_id
+               WHERE s.member_id = ? ORDER BY s.created_at DESC, s.saved_search_id DESC""",
+            (g.member["member_id"],),
+        ).fetchall()
+        favorites = conn.execute(
+            """SELECT f.favorite_id, f.book_id, f.created_at, b.title, b.author, b.cover_url
+               FROM member_favorites f JOIN books b USING (book_id)
+               WHERE f.member_id = ? ORDER BY f.created_at DESC, f.favorite_id DESC""",
+            (g.member["member_id"],),
+        ).fetchall()
+    return render_template("member-saved-searches.html", searches=searches, favorites=favorites)
+
+
+@portal.post("/member/saved-searches")
+def save_search():
+    name = request.form.get("name", "").strip()[:80]
+    availability = request.form.get("availability", "all")
+    sort = request.form.get("sort", "title")
+    if not 1 <= len(name) <= 80:
+        abort(400, "Give the saved search a name of 1 to 80 characters.")
+    if availability not in {"all", "available", "unavailable"} or sort not in {"title", "author", "availability"}:
+        abort(400, "Choose a supported search filter.")
+    branch_id = request.form.get("branch_id", type=int)
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        if branch_id is not None:
+            try:
+                branch_id = owning_branch(conn, branch_id)
+            except ValueError as exc:
+                abort(400, str(exc))
+        conn.execute(
+            """INSERT INTO member_saved_searches
+               (member_id, name, query, author, subject, availability, sort, branch_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (g.member["member_id"], name, request.form.get("q", "").strip()[:160],
+             request.form.get("author", "").strip()[:80], request.form.get("subject", "").strip()[:120],
+             availability, sort, branch_id),
+        )
+    return redirect(url_for("portal.saved_searches"))
+
+
+@portal.post("/member/saved-searches/<int:saved_search_id>/delete")
+def delete_saved_search(saved_search_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        changed = conn.execute(
+            "DELETE FROM member_saved_searches WHERE saved_search_id = ? AND member_id = ?",
+            (saved_search_id, g.member["member_id"]),
+        )
+        if not changed.rowcount:
+            abort(404)
+    return redirect(url_for("portal.saved_searches"))
+
+
+@portal.post("/member/favorites/<int:book_id>/toggle")
+def toggle_favorite(book_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        if conn.execute("SELECT 1 FROM books WHERE book_id = ?", (book_id,)).fetchone() is None:
+            abort(404)
+        favorite = conn.execute(
+            "SELECT favorite_id FROM member_favorites WHERE member_id = ? AND book_id = ?",
+            (g.member["member_id"], book_id),
+        ).fetchone()
+        if favorite:
+            conn.execute("DELETE FROM member_favorites WHERE favorite_id = ?", (favorite["favorite_id"],))
+        else:
+            conn.execute("INSERT INTO member_favorites (member_id, book_id) VALUES (?, ?)", (g.member["member_id"], book_id))
+    return redirect(url_for("catalog.search"))
+
+
 @portal.get("/member/verify-email/<token>")
 def verify_email(token):
     if not 32 <= len(token) <= 128:
