@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='confirm.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='accessibility.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='responsive-tables.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='recommendations.css') }}">
     <script src="{{ url_for('static', filename='confirm.js') }}" defer></script>
 </head>
 <body class="public-page portal-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
@@ -52,6 +53,11 @@
             {% if receipts %}<section class="portal-card"><div class="portal-card-heading"><div><span class="portal-section-label">Payment history</span><h2>Payment receipts</h2></div></div><div class="portal-receipts">{% for payment in receipts %}<a href="{{ url_for('portal.payment_receipt', payment_id=payment.payment_id) }}"><span>Receipt {{ payment.payment_id }}</span><strong>{{ "%.2f"|format(payment.amount_cents/100) }} →</strong></a>{% endfor %}</div></section>{% endif %}
 
             {% if not session.get('oidc_link') %}<section class="portal-card portal-password-card"><div><span class="portal-section-label">Account security</span><h2>Change password</h2><p>Choose a strong password you do not use anywhere else.</p></div><form method="post" action="{{ url_for('portal.password') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label><label>New password<input type="password" name="new_password" autocomplete="new-password" minlength="12" maxlength="256" required></label><button class="btn btn-primary">Change password</button></form></section>{% endif %}
+            <section class="portal-card recommendations-card" aria-labelledby="recommendations-heading">
+                <div class="portal-card-heading"><div><span class="portal-section-label">Picked for you</span><h2 id="recommendations-heading">Recommended reads</h2></div><span class="portal-count">{{ recommendations|length }} titles</span></div>
+                <p class="recommendation-intro">{% if recommendation_subjects %}Because you enjoy {{ recommendation_subjects|join(', ') }}.{% else %}Popular titles to help you find your next read.{% endif %}</p>
+                {% if recommendations %}<div class="recommendation-grid">{% for book in recommendations %}<article class="recommendation-card"><div class="recommendation-cover">{% if book.cover_url %}<img src="{{ book.cover_url }}" alt="Cover for {{ book.title }}" loading="lazy">{% else %}<span aria-hidden="true">{{ book.title[:1]|upper }}</span>{% endif %}</div><div><span class="recommendation-subject">{{ book.subject }}</span><h3>{{ book.title }}</h3><p>{{ book.author }}</p><small>{{ book.available }} available</small><a class="btn btn-sm btn-outline-primary" href="{{ url_for('catalog.search', q=book.title) }}">View title</a></div></article>{% endfor %}</div>{% else %}<div class="portal-empty recommendation-empty">No recommendations yet. Add a subject to a book you borrow and we will curate this space.</div>{% endif %}
+            </section>
         </main>
         <footer class="public-footer"><span>© {{ branding.name }}</span><span>Your library, wherever you are.</span></footer>
     </div>

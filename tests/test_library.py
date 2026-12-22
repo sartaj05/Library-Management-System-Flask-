@@ -701,6 +701,24 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(reader.post("/member/favorites/1/toggle", data={"csrf_token": csrf}).status_code, 302)
         self.assertNotIn("My sample shelf", reader.get("/member/saved-searches").text)
 
+    def test_member_dashboard_recommends_unread_titles_by_subject(self):
+        self.add_book_and_members()
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE books SET subject = 'Science' WHERE book_id = 1")
+        added = self.post("/addbook", data={
+            "bookTitle": "Science Companion",
+            "bookAuthor": "Another Author",
+            "availableCopies": "1",
+            "subject": "Science",
+        })
+        self.assertEqual(added.status_code, 200, added.text)
+        self.assertEqual(self.post("/borrow", json={"member_id": 1, "book_id": 1}).status_code, 201)
+        reader, _ = self.member_client(1)
+        page = reader.get("/member")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Recommended reads", page.text)
+        self.assertIn("Science Companion", page.text)
+
     def test_member_can_edit_own_profile_without_changing_staff_fields(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

@@ -159,8 +159,43 @@ def dashboard():
             "SELECT COUNT(*) FROM member_notifications WHERE member_id = ? AND read_at IS NULL",
             (g.member["member_id"],),
         ).fetchone()[0]
+        preferred_subjects = conn.execute(
+            """SELECT b.subject, COUNT(*) AS matches
+               FROM books b
+               WHERE TRIM(b.subject) <> '' AND b.book_id IN (
+                   SELECT book_id FROM borrowing WHERE member_id = ?
+                   UNION
+                   SELECT book_id FROM member_favorites WHERE member_id = ?
+               )
+               GROUP BY b.subject ORDER BY matches DESC, b.subject LIMIT 3""",
+            (g.member["member_id"], g.member["member_id"]),
+        ).fetchall()
+        subjects = [row["subject"] for row in preferred_subjects]
+        subject_filter = ""
+        recommendation_params = [g.member["member_id"], g.member["member_id"]]
+        if subjects:
+            subject_filter = " AND b.subject IN (" + ", ".join("?" for _ in subjects) + ")"
+            recommendation_params.extend(subjects)
+        recommendations = conn.execute(
+            f"""SELECT b.book_id, b.title, b.author, b.subject, b.cover_url,
+                       COUNT(CASE WHEN c.status = 'available' THEN 1 END) AS available
+                FROM books b LEFT JOIN book_copies c ON c.book_id = b.book_id
+                WHERE TRIM(b.subject) <> ''
+                  AND b.book_id NOT IN (
+                      SELECT book_id FROM borrowing
+                      WHERE member_id = ? AND return_date IS NULL AND voided_at IS NULL
+                  )
+                  AND b.book_id NOT IN (
+                      SELECT book_id FROM member_favorites WHERE member_id = ?
+                  )
+                  {subject_filter}
+                GROUP BY b.book_id
+                ORDER BY available DESC, b.title LIMIT 6""",
+            recommendation_params,
+        ).fetchall()
     return render_template("portal.html", loans=loans, balance=total, receipts=receipts, today=date.today().isoformat(),
-                           eligible=not eligibility_error(g.member), unread_count=unread_count)
+                           eligible=not eligibility_error(g.member), unread_count=unread_count,
+                           recommendations=recommendations, recommendation_subjects=subjects)
 
 
 def _complete_online_payment(conn, payment_session, provider_session):
