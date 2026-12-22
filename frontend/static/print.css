@@ -1,0 +1,64 @@
+.print-only { display: none; }
+
+@media print {
+  @page { margin: .55in; }
+
+  html,
+  body {
+    color: #000 !important;
+    background: #fff !important;
+    font-size: 10pt;
+  }
+
+  .staff-nav,
+  .public-header,
+  .d-print-none,
+  .no-print,
+  .report-controls,
+  .report-export,
+  .screen,
+  button,
+  form {
+    display: none !important;
+  }
+
+  .print-only { display: block; }
+
+  main,
+  main.container,
+  .container,
+  .portal-main {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  h1 { margin-top: 0; font-size: 18pt; }
+  h2 { font-size: 13pt; }
+
+  .table-responsive {
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    box-shadow: none !important;
+  }
+
+  .table th,
+  .table td {
+    padding: 6px 7px !important;
+    color: #000 !important;
+    border: 1px solid #888 !important;
+    background: #fff !important;
+  }
+
+  .table thead { display: table-header-group; }
+  .table tr { break-inside: avoid; }
+  a { color: #000 !important; text-decoration: none !important; }
+  .alert { border: 1px solid #888; color: #000; background: #fff; }
+}

@@ -5,13 +5,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Library reports</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='print.css') }}">
     </head>
 <body>
     {% include "staff_nav.html" %}
     <main id="main-content" class="container py-3" tabindex="-1">
         <a href="{{ url_for('core.index') }}">Dashboard</a>
         <h1>Library reports</h1>
-        <form method="get" class="mb-4">
+        <button class="btn btn-outline-secondary d-print-none" type="button" onclick="window.print()">Print report</button>
+        <form method="get" class="mb-4 report-controls">
             <div class="form-row">
                 <label class="form-group col-sm">Report<select name="kind" class="form-control">
                     {% for option in labels %}<option value="{{ option }}"{% if option == kind %} selected{% endif %}>{{ option|capitalize }}</option>{% endfor %}
@@ -31,7 +33,7 @@
             <button class="btn btn-outline-primary" name="format" value="csv">Export CSV</button>
             <button class="btn btn-outline-primary" name="format" value="xlsx">Export Excel</button>
         </form>
-        <form method="post" action="{{ url_for('reports.queue_export') }}" class="card card-body mb-4">
+        <form method="post" action="{{ url_for('reports.queue_export') }}" class="card card-body mb-4 report-export">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="kind" value="{{ kind }}">
             <input type="hidden" name="format" value="csv">
@@ -42,6 +44,7 @@
             <input type="hidden" name="branch_id" value="{{ branch_id or '' }}">
             <div class="d-flex align-items-center justify-content-between"><span>Large exports run in the background and appear in the export queue.</span><span><button class="btn btn-outline-primary mr-2">Queue CSV export</button><button class="btn btn-outline-primary" name="format" value="xlsx">Queue Excel export</button><a class="ml-3" href="{{ url_for('reports.export_jobs') }}">View export jobs</a></span></div>
         </form>
+        <div class="print-only"><p>{{ branding.name }} · Library report</p><hr></div>
         <h2>{{ kind|capitalize }}</h2>
         <p>Date filter uses {{ labels[kind]|lower }}. Branch filter uses the {{ 'current owning' if kind == 'inventory' else 'checkout' }} branch.
             {% if kind == "inventory" %}Group filters use the current borrower's class or department. Older copies with an unknown added date appear only when the date fields are blank.{% endif %}
