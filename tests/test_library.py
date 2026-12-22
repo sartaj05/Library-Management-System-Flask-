@@ -540,6 +540,44 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(rejected.status_code, 302)
         self.assertIn("invalid=1", rejected.location)
 
+    def test_admin_can_send_consent_aware_sms_and_whatsapp_campaigns(self):
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.executemany(
+                "INSERT INTO members (name, email, phone, member_type, class_name, department) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    ("SMS Reader", "sms@example.test", "+919876543210", "student", "BCA", "Science"),
+                    ("WhatsApp Reader", "whatsapp@example.test", "+919876543211", "student", "BCA", "Science"),
+                ),
+            )
+            conn.executemany(
+                "INSERT INTO member_notification_preferences (member_id, sms_enabled, whatsapp_enabled) VALUES (?, 1, 1)",
+                ((1,), (2,)),
+            )
+        page = self.client.get("/campaigns")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("SMS &amp; WhatsApp campaigns", page.text)
+        with patch("backend.library_app.routes.reminders.send_message", return_value="message-id") as send:
+            sms = self.post("/campaigns", data={
+                "name": "Exam week SMS", "channel": "sms", "audience_type": "all",
+                "audience_value": "", "message": "The library has extended hours this week.",
+            })
+            self.assertEqual(sms.status_code, 302)
+            whatsapp = self.post("/campaigns", data={
+                "name": "Science WhatsApp", "channel": "whatsapp", "audience_type": "department",
+                "audience_value": "Science", "message": "Science reading list update.",
+            })
+            self.assertEqual(whatsapp.status_code, 302)
+            self.assertEqual(send.call_count, 4)
+            self.assertEqual({call.args[2] for call in send.call_args_list}, {"sms", "whatsapp"})
+        with closing(connect_db(self.database)) as conn:
+            campaigns = conn.execute(
+                "SELECT name, channel, status, recipient_count, delivered_count FROM notification_campaigns ORDER BY campaign_id"
+            ).fetchall()
+        self.assertEqual([(row["name"], row["channel"], row["status"], row["recipient_count"], row["delivered_count"]) for row in campaigns], [
+            ("Exam week SMS", "sms", "sent", 2, 2),
+            ("Science WhatsApp", "whatsapp", "sent", 2, 2),
+        ])
+
     def test_staff_audit_keeps_fines_and_lost_copies_out_of_circulation(self):
         self.add_book_and_members()
         loan = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]

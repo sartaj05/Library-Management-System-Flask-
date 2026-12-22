@@ -3,9 +3,10 @@ from contextlib import closing
 from datetime import date
 from string import Formatter
 
-from flask import Blueprint, current_app, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, g, redirect, render_template, request, url_for
 
 from ..database import connect_db
+from ..services.campaigns import create_campaign as create_campaign_record, recent_campaigns
 from ..services.mailer import send_email
 from ..services.messaging import send_message
 from ..services.notifications import TEMPLATES, send_notification, send_text_notification
@@ -229,3 +230,37 @@ def update_template(kind):
             (subject, body, kind),
         )
     return redirect(url_for("reminders.templates", saved="1"))
+
+
+@reminders.get("/campaigns")
+@admin_required
+def campaigns():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        records = recent_campaigns(conn)
+    return render_template(
+        "notification-campaigns.html",
+        campaigns=records,
+        created=request.args.get("created") == "1",
+        invalid=request.args.get("invalid") == "1",
+        error=request.args.get("error", ""),
+    )
+
+
+@reminders.post("/campaigns")
+@admin_required
+def create_campaign_route():
+    try:
+        with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+            campaign_id = create_campaign_record(
+                conn,
+                request.form.get("name"),
+                request.form.get("channel"),
+                request.form.get("message"),
+                request.form.get("audience_type", "all"),
+                request.form.get("audience_value"),
+                g.staff["user_id"],
+                deliver=send_message,
+            )
+    except ValueError as exc:
+        return redirect(url_for("reminders.campaigns", invalid=1, error=str(exc)))
+    return redirect(url_for("reminders.campaigns", created=1, campaign_id=campaign_id))

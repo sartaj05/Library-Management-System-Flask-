@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Notification campaigns</title>
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <p><a href="{{ url_for('reminders.queue') }}">← Overdue reminders</a></p>
+        <div class="d-flex justify-content-between align-items-start flex-wrap mb-3">
+            <div>
+                <p class="eyebrow">OUTREACH</p>
+                <h1>SMS &amp; WhatsApp campaigns</h1>
+                <p class="text-muted">Send a targeted message to members who have opted into the selected channel.</p>
+            </div>
+            <a class="btn btn-outline-secondary" href="{{ url_for('reminders.templates') }}">Email templates</a>
+        </div>
+        {% if created %}<p class="alert alert-success" role="status">Campaign processed. Review its delivery results below.</p>{% endif %}
+        {% if invalid %}<p class="alert alert-danger" role="alert">{{ error or "Check the campaign details and try again." }}</p>{% endif %}
+        <section class="card card-body campaign-composer mb-4" aria-labelledby="composer-heading">
+            <div class="card-header">
+                <h2 id="composer-heading">Create a campaign</h2>
+                <p class="text-muted">Messages are sent immediately. Active members must have a phone number and channel consent.</p>
+            </div>
+            <form method="post" action="{{ url_for('reminders.create_campaign_route') }}" data-loading-form>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="campaign-form-grid">
+                    <label class="form-group">Campaign name
+                        <input class="form-control" type="text" name="name" maxlength="120" placeholder="Summer reading reminder" required>
+                    </label>
+                    <label class="form-group">Channel
+                        <select class="form-control" name="channel" required>
+                            <option value="sms">SMS</option>
+                            <option value="whatsapp">WhatsApp</option>
+                        </select>
+                    </label>
+                    <label class="form-group">Audience
+                        <select class="form-control" name="audience_type" required>
+                            <option value="all">All opted-in members</option>
+                            <option value="member_type">Member type</option>
+                            <option value="class_name">Class</option>
+                            <option value="department">Department</option>
+                        </select>
+                    </label>
+                    <label class="form-group">Audience value
+                        <input class="form-control" type="text" name="audience_value" maxlength="80" placeholder="Optional for all members">
+                    </label>
+                </div>
+                <label class="form-group">Message
+                    <textarea class="form-control campaign-message" name="message" maxlength="1600" rows="5" placeholder="Your library update..." required></textarea>
+                </label>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <small class="text-muted">Maximum 1,600 characters. Recipients are filtered by channel consent.</small>
+                    <button class="btn btn-primary" type="submit">Create and send campaign</button>
+                </div>
+            </form>
+        </section>
+        <section aria-labelledby="history-heading">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 id="history-heading">Campaign history</h2>
+                <span class="text-muted">Latest 50 campaigns</span>
+            </div>
+            <div class="table-responsive is-stackable">
+                <table class="table">
+                    <thead><tr><th>Campaign</th><th>Channel</th><th>Audience</th><th>Recipients</th><th>Status</th><th>Created</th></tr></thead>
+                    <tbody>
+                    {% for campaign in campaigns %}
+                        <tr>
+                            <td data-label="Campaign"><strong>{{ campaign.name }}</strong><small class="d-block text-muted">{{ campaign.creator or "System" }}</small></td>
+                            <td data-label="Channel">{{ campaign.channel|upper }}</td>
+                            <td data-label="Audience">{{ campaign.audience_type|replace('_', ' ')|title }}{% if campaign.audience_value %}: {{ campaign.audience_value }}{% endif %}</td>
+                            <td data-label="Recipients">{{ campaign.delivered_count }}/{{ campaign.recipient_count }} delivered{% if campaign.failed_count %}<small class="d-block text-danger">{{ campaign.failed_count }} failed</small>{% endif %}</td>
+                            <td data-label="Status"><span class="status-pill status-{{ campaign.status }}">{{ campaign.status|title }}</span></td>
+                            <td data-label="Created">{{ campaign.created_at }} UTC</td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="6" class="empty-state-cell"><div class="empty-state"><strong>No campaigns yet</strong><span>Sent campaigns and per-recipient results will appear here.</span></div></td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
