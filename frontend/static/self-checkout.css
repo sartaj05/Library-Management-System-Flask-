@@ -1,0 +1,126 @@
+.self-checkout-back {
+  display: inline-block;
+  margin-bottom: 18px;
+  color: var(--app-primary);
+  font-size: .72rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.self-checkout-card {
+  width: min(100%, 620px);
+  margin: 45px auto 0;
+  padding: clamp(22px, 5vw, 42px);
+  border: 1px solid var(--app-border);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 18px 45px rgba(19, 43, 67, .08);
+}
+
+.self-checkout-kicker {
+  color: var(--app-primary);
+  font-size: .62rem;
+  font-weight: 850;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.self-checkout-card h1 {
+  margin: 8px 0 20px;
+  font-size: clamp(1.8rem, 4vw, 2.4rem);
+}
+
+.self-checkout-card h2 {
+  margin: 0 0 5px;
+  color: var(--app-ink);
+}
+
+.self-checkout-card p {
+  color: var(--app-muted);
+  line-height: 1.7;
+}
+
+.self-checkout-author {
+  margin-top: 0;
+  font-size: .78rem;
+  font-weight: 700;
+}
+
+.self-checkout-copy {
+  display: grid;
+  gap: 5px;
+  margin: 22px 0;
+  padding: 15px;
+  border: 1px solid #b7e6d2;
+  border-radius: 12px;
+  color: #126044;
+  background: #effbf5;
+}
+
+.self-checkout-copy span,
+.self-checkout-copy small {
+  font-size: .68rem;
+}
+
+.self-checkout-copy strong {
+  font-size: 1rem;
+}
+
+.self-checkout-unavailable {
+  margin-top: 22px;
+  padding: 15px;
+  border: 1px solid #f1d7c8;
+  border-radius: 12px;
+  background: #fff8f4;
+}
+
+.self-checkout-card dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 25px 0;
+}
+
+.self-checkout-card dl div {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--app-canvas);
+}
+
+.self-checkout-card dt,
+.self-checkout-card dd {
+  margin: 0;
+}
+
+.self-checkout-card dt {
+  color: var(--app-muted);
+  font-size: .62rem;
+}
+
+.self-checkout-card dd {
+  margin-top: 5px;
+  color: var(--app-ink);
+  font-weight: 800;
+}
+
+.self-checkout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+@media (max-width: 560px) {
+  .self-checkout-card {
+    margin-top: 20px;
+  }
+
+  .self-checkout-card dl {
+    grid-template-columns: 1fr;
+  }
+
+  .self-checkout-actions .btn,
+  .self-checkout-copy + form .btn,
+  .self-checkout-unavailable .btn {
+    width: 100%;
+  }
+}

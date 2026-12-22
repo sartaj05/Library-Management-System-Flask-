@@ -15,12 +15,13 @@ from .staff import admin_required, permission_required
 circulation = Blueprint("circulation", __name__)
 
 
-def record_event(conn, borrow_id, action, note=""):
+def record_event(conn, borrow_id, action, note="", *, staff_id=None):
+    actor_id = staff_id if staff_id is not None else g.staff["user_id"]
     conn.execute(
         "INSERT INTO loan_events (borrow_id, staff_id, action, note) VALUES (?, ?, ?, ?)",
-        (borrow_id, g.staff["user_id"], action, note),
+        (borrow_id, actor_id, action, note),
     )
-    staff_event(conn, action, "loan", borrow_id, note or action)
+    staff_event(conn, action, "loan", borrow_id, note or action, staff_id=actor_id)
 
 
 class CirculationError(ValueError):
@@ -40,7 +41,7 @@ def available_copy(conn, book_id, member_id, branch_id=None):
     """, (book_id, member_id, branch_id, branch_id)).fetchone()
 
 
-def check_out(conn, member, copy, semester=None):
+def check_out(conn, member, copy, semester=None, *, staff_id=None):
     if error := eligibility_error(member):
         raise CirculationError(error)
     if copy is None or copy["status"] != "available" or transfer_pending(conn, copy["copy_id"]):
@@ -78,7 +79,7 @@ def check_out(conn, member, copy, semester=None):
         UPDATE reservations SET status = 'fulfilled' WHERE book_id = ? AND member_id = ? AND status IN ('waiting', 'ready')
     """, (copy["book_id"], member_id))
     refresh_title(conn, copy["book_id"])
-    record_event(conn, borrow_id, "Checked out", f"Semester: {semester['name']}" if semester else "")
+    record_event(conn, borrow_id, "Checked out", f"Semester: {semester['name']}" if semester else "", staff_id=staff_id)
     return {"borrow_id": borrow_id, "accession": copy["accession"], "due_date": due_date}
 
 

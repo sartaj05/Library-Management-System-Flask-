@@ -9,7 +9,7 @@ from flask import Blueprint, abort, current_app, g, redirect, render_template, r
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .branching import owning_branch
-from .circulation import renewal_due_date
+from .circulation import CirculationError, available_copy, renewal_due_date
 from ..database import connect_db
 from .finance import receipt_record
 from .members import eligibility_error, save_member
@@ -18,6 +18,7 @@ from ..services.email_verification import create_member_email_token, verify_memb
 from ..services.mailer import send_email
 from ..services.member_notifications import sync_member_notifications
 from ..services.payments import PaymentProviderError, StripeCheckoutProvider
+from ..services.library import checkout_book
 
 portal = Blueprint("portal", __name__)
 
@@ -28,6 +29,14 @@ def _member_reset_hash(token):
 
 def _member_reset_expiry():
     return (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+
+
+def _self_checkout_actor(conn):
+    conn.execute("""
+        INSERT OR IGNORE INTO users (username, email, password_hash, role, active)
+        VALUES ('self-checkout', 'self-checkout@system.invalid', '!system-account', 'admin', 0)
+    """)
+    return conn.execute("SELECT user_id FROM users WHERE username = 'self-checkout'").fetchone()["user_id"]
 
 
 @portal.route("/member/sign-in", methods=("GET", "POST"))
@@ -196,6 +205,43 @@ def dashboard():
     return render_template("portal.html", loans=loans, balance=total, receipts=receipts, today=date.today().isoformat(),
                            eligible=not eligibility_error(g.member), unread_count=unread_count,
                            recommendations=recommendations, recommendation_subjects=subjects)
+
+
+@portal.route("/member/self-checkout/<int:book_id>", methods=("GET", "POST"))
+def self_checkout(book_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        raw_branch = request.form.get("branch_id") if request.method == "POST" else request.args.get("branch_id")
+        try:
+            branch_id = owning_branch(conn, raw_branch, "view") if raw_branch else None
+        except ValueError as exc:
+            abort(400, str(exc))
+        book = conn.execute(
+            "SELECT book_id, title, author, subject FROM books WHERE book_id = ?", (book_id,)
+        ).fetchone()
+        if book is None:
+            abort(404)
+        if request.method == "GET":
+            copy = available_copy(conn, book_id, g.member["member_id"], branch_id)
+            branches = conn.execute("""
+                SELECT DISTINCT br.branch_id, br.name FROM branches br
+                JOIN book_copies c USING (branch_id)
+                WHERE c.book_id = ? AND c.status <> 'withdrawn' ORDER BY br.name
+            """, (book_id,)).fetchall()
+            return render_template("member-self-checkout.html", book=book, copy=copy,
+                                   branches=branches, selected=branch_id)
+
+        member = conn.execute("SELECT * FROM members WHERE member_id = ?", (g.member["member_id"],)).fetchone()
+        if message := eligibility_error(member):
+            abort(409, message)
+        copy = available_copy(conn, book_id, member["member_id"], branch_id)
+        if copy is None:
+            abort(409, "This title is not available for self-checkout at the selected branch.")
+        try:
+            result = checkout_book(conn, member, copy, staff_id=_self_checkout_actor(conn))
+        except CirculationError as exc:
+            abort(409, str(exc))
+    return render_template("member-self-checkout.html", book=book, receipt=result, copy=copy,
+                           branches=(), selected=branch_id)
 
 
 def _complete_online_payment(conn, payment_session, provider_session):

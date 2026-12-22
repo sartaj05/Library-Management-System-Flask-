@@ -738,6 +738,30 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("Recommended reads", page.text)
         self.assertIn("Science Companion", page.text)
 
+    def test_member_self_checkout_creates_receipt_and_loan(self):
+        self.add_book_and_members()
+        reader, csrf = self.member_client(1)
+        start = reader.get("/member/self-checkout/1")
+        self.assertEqual(start.status_code, 200)
+        self.assertIn("Confirm self-checkout", start.text)
+        completed = reader.post("/member/self-checkout/1", data={
+            "csrf_token": csrf,
+            "branch_id": "1",
+        })
+        self.assertEqual(completed.status_code, 200)
+        self.assertIn("Checkout complete", completed.text)
+        self.assertIn("BOOK-1-001", completed.text)
+        with closing(connect_db(self.database)) as conn:
+            loan = conn.execute(
+                "SELECT member_id, book_id, copy_id FROM borrowing WHERE member_id = 1 AND return_date IS NULL"
+            ).fetchone()
+            actor = conn.execute("SELECT user_id FROM users WHERE username = 'self-checkout'").fetchone()
+            event = conn.execute(
+                "SELECT 1 FROM staff_audit WHERE action = 'Checked out' AND staff_id = ?", (actor["user_id"],)
+            ).fetchone()
+        self.assertEqual((loan["member_id"], loan["book_id"]), (1, 1))
+        self.assertIsNotNone(event)
+
     def test_member_can_edit_own_profile_without_changing_staff_fields(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

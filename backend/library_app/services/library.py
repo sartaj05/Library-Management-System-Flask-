@@ -50,8 +50,8 @@ def withdraw_book(conn, book_id):
     return True
 
 
-def checkout_book(conn, member, copy):
-    return check_out(conn, member, copy)
+def checkout_book(conn, member, copy, *, staff_id=None):
+    return check_out(conn, member, copy, staff_id=staff_id)
 
 
 def return_book(conn, loan):

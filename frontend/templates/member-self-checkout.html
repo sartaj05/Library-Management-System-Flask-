@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Self-checkout · {{ branding.name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='self-checkout.css') }}">
+</head>
+<body class="public-page portal-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    <div class="public-shell">
+        <header class="public-header"><a class="public-brand" href="{{ url_for('portal.dashboard') }}"><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>MEMBER PORTAL</small></span></a><div class="portal-header-actions"><a href="{{ url_for('catalog.search') }}">Online catalog</a><form method="post" action="{{ url_for('portal.sign_out') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-signout" type="submit">Sign out</button></form></div></header>
+        <main class="portal-main" id="main-content" tabindex="-1">
+            <a class="self-checkout-back" href="{{ url_for('catalog.search') }}">← Back to catalog</a>
+            {% if receipt %}
+            <section class="self-checkout-card self-checkout-success" aria-labelledby="checkout-success-heading"><span class="self-checkout-kicker">Transaction complete</span><h1 id="checkout-success-heading">Checkout complete</h1><p><strong>{{ book.title }}</strong> is now on your account.</p><dl><div><dt>Due date</dt><dd>{{ receipt.due_date }}</dd></div><div><dt>Copy</dt><dd>{{ receipt.accession }}</dd></div><div><dt>Loan ID</dt><dd>{{ receipt.borrow_id }}</dd></div></dl><div class="self-checkout-actions"><a class="btn btn-primary" href="{{ url_for('portal.dashboard') }}">View my loans</a><a class="btn btn-outline-primary" href="{{ url_for('catalog.search') }}">Continue browsing</a></div></section>
+            {% else %}
+            <section class="self-checkout-card" aria-labelledby="self-checkout-heading"><span class="self-checkout-kicker">Fast lane</span><h1 id="self-checkout-heading">Self-checkout</h1><h2>{{ book.title }}</h2><p class="self-checkout-author">{{ book.author }}{% if book.subject %} · {{ book.subject }}{% endif %}</p><p>Review the copy and branch, then confirm to place this title on your member account.</p>{% if copy %}<div class="self-checkout-copy"><span>Ready now</span><strong>{{ copy.accession }}</strong><small>Branch copy available for checkout</small></div><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="branch_id" value="{{ selected or '' }}"><button class="btn btn-primary" type="submit">Confirm self-checkout</button></form>{% else %}<div class="self-checkout-unavailable"><strong>No eligible copy is available</strong><p>Try another branch or reserve this title for pickup.</p><a class="btn btn-outline-primary" href="{{ url_for('portal.reserve', book_id=book.book_id, branch_id=selected) }}">Reserve for pickup</a></div>{% endif %}</section>
+            {% endif %}
+        </main>
+    </div>
+</body>
+</html>
