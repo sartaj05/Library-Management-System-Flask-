@@ -32,7 +32,7 @@
         </form>
         {% endif %}
         {% if g.staff.role == "admin" and not loan.return_date and not loan.voided_at %}
-        <form method="post" action="{{ url_for('circulation.void_checkout', borrow_id=loan.borrow_id) }}" class="mb-4">
+        <form method="post" action="{{ url_for('circulation.void_checkout', borrow_id=loan.borrow_id) }}" class="mb-4" data-confirm="Void this checkout? This correction will be recorded in the loan history.">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label for="reason">Correction reason</label>
             <input id="reason" class="form-control mb-2" name="reason" maxlength="500" required>
@@ -59,7 +59,7 @@
         </form>
         {% endif %}
         {% if g.staff.role == "admin" and fine.balance_cents %}
-        <form method="post" action="{{ url_for('audit.waive_fine', borrow_id=loan.borrow_id) }}" class="mb-4">
+        <form method="post" action="{{ url_for('audit.waive_fine', borrow_id=loan.borrow_id) }}" class="mb-4" data-confirm="Waive the remaining balance? This financial action will be recorded and cannot be reversed here.">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label for="waiverReason">Waiver reason</label>
             <input id="waiverReason" name="reason" maxlength="500" class="form-control mb-2" required>

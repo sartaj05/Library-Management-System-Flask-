@@ -46,7 +46,7 @@
                 </div>
                 {% if item.details %}<pre class="notification-details">{{ item.details }}</pre>{% endif %}
                 {% if not item.acknowledged_at %}
-                <form method="post" action="{{ url_for('alerts.acknowledge', alert_id=item.alert_id) }}">
+                <form method="post" action="{{ url_for('alerts.acknowledge', alert_id=item.alert_id) }}" data-confirm="Acknowledge this notification? It will be removed from the open-alert count.">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="btn btn-outline-primary" type="submit">Acknowledge notification</button>
                 </form>

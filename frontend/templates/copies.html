@@ -66,13 +66,13 @@
                             </details>
                             {% endif %}
                             {% if not copy.transfer_id and g.staff.role == "admin" and copy.status == "available" %}
-                            <form method="post" action="{{ url_for('catalog.withdraw_copy', copy_id=copy.copy_id) }}">
+                            <form method="post" action="{{ url_for('catalog.withdraw_copy', copy_id=copy.copy_id) }}" data-confirm="Withdraw this copy from circulation? It will no longer be available to borrow.">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button class="btn btn-sm btn-outline-danger">Withdraw</button>
                             </form>
                             {% endif %}
                             {% if not copy.transfer_id and g.staff.role == "admin" and copy.status != "withdrawn" %}
-                            <form method="post" action="{{ url_for('audit.mark_lost', copy_id=copy.copy_id) }}" class="mt-2">
+                            <form method="post" action="{{ url_for('audit.mark_lost', copy_id=copy.copy_id) }}" class="mt-2" data-confirm="Mark this copy as lost? The copy will be removed from available inventory.">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input class="form-control form-control-sm mb-1" aria-label="Reason for marking {{ copy.accession }} lost" placeholder="Reason" name="reason" maxlength="500" required>
                                 <button class="btn btn-sm btn-outline-danger">Mark lost</button>

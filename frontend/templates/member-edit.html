@@ -37,17 +37,17 @@
             <button class="btn btn-outline-primary">Save portal password</button>
         </form>
         {% endif %}
-        <form method="post" action="{{ url_for('member_profiles.activation', member_id=member.member_id) }}">
+        <form method="post" action="{{ url_for('member_profiles.activation', member_id=member.member_id) }}" data-confirm="{{ 'Deactivate this member? Their account will no longer be able to sign in.' if member.active else 'Reactivate this member account?' }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="active" value="{{ 0 if member.active else 1 }}">
             <button class="btn btn-outline-secondary">{{ "Deactivate" if member.active else "Reactivate" }} member</button>
         </form>
-        <form method="post" action="{{ url_for('member_profiles.archive_member', member_id=member.member_id) }}" class="d-inline">
+        <form method="post" action="{{ url_for('member_profiles.archive_member', member_id=member.member_id) }}" class="d-inline" data-confirm="Archive this member? Their record will be removed from the active member list.">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn btn-outline-secondary">Archive member</button>
         </form>
         {% if not member.anonymized_at %}
-        <form method="post" action="{{ url_for('member_profiles.anonymize_member_route', member_id=member.member_id) }}" class="d-inline">
+        <form method="post" action="{{ url_for('member_profiles.anonymize_member_route', member_id=member.member_id) }}" class="d-inline" data-confirm="Anonymize this member's data? This privacy action cannot be undone.">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="confirm" value="ANONYMIZE">
             <button class="btn btn-outline-danger">Anonymize data</button>

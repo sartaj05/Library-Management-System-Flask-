@@ -1,0 +1,38 @@
+.confirm-modal-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  padding: 20px;
+  place-items: center;
+  background: rgba(5, 17, 29, .58);
+  backdrop-filter: blur(3px);
+}
+
+.confirm-modal {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 13px;
+  width: min(100%, 430px);
+  padding: 24px;
+  border: 1px solid var(--app-border);
+  border-radius: 17px;
+  background: var(--app-surface);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .28);
+}
+
+.confirm-modal-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: #bd5a60;
+  font-size: 1rem;
+  font-weight: 850;
+}
+
+.confirm-modal-copy h2 { margin: 2px 0 6px; color: var(--app-ink); font-size: 1.05rem; }
+.confirm-modal-copy p { margin: 0; color: var(--app-muted); font-size: .78rem; line-height: 1.55; }
+.confirm-modal-actions { display: flex; justify-content: flex-end; grid-column: 1 / -1; gap: 8px; margin-top: 8px; }
