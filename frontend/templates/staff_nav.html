@@ -27,6 +27,7 @@
         <div class="staff-nav-links-heading"><span>Workspace</span><small>Manage your library</small></div>
         <div class="staff-nav-items">
             <a href="{{ url_for('core.index') }}">{{ t("Dashboard") }}</a>
+            <a href="{{ url_for('tasks.inbox') }}">Task inbox{% if task_count %}<span class="staff-nav-badge">{{ task_count }}</span>{% endif %}</a>
             <a href="{{ url_for('staff.dashboard_widgets') }}">Customize dashboard</a>
             <a href="{{ url_for('catalog.search') }}">{{ t("Online catalog") }}</a>
             <a href="{{ url_for('labels.print_labels') }}">{{ t("Labels") }}</a>

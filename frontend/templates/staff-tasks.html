@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='tasks.css') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Staff task inbox</title>
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-4 task-inbox" tabindex="-1">
+        <div class="page-heading task-page-heading">
+            <div>
+                <span class="dashboard-eyebrow"><i aria-hidden="true"></i> Team workspace</span>
+                <h1>Staff task inbox</h1>
+                <p>Keep circulation, catalog, and service work visible from one shared queue.</p>
+            </div>
+            <a class="btn btn-outline-primary" href="{{ url_for('tasks.inbox', status='all') }}">View all tasks</a>
+        </div>
+
+        {% if created %}<p class="alert alert-success" role="status">Task created and added to the inbox.</p>{% endif %}
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+
+        <section class="task-summary" aria-label="Task summary">
+            <div class="task-summary-card"><span>Open</span><strong>{{ summary.get('open', 0) }}</strong><small>Needs attention</small></div>
+            <div class="task-summary-card is-progress"><span>In progress</span><strong>{{ summary.get('in_progress', 0) }}</strong><small>Being worked on</small></div>
+            <div class="task-summary-card is-complete"><span>Completed</span><strong>{{ summary.get('completed', 0) }}</strong><small>Finished work</small></div>
+            <div class="task-summary-card is-muted"><span>Dismissed</span><strong>{{ summary.get('dismissed', 0) }}</strong><small>Closed without action</small></div>
+        </section>
+
+        <div class="task-inbox-layout">
+            <section class="card card-body task-create-card" aria-labelledby="new-task-heading">
+                <span class="dashboard-eyebrow"><i aria-hidden="true"></i> Capture work</span>
+                <h2 id="new-task-heading">Create a task</h2>
+                <p class="text-muted">Add a clear next step for yourself or another staff member.</p>
+                <form method="post" action="{{ url_for('tasks.create') }}" class="task-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label>Task title<input class="form-control" name="title" maxlength="160" required placeholder="e.g. Check missing copy records"></label>
+                    <label>Details<textarea class="form-control" name="description" maxlength="2000" rows="4" placeholder="Add context, identifiers, or the expected outcome."></textarea></label>
+                    <div class="form-row">
+                        <label class="form-group col">Priority<select class="form-control" name="priority"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
+                        <label class="form-group col">Due date and time<input class="form-control" type="datetime-local" name="due_at"></label>
+                    </div>
+                    {% if g.staff.role == 'admin' %}
+                    <label>Assign to<select class="form-control" name="assigned_staff_id"><option value="">Unassigned team task</option>{% for person in staff %}<option value="{{ person.user_id }}">{{ person.username }}</option>{% endfor %}</select></label>
+                    {% else %}<p class="task-assignment-note">New tasks will be assigned to you. Administrators can reassign team tasks.</p>{% endif %}
+                    <button class="btn btn-primary" type="submit">Create task</button>
+                </form>
+            </section>
+
+            <section class="task-list-section" aria-labelledby="task-list-heading">
+                <div class="task-list-heading">
+                    <div><span class="dashboard-eyebrow"><i aria-hidden="true"></i> Shared queue</span><h2 id="task-list-heading">{{ status|replace('_', ' ')|title }} tasks</h2></div>
+                    <span class="task-count">{{ tasks|length }} shown</span>
+                </div>
+                <form method="get" class="task-filter-bar" aria-label="Filter tasks">
+                    <label>Status<select name="status"><option value="open"{% if status == 'open' %} selected{% endif %}>Open</option><option value="in_progress"{% if status == 'in_progress' %} selected{% endif %}>In progress</option><option value="completed"{% if status == 'completed' %} selected{% endif %}>Completed</option><option value="dismissed"{% if status == 'dismissed' %} selected{% endif %}>Dismissed</option><option value="all"{% if status == 'all' %} selected{% endif %}>All statuses</option></select></label>
+                    <label>Priority<select name="priority"><option value="all"{% if priority == 'all' %} selected{% endif %}>All priorities</option>{% for item in priorities %}<option value="{{ item }}"{% if priority == item %} selected{% endif %}>{{ item|capitalize }}</option>{% endfor %}</select></label>
+                    <button class="btn btn-outline-secondary" type="submit">Apply filters</button>
+                </form>
+
+                <div class="task-list">
+                    {% for task in tasks %}
+                    <article class="task-card task-priority-{{ task.priority }}">
+                        <div class="task-card-topline"><span class="task-priority-pill">{{ task.priority|capitalize }}</span><span class="task-status-pill task-status-{{ task.status }}">{{ task.status|replace('_', ' ')|title }}</span></div>
+                        <h3>{{ task.title }}</h3>
+                        {% if task.description %}<p>{{ task.description }}</p>{% endif %}
+                        <div class="task-meta">
+                            <span><strong>Assigned:</strong> {{ task.assigned_name or 'Unassigned team' }}</span>
+                            <span><strong>Created by:</strong> {{ task.creator_name }}</span>
+                            {% if task.due_at %}<span><strong>Due:</strong> {{ task.due_at|replace('T', ' ') }}</span>{% endif %}
+                        </div>
+                        <div class="task-card-actions">
+                            {% if not task.assigned_staff_id and task.status in ('open', 'in_progress') %}<form method="post" action="{{ url_for('tasks.claim', task_id=task.task_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-primary" type="submit">Claim task</button></form>{% endif %}
+                            <form method="post" action="{{ url_for('tasks.status', task_id=task.task_id) }}" class="task-status-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label class="sr-only" for="task-status-{{ task.task_id }}">Update status for {{ task.title }}</label><select id="task-status-{{ task.task_id }}" name="status"><option value="open"{% if task.status == 'open' %} selected{% endif %}>Open</option><option value="in_progress"{% if task.status == 'in_progress' %} selected{% endif %}>In progress</option><option value="completed"{% if task.status == 'completed' %} selected{% endif %}>Completed</option><option value="dismissed"{% if task.status == 'dismissed' %} selected{% endif %}>Dismissed</option></select><button class="btn btn-sm btn-outline-secondary" type="submit">Update</button></form>
+                            {% if g.staff.role == 'admin' %}<form method="post" action="{{ url_for('tasks.assign', task_id=task.task_id) }}" class="task-assign-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label class="sr-only" for="task-assignee-{{ task.task_id }}">Assign {{ task.title }}</label><select id="task-assignee-{{ task.task_id }}" name="assigned_staff_id"><option value="">Unassigned</option>{% for person in staff %}<option value="{{ person.user_id }}"{% if task.assigned_staff_id == person.user_id %} selected{% endif %}>{{ person.username }}</option>{% endfor %}</select><button class="btn btn-sm btn-outline-secondary" type="submit">Assign</button></form>{% endif %}
+                        </div>
+                    </article>
+                    {% else %}
+                    <div class="empty-state task-empty" role="status"><strong>No tasks match these filters</strong><span>Create a task or choose a broader status filter to see more work.</span></div>
+                    {% endfor %}
+                </div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

@@ -38,6 +38,7 @@ from .routes.alerts import alerts
 from .routes.authorities import authority
 from .routes.backup import backup
 from .routes.tenants import tenants
+from .routes.tasks import tasks
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -67,7 +68,7 @@ def create_app(config=None):
     register_integration(application)
     for blueprint in (
         catalog, audit, branches, acquisitions, finance, circulation, imports,
-        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs, api_v1, branding, webhooks, alerts, authority, backup, tenants,
+        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs, api_v1, branding, webhooks, alerts, authority, backup, tenants, tasks,
     ):
         application.register_blueprint(blueprint)
     @application.context_processor
@@ -83,6 +84,7 @@ def create_app(config=None):
         with closing(connect_db(application.config["DATABASE"])) as conn:
             open_alert_count = 0
             login_alert_count = 0
+            task_count = 0
             if staff and staff["role"] == "admin":
                 open_alert_count = conn.execute(
                     "SELECT COUNT(*) FROM system_alerts WHERE acknowledged_at IS NULL"
@@ -93,13 +95,19 @@ def create_app(config=None):
                        WHERE principal_type = 'staff' AND staff_id = ? AND acknowledged_at IS NULL""",
                     (staff["user_id"],),
                 ).fetchone()[0]
+                task_count = conn.execute(
+                    """SELECT COUNT(*) FROM staff_tasks
+                       WHERE status IN ('open', 'in_progress')
+                         AND (assigned_staff_id IS NULL OR assigned_staff_id = ?)""",
+                    (staff["user_id"],),
+                ).fetchone()[0]
             elif member:
                 login_alert_count = conn.execute(
                     """SELECT COUNT(*) FROM suspicious_login_alerts
                        WHERE principal_type = 'member' AND member_id = ? AND acknowledged_at IS NULL""",
                     (member["member_id"],),
                 ).fetchone()[0]
-        return {"open_alert_count": open_alert_count, "login_alert_count": login_alert_count}
+        return {"open_alert_count": open_alert_count, "login_alert_count": login_alert_count, "task_count": task_count}
     return application
 
 

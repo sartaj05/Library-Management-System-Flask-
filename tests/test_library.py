@@ -447,6 +447,56 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("command-palette.css", dashboard.text)
         self.assertIn("command-palette.js", dashboard.text)
 
+    def test_staff_task_inbox_supports_creation_assignment_and_completion(self):
+        visitor = app.test_client()
+        self.assertEqual(visitor.get("/staff/tasks", headers={"Accept": "text/html"}).status_code, 302)
+
+        inbox = self.client.get("/staff/tasks")
+        self.assertEqual(inbox.status_code, 200)
+        self.assertIn("Staff task inbox", inbox.text)
+        self.assertIn("Task inbox", inbox.text)
+
+        created = self.post(
+            "/staff/tasks",
+            data={
+                "title": "Check missing copy records",
+                "description": "Review the accession list before the next stocktake.",
+                "priority": "high",
+                "due_at": "2030-04-20T10:30",
+                "assigned_staff_id": "",
+            },
+        )
+        self.assertEqual(created.status_code, 302)
+        with closing(connect_db(self.database)) as conn:
+            task = conn.execute(
+                "SELECT task_id, status, priority, assigned_staff_id FROM staff_tasks WHERE title = ?",
+                ("Check missing copy records",),
+            ).fetchone()
+        self.assertEqual((task["status"], task["priority"], task["assigned_staff_id"]), ("open", "high", None))
+        self.assertIn("Check missing copy records", self.client.get("/staff/tasks").text)
+
+        claimed = self.post(f"/staff/tasks/{task['task_id']}/claim")
+        self.assertEqual(claimed.status_code, 302)
+        with closing(connect_db(self.database)) as conn:
+            assigned = conn.execute(
+                "SELECT assigned_staff_id FROM staff_tasks WHERE task_id = ?", (task["task_id"],)
+            ).fetchone()[0]
+        self.assertEqual(assigned, 1)
+
+        completed = self.post(
+            f"/staff/tasks/{task['task_id']}/status", data={"status": "completed"}
+        )
+        self.assertEqual(completed.status_code, 302)
+        with closing(connect_db(self.database)) as conn:
+            final = conn.execute(
+                "SELECT status, completed_by, completed_at FROM staff_tasks WHERE task_id = ?",
+                (task["task_id"],),
+            ).fetchone()
+        self.assertEqual(final["status"], "completed")
+        self.assertEqual(final["completed_by"], 1)
+        self.assertIsNotNone(final["completed_at"])
+        self.assertEqual(self.client.get("/staff/tasks?status=completed").status_code, 200)
+
     def test_dashboard_analytics_returns_chart_data(self):
         self.add_book_and_members()
         self.assertEqual(self.post("/borrow", json={"member_id": 1, "book_id": 1}).status_code, 201)
