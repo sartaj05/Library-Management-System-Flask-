@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title>Library</title>
+  <rect width="64" height="64" rx="16" fill="#10283f"/>
+  <path d="M18 14.5A6.5 6.5 0 0 1 24.5 8H50v38H24.5A6.5 6.5 0 0 0 18 52.5v-38Z" fill="#fff"/>
+  <path d="M18 46h24.5A6.5 6.5 0 0 1 49 52.5V56H24.5A6.5 6.5 0 0 1 18 49.5V46Z" fill="#ffbf47"/>
+  <path d="M27 19h14M27 25h14M27 31h9" fill="none" stroke="#245b7a" stroke-linecap="round" stroke-width="3"/>
+</svg>
