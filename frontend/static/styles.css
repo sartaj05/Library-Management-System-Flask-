@@ -53,6 +53,31 @@ button {
   cursor: pointer;
 }
 
+button.is-loading {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+}
+
+button.is-loading::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  content: "";
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  color: #fff;
+  animation: library-spinner .7s linear infinite;
+  transform: translate(-50%, -50%);
+}
+
+@keyframes library-spinner {
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
 h1,
 h2,
 h3,

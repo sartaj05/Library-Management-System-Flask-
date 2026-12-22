@@ -5,6 +5,8 @@ const itemsPerPage = 10;
 // Function to add a new book with validation
 async function addBook(event) {
     event.preventDefault(); // Prevent default form submission
+    const form = event.currentTarget;
+    window.LibraryLoading?.start(form);
     const title = document.getElementById("bookTitle").value;
     const author = document.getElementById("bookAuthor").value;
     const availableCopies = document.getElementById("availableCopies").value;
@@ -36,6 +38,8 @@ async function addBook(event) {
     } catch (error) {
         console.error('Error adding book:', error);
         alert(error.message);
+    } finally {
+        window.LibraryLoading?.stop(form);
     }
 }
 

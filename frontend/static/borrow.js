@@ -1,5 +1,7 @@
 async function borrowBook(event) {
   event.preventDefault(); // Prevent default form submission
+  const form = event.currentTarget;
+  window.LibraryLoading?.start(form);
   const memberId = document.getElementById("memberId").value;
   const memberLookup = document.getElementById("memberLookup").value;
   const copyLookup = document.getElementById("copyLookup").value;
@@ -26,6 +28,8 @@ async function borrowBook(event) {
       }
   } catch (error) {
       console.error("Error:", error);
+  } finally {
+      window.LibraryLoading?.stop(form);
   }
 }
 

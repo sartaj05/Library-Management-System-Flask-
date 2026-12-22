@@ -3,6 +3,7 @@ let members = [];
 async function addMember(event) {
     event.preventDefault();
     const form = event.currentTarget;
+    window.LibraryLoading?.start(form);
     try {
         const response = await staffFetch('/addmember', { method: 'POST', body: new FormData(form) });
         const result = await response.json();
@@ -13,6 +14,8 @@ async function addMember(event) {
         }
     } catch {
         alert('Unable to save the member.');
+    } finally {
+        window.LibraryLoading?.stop(form);
     }
 }
 

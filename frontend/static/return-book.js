@@ -1,6 +1,7 @@
 async function returnBook(event) {
     event.preventDefault();
     const form = event.currentTarget;
+    window.LibraryLoading?.start(form);
     const reference = document.getElementById('returnReference').value.trim();
     const mode = document.getElementById('returnMode').value;
     try {
@@ -18,6 +19,8 @@ async function returnBook(event) {
         }
     } catch (error) {
         alert('Unable to return the book. Please try again.');
+    } finally {
+        window.LibraryLoading?.stop(form);
     }
 }
 

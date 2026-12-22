@@ -1,5 +1,7 @@
 async function handleLogin(event) {
   event.preventDefault();
+  const form = event.currentTarget;
+  window.LibraryLoading?.start(form);
   const email = document.getElementById('email').value;
   const password = document.getElementById('password').value;
 
@@ -32,5 +34,7 @@ async function handleLogin(event) {
   } catch (error) {
     console.error(error);
     alert(error.message || 'Failed to log in');
+  } finally {
+    window.LibraryLoading?.stop(form);
   }
 }
