@@ -377,6 +377,15 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(checkout.status_code, 201, checkout.text)
         self.assertEqual(self.post("/return", json={"copy_label": "LIB-C-1"}).status_code, 200)
 
+    def test_staff_circulation_pages_expose_camera_scanner_controls(self):
+        borrow = self.client.get("/borrow")
+        returned = self.client.get("/return")
+        for page in (borrow, returned):
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("data-camera-scan", page.text)
+            self.assertIn("camera-scanner.js", page.text)
+            self.assertIn("camera-scanner.css", page.text)
+
     def test_overdue_reminders_track_and_deduplicate_delivery(self):
         self.add_book_and_members()
         first = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
