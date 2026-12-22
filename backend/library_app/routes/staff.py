@@ -134,6 +134,8 @@ def protect_staff_routes():
                 """, (session["member_id"], session["member_version"])).fetchone()
         if g.member is None:
             session.clear()
+        else:
+            g.locale = g.member["locale"]
 
     if request.endpoint not in PUBLIC_ENDPOINTS and (g.member if is_portal else g.staff) is None:
         if request.method == "GET" and request.accept_mimetypes.best == "text/html":

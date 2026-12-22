@@ -797,6 +797,18 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual((member["name"], member["email"], member["class_name"]), ("Updated Reader", "updated@example.test", "11"))
         self.assertEqual((member["member_type"], member["expires_on"]), ("general", None))
 
+    def test_member_can_change_portal_language(self):
+        self.add_book_and_members()
+        reader, csrf = self.member_client(1)
+        self.assertEqual(reader.get("/member/preferences").status_code, 200)
+        response = reader.post("/member/preferences", data={"csrf_token": csrf, "locale": "es"})
+        self.assertEqual(response.status_code, 302)
+        page = reader.get("/member")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('<html lang="es">', page.text)
+        with closing(connect_db(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT locale FROM members WHERE member_id = 1").fetchone()[0], "es")
+
     def test_member_email_change_requires_one_time_verification(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

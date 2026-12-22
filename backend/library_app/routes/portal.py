@@ -14,6 +14,7 @@ from ..database import connect_db
 from .finance import receipt_record
 from .members import eligibility_error, save_member
 from .reservations import refresh_title, refresh_waitlists
+from ..i18n import SUPPORTED_LOCALES
 from ..services.email_verification import create_member_email_token, verify_member_email
 from ..services.mailer import send_email
 from ..services.member_notifications import sync_member_notifications
@@ -448,6 +449,21 @@ def member_inbox():
         ).fetchall()
         unread_count = sum(1 for item in notifications if item["read_at"] is None)
     return render_template("member-inbox.html", notifications=notifications, unread_count=unread_count)
+
+
+@portal.route("/member/preferences", methods=("GET", "POST"))
+def member_preferences():
+    error = None
+    if request.method == "POST":
+        locale = request.form.get("locale", "")
+        if locale not in SUPPORTED_LOCALES:
+            error = "Choose a supported language."
+        else:
+            with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+                conn.execute("UPDATE members SET locale = ? WHERE member_id = ?", (locale, g.member["member_id"]))
+            return redirect(url_for("portal.member_preferences"))
+    return render_template("member-preferences.html", locales=SUPPORTED_LOCALES,
+                           selected_locale=g.locale, error=error), 400 if error else 200
 
 
 @portal.post("/member/inbox/<int:notification_id>/read")

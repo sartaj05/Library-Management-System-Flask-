@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Language preferences · {{ branding.name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+</head>
+<body class="public-page portal-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    <div class="public-shell">
+        <header class="public-header"><a class="public-brand" href="{{ url_for('portal.dashboard') }}"><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>MEMBER PORTAL</small></span></a><div class="portal-header-actions"><a href="{{ url_for('catalog.search') }}">{{ t("Online catalog") }}</a><form method="post" action="{{ url_for('portal.sign_out') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-signout" type="submit">{{ t("Sign out") }}</button></form></div></header>
+        <main class="portal-main" id="main-content" tabindex="-1">
+            <section class="profile-hero"><div class="profile-avatar" aria-hidden="true">文</div><div class="profile-hero-copy"><span class="portal-eyebrow"><i aria-hidden="true"></i> Personalization</span><h1>Language preferences</h1><p>Choose the language used across your member portal on your next page load.</p></div></section>
+            <nav class="portal-tabs" aria-label="Member account navigation"><a href="{{ url_for('portal.dashboard') }}">Overview</a><a href="{{ url_for('portal.profile') }}">My profile</a><a class="is-active" href="{{ url_for('portal.member_preferences') }}" aria-current="page">Language</a></nav>
+            {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+            <section class="portal-card" aria-labelledby="language-heading"><div class="portal-card-heading"><div><span class="portal-section-label">Interface</span><h2 id="language-heading">Display language</h2></div><span class="portal-count">{{ selected_locale|upper }}</span></div><form method="post" class="portal-password-form" style="max-width: 32rem; margin-top: 20px;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Language<select name="locale" class="form-control">{% for locale in locales %}<option value="{{ locale }}"{% if locale == selected_locale %} selected{% endif %}>{{ {'en': 'English', 'hi': 'हिन्दी', 'es': 'Español'}[locale] }}</option>{% endfor %}</select></label><button class="btn btn-primary" type="submit">Save language</button></form></section>
+        </main>
+    </div>
+</body>
+</html>
