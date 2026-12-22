@@ -30,6 +30,7 @@
             <a href="{{ url_for('tasks.inbox') }}">Task inbox{% if task_count %}<span class="staff-nav-badge">{{ task_count }}</span>{% endif %}</a>
             <a href="{{ url_for('staff.dashboard_widgets') }}">Customize dashboard</a>
             <a href="{{ url_for('catalog.search') }}">{{ t("Online catalog") }}</a>
+            <a href="{{ url_for('bulk_actions.bulk_actions_page') }}">Bulk actions</a>
             <a href="{{ url_for('core.circulation_kiosk') }}">Circulation kiosk</a>
             <a href="{{ url_for('labels.print_labels') }}">{{ t("Labels") }}</a>
             <a href="{{ url_for('reminders.queue') }}">{{ t("Overdue") }}</a>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#10283f">
+    <title>Bulk actions | {{ branding.name }}</title>
+    {% include "staff_head.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='bulk-actions.css') }}">
+</head>
+<body class="staff-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container bulk-page" tabindex="-1">
+        <header class="bulk-hero">
+            <div>
+                <span class="bulk-eyebrow">Operations workspace</span>
+                <h1>Bulk actions</h1>
+                <p>Update a focused group of records in one controlled, audited step.</p>
+            </div>
+            <div class="bulk-limit" aria-label="Selection limit">
+                <strong>{{ max_selection }}</strong>
+                <span>records per action</span>
+            </div>
+        </header>
+
+        {% if notice %}<div class="bulk-notice bulk-notice-{{ notice_tone }}" role="status">{{ notice }}</div>{% endif %}
+        <p class="bulk-safety-note"><strong>Safety first:</strong> Every change is protected by CSRF validation and written to the staff audit log. Withdrawals skip titles with an active loan or transfer.</p>
+
+        <section class="bulk-panel" aria-labelledby="catalog-bulk-heading">
+            <div class="bulk-panel-heading">
+                <div><span class="bulk-section-label">Inventory</span><h2 id="catalog-bulk-heading">Catalog actions</h2></div>
+                <span class="bulk-count">{{ books|length }}{% if books_more %}+{% endif %} titles shown</span>
+            </div>
+            <form method="get" class="bulk-filter-form" aria-label="Filter catalog titles">
+                <label>Find a title, author, ISBN, or subject<input type="search" name="catalog_q" value="{{ catalog_query }}" placeholder="Search catalog" maxlength="160"></label>
+                <button class="btn btn-outline-primary" type="submit">Filter titles</button>
+                {% if catalog_query %}<a class="btn btn-outline-secondary" href="{{ url_for('bulk_actions.bulk_actions_page', member_q=member_query, member_status=member_status) }}">Clear</a>{% endif %}
+            </form>
+            <form method="post" action="{{ url_for('bulk_actions.apply_catalog_bulk_action') }}" class="bulk-action-form" data-bulk-form data-confirm="This will apply the selected catalog action to the checked titles. Continue?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="bulk-controls">
+                    <label>Action<select name="action" data-action-select required>
+                        <option value="set_subject">Set subject</option>
+                        <option value="set_author">Set author</option>
+                        <option value="clear_subject">Clear subject</option>
+                        <option value="withdraw">Withdraw all copies</option>
+                    </select></label>
+                    <label data-action-field="set_subject">Subject<input name="subject" maxlength="120" placeholder="e.g. Computer science" data-subject-field></label>
+                    <label data-action-field="set_author" hidden>Author<input name="author" maxlength="120" placeholder="e.g. Toni Morrison" data-author-field></label>
+                    <label>Change note<input name="reason" maxlength="500" required placeholder="Why is this batch changing?"></label>
+                    <button class="btn btn-primary" type="submit">Apply to selected titles</button>
+                </div>
+                <div class="bulk-selection-bar">
+                    <label class="bulk-select-all"><input type="checkbox" data-select-all="books"> Select all shown</label>
+                    <span data-selection-count="books" role="status">0 selected</span>
+                </div>
+                <div class="bulk-record-list" data-record-list="books">
+                    {% for book in books %}
+                    <label class="bulk-record-row">
+                        <input type="checkbox" name="book_ids" value="{{ book.book_id }}" data-select-item="books">
+                        <span class="bulk-record-main"><strong>{{ book.title }}</strong><small>{{ book.author }}{% if book.isbn %} · ISBN {{ book.isbn }}{% endif %}</small></span>
+                        <span class="bulk-record-meta"><span>{{ book.active_copies }} active copies</span><span>{{ book.loaned_copies }} on loan</span>{% if book.subject %}<span>{{ book.subject }}</span>{% endif %}</span>
+                    </label>
+                    {% else %}<div class="bulk-empty"><strong>No catalog titles found</strong><span>Try another search term or add a title first.</span></div>{% endfor %}
+                </div>
+                {% if books_more %}<p class="bulk-truncation">Showing the first {{ max_selection * 2 }} titles. Filter the catalog to target a smaller batch.</p>{% endif %}
+            </form>
+        </section>
+
+        {% if g.staff.role == "admin" %}
+        <section class="bulk-panel" aria-labelledby="member-bulk-heading">
+            <div class="bulk-panel-heading">
+                <div><span class="bulk-section-label">Administration</span><h2 id="member-bulk-heading">Member actions</h2></div>
+                <span class="bulk-count">{{ members|length }}{% if members_more %}+{% endif %} members shown</span>
+            </div>
+            <form method="get" class="bulk-filter-form" aria-label="Filter members">
+                <label>Find by name, email, or membership ID<input type="search" name="member_q" value="{{ member_query }}" placeholder="Search members" maxlength="160"></label>
+                <label>Status<select name="member_status"><option value="all"{% if member_status == "all" %} selected{% endif %}>All members</option><option value="active"{% if member_status == "active" %} selected{% endif %}>Active only</option><option value="inactive"{% if member_status == "inactive" %} selected{% endif %}>Inactive only</option></select></label>
+                <button class="btn btn-outline-primary" type="submit">Filter members</button>
+                {% if member_query or member_status != "all" %}<a class="btn btn-outline-secondary" href="{{ url_for('bulk_actions.bulk_actions_page', catalog_q=catalog_query) }}">Clear</a>{% endif %}
+            </form>
+            <form method="post" action="{{ url_for('bulk_actions.apply_member_bulk_action') }}" class="bulk-action-form" data-bulk-form data-confirm="This will apply the selected member action to the checked members. Continue?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="bulk-controls">
+                    <label>Action<select name="action" data-action-select required>
+                        <option value="activate">Activate accounts</option>
+                        <option value="deactivate">Deactivate accounts</option>
+                        <option value="set_type">Set member type</option>
+                    </select></label>
+                    <label data-action-field="set_type" hidden>Member type<select name="member_type"><option value="general">General</option><option value="student">Student</option><option value="staff">Staff</option></select></label>
+                    <label>Change note<input name="reason" maxlength="500" required placeholder="Why is this batch changing?"></label>
+                    <button class="btn btn-primary" type="submit">Apply to selected members</button>
+                </div>
+                <div class="bulk-selection-bar">
+                    <label class="bulk-select-all"><input type="checkbox" data-select-all="members"> Select all shown</label>
+                    <span data-selection-count="members" role="status">0 selected</span>
+                </div>
+                <div class="bulk-record-list" data-record-list="members">
+                    {% for member in members %}
+                    <label class="bulk-record-row">
+                        <input type="checkbox" name="member_ids" value="{{ member.member_id }}" data-select-item="members">
+                        <span class="bulk-record-main"><strong>{{ member.name }}</strong><small>{{ member.email or "No email" }}{% if member.institution_id %} · {{ member.institution_id }}{% endif %}</small></span>
+                        <span class="bulk-record-meta"><span class="bulk-status bulk-status-{{ 'active' if member.active else 'inactive' }}">{{ "Active" if member.active else "Inactive" }}</span><span>{{ member.member_type|capitalize }}</span></span>
+                    </label>
+                    {% else %}<div class="bulk-empty"><strong>No members found</strong><span>Try another search term or status filter.</span></div>{% endfor %}
+                </div>
+                {% if members_more %}<p class="bulk-truncation">Showing the first {{ max_selection * 2 }} members. Filter the list to target a smaller batch.</p>{% endif %}
+            </form>
+        </section>
+        {% endif %}
+    </main>
+    <script src="{{ url_for('static', filename='bulk-actions.js') }}" defer></script>
+</body>
+</html>

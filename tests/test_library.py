@@ -1662,3 +1662,74 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(job["status"], "completed")
         self.assertTrue(Path(job["file_path"]).exists())
         self.assertIn("Loan ID", Path(job["file_path"]).read_text(encoding="utf-8-sig"))
+
+    def test_bulk_catalog_and_member_actions_are_audited(self):
+        self.add_book_and_members()
+
+        page = self.client.get("/staff/bulk-actions")
+        self.assertEqual(page.status_code, 200, page.text)
+        self.assertIn("Bulk actions", page.text)
+        self.assertIn("Catalog actions", page.text)
+        self.assertIn("Member actions", page.text)
+
+        catalog = self.post(
+            "/staff/bulk-actions/catalog",
+            data={
+                "book_ids": ["1"],
+                "action": "set_subject",
+                "subject": "Computer science",
+                "reason": "Align course taxonomy",
+            },
+        )
+        self.assertEqual(catalog.status_code, 302, catalog.text)
+
+        members = self.post(
+            "/staff/bulk-actions/members",
+            data={
+                "member_ids": ["1", "2"],
+                "action": "set_type",
+                "member_type": "student",
+                "reason": "Apply student enrollment batch",
+            },
+        )
+        self.assertEqual(members.status_code, 302, members.text)
+
+        with closing(connect_db(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT subject FROM books WHERE book_id = 1").fetchone()[0], "Computer science")
+            self.assertEqual(
+                [row[0] for row in conn.execute("SELECT member_type FROM members ORDER BY member_id")],
+                ["student", "student"],
+            )
+            audits = conn.execute(
+                "SELECT COUNT(*) FROM staff_audit WHERE action IN ('Bulk catalog action', 'Bulk member action')"
+            ).fetchone()[0]
+        self.assertEqual(audits, 3)
+
+    def test_bulk_withdraw_skips_titles_in_active_circulation(self):
+        self.add_book_and_members()
+        self.assertEqual(
+            self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001"}).status_code,
+            201,
+        )
+        response = self.post(
+            "/staff/bulk-actions/catalog",
+            data={
+                "book_ids": ["1"],
+                "action": "withdraw",
+                "reason": "Retire damaged title",
+            },
+        )
+        self.assertEqual(response.status_code, 302, response.text)
+        with closing(connect_db(self.database)) as conn:
+            statuses = [row[0] for row in conn.execute("SELECT status FROM book_copies WHERE book_id = 1 ORDER BY copy_id")]
+        self.assertEqual(statuses, ["loaned", "available"])
+
+    def test_bulk_member_actions_are_admin_only(self):
+        self.add_book_and_members()
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE users SET role = 'librarian' WHERE user_id = 1")
+        response = self.post(
+            "/staff/bulk-actions/members",
+            data={"member_ids": ["1"], "action": "deactivate", "reason": "Account review"},
+        )
+        self.assertEqual(response.status_code, 403)

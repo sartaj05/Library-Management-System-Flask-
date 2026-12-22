@@ -39,6 +39,7 @@ from .routes.authorities import authority
 from .routes.backup import backup
 from .routes.tenants import tenants
 from .routes.tasks import tasks
+from .routes.bulk_actions import bulk_actions
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -68,7 +69,7 @@ def create_app(config=None):
     register_integration(application)
     for blueprint in (
         catalog, audit, branches, acquisitions, finance, circulation, imports,
-        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs, api_v1, branding, webhooks, alerts, authority, backup, tenants, tasks,
+        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs, api_v1, branding, webhooks, alerts, authority, backup, tenants, tasks, bulk_actions,
     ):
         application.register_blueprint(blueprint)
     @application.context_processor
