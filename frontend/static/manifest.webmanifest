@@ -1,0 +1,11 @@
+{
+  "name": "Library Management System",
+  "short_name": "Library",
+  "description": "Staff circulation and library operations workspace",
+  "start_url": "/index",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#10283f",
+  "icons": [{"src": "/static/favicon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any maskable"}]
+}

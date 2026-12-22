@@ -16,6 +16,10 @@ class ProjectStructureTest(unittest.TestCase):
             "DEPLOYMENT.md",
             "frontend/templates/institutions.html",
             "frontend/templates/member-deletion-requests.html",
+            "frontend/static/manifest.webmanifest",
+            "frontend/static/service-worker.js",
+            "frontend/static/offline.html",
+            "frontend/static/pwa.js",
         ):
             self.assertTrue((self.root / relative).is_file(), relative)
         self.assertFalse((self.root / "library_app").exists())

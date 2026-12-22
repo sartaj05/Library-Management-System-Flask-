@@ -1,6 +1,7 @@
 """Core pages and circulation API endpoints."""
 
 import sqlite3
+import json
 from contextlib import closing
 from datetime import date, timedelta
 from io import BytesIO
@@ -34,6 +35,52 @@ core = Blueprint("core", __name__)
 
 def get_db_connection():
     return connect_db(current_app.config["DATABASE"])
+
+
+@core.get("/manifest.webmanifest")
+def manifest():
+    return send_file(
+        current_app.static_folder + "/manifest.webmanifest",
+        mimetype="application/manifest+json",
+        max_age=3600,
+    )
+
+
+@core.get("/service-worker.js")
+def service_worker():
+    response = send_file(
+        current_app.static_folder + "/service-worker.js",
+        mimetype="application/javascript",
+        max_age=0,
+    )
+    response.headers["Service-Worker-Allowed"] = "/"
+    return response
+
+
+@core.get("/offline")
+def offline():
+    return send_file(current_app.static_folder + "/offline.html", mimetype="text/html", max_age=0)
+
+
+def _cached_circulation_response(conn, operation, client_request_id):
+    if not isinstance(client_request_id, str) or not 16 <= len(client_request_id) <= 128:
+        return None
+    row = conn.execute(
+        "SELECT response_json, status_code FROM offline_circulation_operations WHERE client_request_id = ? AND operation = ?",
+        (client_request_id, operation),
+    ).fetchone()
+    if row is None:
+        return None
+    return jsonify(json.loads(row["response_json"])), row["status_code"]
+
+
+def _record_circulation_response(conn, operation, client_request_id, payload, status_code):
+    if isinstance(client_request_id, str) and 16 <= len(client_request_id) <= 128:
+        conn.execute(
+            """INSERT OR IGNORE INTO offline_circulation_operations
+               (client_request_id, operation, response_json, status_code) VALUES (?, ?, ?, ?)""",
+            (client_request_id, operation, json.dumps(payload, separators=(",", ":")), status_code),
+        )
 
 
 @core.route("/index")
@@ -179,12 +226,16 @@ def remove_book(book_id):
 
 @core.post("/borrow")
 def borrow_book():
+    request_data = request.get_json(silent=True)
+    client_request_id = request_data.get("client_request_id") if isinstance(request_data, dict) else None
     try:
-        payload = parse_borrow_payload(request.get_json(silent=True), scanned_id)
+        payload = parse_borrow_payload(request_data, scanned_id)
     except ValidationError as exc:
         return jsonify(message=str(exc)), 400
 
     with closing(get_db_connection()) as conn, conn:
+        if cached := _cached_circulation_response(conn, "borrow", client_request_id):
+            return cached
         conn.execute("BEGIN IMMEDIATE")
         member_query = "SELECT * FROM members WHERE "
         if payload.institution_id:
@@ -208,17 +259,23 @@ def borrow_book():
         except CirculationError as exc:
             return jsonify(message=str(exc)), 409
         publish_event(conn, "loan.checked_out", {"borrow_id": result["borrow_id"], "member_id": member["member_id"], "book_id": copy["book_id"], "accession": result["accession"], "due_date": result["due_date"]})
-    return success("Book borrowed successfully.", 201, **result)
+        response_payload = {"message": "Book borrowed successfully.", **result}
+        _record_circulation_response(conn, "borrow", client_request_id, response_payload, 201)
+    return jsonify(response_payload), 201
 
 
 @core.post("/return")
 def return_book():
+    request_data = request.get_json(silent=True)
+    client_request_id = request_data.get("client_request_id") if isinstance(request_data, dict) else None
     try:
-        payload = parse_return_payload(request.get_json(silent=True), scanned_id)
+        payload = parse_return_payload(request_data, scanned_id)
     except ValidationError as exc:
         return jsonify(message=str(exc)), 400
 
     with closing(get_db_connection()) as conn, conn:
+        if cached := _cached_circulation_response(conn, "return", client_request_id):
+            return cached
         conn.execute("BEGIN IMMEDIATE")
         open_loan = "SELECT l.* FROM borrowing l WHERE l.return_date IS NULL AND l.voided_at IS NULL"
         if payload.copy_id is not None:
@@ -234,7 +291,9 @@ def return_book():
             return jsonify(message="Loan not found or already returned."), 404
         result = return_loan(conn, loan)
         publish_event(conn, "loan.returned", {"borrow_id": loan["borrow_id"], "member_id": loan["member_id"], "book_id": loan["book_id"], "return_date": result["return_date"], "late_fee": result["late_fee"]})
-    return success("Book returned successfully.", **result)
+        response_payload = {"message": "Book returned successfully.", **result}
+        _record_circulation_response(conn, "return", client_request_id, response_payload, 200)
+    return jsonify(response_payload), 200
 
 
 @core.get("/api/history")

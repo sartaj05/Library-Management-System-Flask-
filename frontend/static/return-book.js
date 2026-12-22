@@ -4,11 +4,12 @@ async function returnBook(event) {
     window.LibraryLoading?.start(form);
     const reference = document.getElementById('returnReference').value.trim();
     const mode = document.getElementById('returnMode').value;
+    let payload = { [mode]: reference };
     try {
         const response = await staffFetch('/return', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ [mode]: reference })
+            body: JSON.stringify(payload)
         });
         const body = await response.json();
         window.LibraryValidation?.summary(form, body.message || body.error || 'Return request complete.');
@@ -18,7 +19,12 @@ async function returnBook(event) {
             await loadFees();
         }
     } catch (error) {
-        window.LibraryValidation?.summary(form, 'Unable to return the book. Please try again.');
+        if (window.LibraryOffline && !navigator.onLine) {
+            payload = window.LibraryOffline.enqueue('/return', payload);
+            window.LibraryValidation?.summary(form, 'Offline: return saved and will sync when the connection returns.');
+        } else {
+            window.LibraryValidation?.summary(form, 'Unable to return the book. Please try again.');
+        }
     } finally {
         window.LibraryLoading?.stop(form);
     }

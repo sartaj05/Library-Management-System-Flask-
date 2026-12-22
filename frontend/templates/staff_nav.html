@@ -13,6 +13,7 @@
             <span class="staff-nav-brand-copy"><strong>{{ branding.name }}</strong><small>STAFF PORTAL</small></span>
         </a>
         <div class="staff-nav-actions">
+            <span class="pwa-status" data-pwa-status role="status" aria-live="polite">Online</span>
             <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark</span></button>
             <a class="staff-nav-catalog" href="{{ url_for('catalog.search') }}"><span aria-hidden="true">↗</span> Online catalog</a>
             <button class="staff-nav-toggle" type="button" aria-expanded="false" aria-controls="staff-nav-links" data-staff-nav-toggle>

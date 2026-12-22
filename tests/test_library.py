@@ -317,6 +317,29 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(member["active"], 0)
         self.assertIsNotNone(member["anonymized_at"])
 
+    def test_pwa_shell_and_idempotent_offline_circulation_replay(self):
+        manifest = self.client.get("/manifest.webmanifest")
+        self.assertEqual(manifest.status_code, 200)
+        self.assertEqual(manifest.json["display"], "standalone")
+        worker = self.client.get("/service-worker.js")
+        self.assertEqual(worker.status_code, 200)
+        self.assertEqual(worker.headers["Service-Worker-Allowed"], "/")
+        self.add_book_and_members()
+        request_id = "offline-checkout-request-001"
+        first = self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001", "client_request_id": request_id})
+        self.assertEqual(first.status_code, 201, first.text)
+        replay = self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001", "client_request_id": request_id})
+        self.assertEqual(replay.status_code, 201, replay.text)
+        self.assertEqual(replay.json["borrow_id"], first.json["borrow_id"])
+        with closing(connect_db(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM borrowing WHERE member_id = 1").fetchone()[0], 1)
+        return_id = "offline-return-request-001"
+        returned = self.post("/return", json={"borrow_id": first.json["borrow_id"], "client_request_id": return_id})
+        self.assertEqual(returned.status_code, 200, returned.text)
+        return_replay = self.post("/return", json={"borrow_id": first.json["borrow_id"], "client_request_id": return_id})
+        self.assertEqual(return_replay.status_code, 200, return_replay.text)
+        self.assertEqual(return_replay.json["return_date"], returned.json["return_date"])
+
     def test_school_ids_expiry_and_deactivation_preserve_loans(self):
         self.add_book_and_members()
         fields = {"name": "Student", "institution_id": "001A", "member_type": "student",

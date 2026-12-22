@@ -6,6 +6,7 @@ async function borrowBook(event) {
   const memberLookup = document.getElementById("memberLookup").value;
   const copyLookup = document.getElementById("copyLookup").value;
   const accession = document.getElementById("accession").value;
+  let payload = { [memberLookup]: memberId, [copyLookup]: accession };
 
   try {
       const response = await staffFetch('/borrow', {
@@ -13,7 +14,7 @@ async function borrowBook(event) {
           headers: {
               'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ [memberLookup]: memberId, [copyLookup]: accession })
+          body: JSON.stringify(payload)
       });
 
       if (response.ok) {
@@ -27,8 +28,13 @@ async function borrowBook(event) {
           window.LibraryValidation?.summary(form, (await response.json()).message || 'Unable to borrow this book.');
       }
   } catch (error) {
-      console.error("Error:", error);
-      window.LibraryValidation?.summary(form, "Unable to borrow this book. Please try again.");
+      if (window.LibraryOffline && !navigator.onLine) {
+          payload = window.LibraryOffline.enqueue('/borrow', payload);
+          window.LibraryValidation?.summary(form, "Offline: checkout saved and will sync when the connection returns.");
+      } else {
+          console.error("Error:", error);
+          window.LibraryValidation?.summary(form, "Unable to borrow this book. Please try again.");
+      }
   } finally {
       window.LibraryLoading?.stop(form);
   }
