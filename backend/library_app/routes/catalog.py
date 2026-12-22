@@ -206,9 +206,29 @@ def search():
             sql += " HAVING COUNT(CASE WHEN c.status = 'available' AND r.reservation_id IS NULL AND t.transfer_id IS NULL THEN 1 END) = 0"
         sql += f" ORDER BY {SORT_OPTIONS[sort]} LIMIT 26 OFFSET ?"
         books = conn.execute(sql, (*params, (page - 1) * CATALOG_PAGE_SIZE)).fetchall()
+        facet_subjects = conn.execute(
+            """SELECT b.subject, COUNT(DISTINCT b.book_id) AS count
+               FROM books b JOIN book_copies c USING (book_id)
+               WHERE c.status <> 'withdrawn' AND TRIM(b.subject) <> ''
+               GROUP BY b.subject ORDER BY count DESC, b.subject COLLATE NOCASE LIMIT 8"""
+        ).fetchall()
+        facet_branches = conn.execute(
+            """SELECT br.branch_id, br.name, COUNT(DISTINCT c.book_id) AS count
+               FROM branches br JOIN book_copies c USING (branch_id)
+               WHERE c.status <> 'withdrawn'
+               GROUP BY br.branch_id ORDER BY br.name COLLATE NOCASE"""
+        ).fetchall()
+        availability_counts = conn.execute(
+            """SELECT COUNT(DISTINCT b.book_id) AS total,
+                      COUNT(DISTINCT CASE WHEN c.status = 'available' AND t.transfer_id IS NULL THEN b.book_id END) AS available
+               FROM books b JOIN book_copies c USING (book_id)
+               LEFT JOIN copy_transfers t ON t.copy_id = c.copy_id AND t.state = 'in_transit'
+               WHERE c.status <> 'withdrawn'"""
+        ).fetchone()
     return render_template("public-catalog.html", books=books[:CATALOG_PAGE_SIZE], more=len(books) > CATALOG_PAGE_SIZE,
                            q=query, author=author, subject=subject, availability=availability, sort=sort, page=page,
-                           branches=locations, selected=selected)
+                           branches=locations, selected=selected, facet_subjects=facet_subjects,
+                           facet_branches=facet_branches, availability_counts=availability_counts)
 
 
 @catalog.post("/books/<int:book_id>/metadata")

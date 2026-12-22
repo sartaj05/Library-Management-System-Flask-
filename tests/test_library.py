@@ -554,6 +554,8 @@ class LibraryTest(unittest.TestCase):
             self.assertIn("Sample", page)
             self.assertIn("B-12", page)
             self.assertIn("2 available", page)
+            self.assertIn("Availability", page)
+            self.assertIn("Browse branches", page)
             self.assertNotIn("one@example.test", page)
         self.assertEqual(visitor.post("/books/1/metadata", data={"subject": "Changed"}).status_code, 401)
 
