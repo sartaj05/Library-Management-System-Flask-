@@ -10,6 +10,7 @@ from .errors import register_error_handlers
 from .observability.logging import register_request_logging
 from .observability.metrics import MetricsRegistry
 from .security_headers import register_security_headers
+from .security import RateLimitRegistry
 from .routes.core import core
 from .routes.acquisitions import acquisitions
 from .routes.audit import audit
@@ -55,6 +56,9 @@ def create_app(config=None):
     if config:
         application.config.from_mapping(config)
     application.extensions["library_metrics"] = MetricsRegistry()
+    application.extensions["api_rate_limiter"] = RateLimitRegistry(
+        application.config["API_RATE_LIMIT"], application.config["API_RATE_WINDOW_SECONDS"]
+    )
     register_request_logging(application)
     register_security_headers(application)
     register_error_handlers(application)

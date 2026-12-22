@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>API rate limits</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='system-health.css') }}">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
+        <div class="health-heading"><div><span class="health-kicker">Operations</span><h1>API rate limits</h1><p>Process-local sliding-window counters for versioned API credentials and rejected clients.</p></div><span class="health-overall health-ready">{{ limit }} requests / {{ window_seconds }}s</span></div>
+        <section class="health-grid" aria-label="Rate limit summary"><article class="health-card"><span>Allowed requests</span><strong class="health-value health-text-ok">{{ allowed }}</strong><small>Tracked active windows</small></article><article class="health-card"><span>Blocked requests</span><strong class="health-value {{ 'health-text-bad' if blocked else 'health-text-ok' }}">{{ blocked }}</strong><small>429 responses in tracked windows</small></article><article class="health-card"><span>Tracked clients</span><strong class="health-value health-text-ok">{{ buckets|length }}</strong><small>Key and IP buckets</small></article></section>
+        <section class="health-card health-checks-card" aria-labelledby="rate-limit-buckets-heading"><div class="health-card-heading"><div><span class="health-kicker">Live activity</span><h2 id="rate-limit-buckets-heading">Client buckets</h2></div><a class="btn btn-outline-primary" href="{{ url_for('ops.api_rate_limits', format='json') }}">Open JSON</a></div>{% if buckets %}<div class="table-responsive"><table class="table"><caption class="sr-only">API rate limit client buckets</caption><thead><tr><th scope="col">Client</th><th scope="col">Current window</th><th scope="col">Allowed total</th><th scope="col">Blocked total</th><th scope="col">Resets in</th></tr></thead><tbody>{% for bucket in buckets %}<tr><td data-label="Client"><code>{{ bucket.key }}</code></td><td data-label="Current window">{{ bucket.requests }} / {{ limit }}</td><td data-label="Allowed total">{{ bucket.allowed }}</td><td data-label="Blocked total">{{ bucket.blocked }}</td><td data-label="Resets in">{{ bucket.reset_in }}s</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state"><strong>No API traffic recorded</strong><span>Authenticated API traffic will appear here as integrations use the API.</span></div>{% endif %}</section>
+        <p class="mt-4 text-muted">These counters live in the current application process and reset when it restarts. Use a shared gateway limiter for multi-worker deployments.</p>
+    </main>
+</body>
+</html>

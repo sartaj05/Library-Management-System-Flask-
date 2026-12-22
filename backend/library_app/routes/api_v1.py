@@ -27,6 +27,12 @@ def api_key_required(scope):
                     raw_key = authorization[7:].strip()
             with closing(_connection()) as conn, conn:
                 principal, error = authenticate_api_key(conn, raw_key, scope)
+            rate_limiter = current_app.extensions["api_rate_limiter"]
+            rate_key = f"api-key:{principal['api_key_id']}" if principal else f"ip:{request.remote_addr or 'unknown'}"
+            if not rate_limiter.allow(rate_key):
+                response = jsonify(error="API rate limit exceeded. Try again later.")
+                response.headers["Retry-After"] = str(rate_limiter.retry_after(rate_key))
+                return response, 429
             if error:
                 status = 403 if error == "scope" else 401
                 response = jsonify(error="This API key does not have the required scope." if error == "scope" else "A valid API key is required.")

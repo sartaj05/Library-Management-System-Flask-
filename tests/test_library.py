@@ -1004,6 +1004,27 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(self.post(f"/staff/api-keys/{api_key['api_key_id']}/revoke").status_code, 302)
         self.assertEqual(self.client.get("/api/v1/books", headers={"X-API-Key": raw_key}).status_code, 401)
 
+    def test_api_rate_limit_dashboard_reports_and_blocks_bursts(self):
+        created = self.post("/staff/api-keys", data={
+            "name": "Dashboard test", "scopes": "catalog:read", "expires_days": "0",
+        })
+        raw_key = re.search(r"lm_live_[A-Za-z0-9_-]+", created.text)[0]
+        from backend.library_app.security import RateLimitRegistry
+        previous = app.extensions["api_rate_limiter"]
+        app.extensions["api_rate_limiter"] = RateLimitRegistry(limit=1, window_seconds=60)
+        self.addCleanup(app.extensions.__setitem__, "api_rate_limiter", previous)
+        headers = {"X-API-Key": raw_key}
+        self.assertEqual(self.client.get("/api/v1/books", headers=headers).status_code, 200)
+        limited = self.client.get("/api/v1/books", headers=headers)
+        self.assertEqual(limited.status_code, 429)
+        self.assertIn("Retry-After", limited.headers)
+        dashboard = self.client.get("/staff/api-rate-limits")
+        self.assertEqual(dashboard.status_code, 200, dashboard.text)
+        self.assertIn("api-key:1", dashboard.text)
+        self.assertIn("Blocked requests", dashboard.text)
+        payload = self.client.get("/staff/api-rate-limits?format=json").json
+        self.assertEqual(payload["blocked"], 1)
+
     def test_member_can_save_search_and_favorite_title(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

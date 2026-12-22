@@ -17,6 +17,8 @@ class BaseConfig:
     DEFAULT_LOCALE = os.environ.get("LIBRARY_LOCALE", "en")
     DEFAULT_TIMEZONE = os.environ.get("LIBRARY_TIMEZONE", "UTC")
     DOCUMENT_DIRECTORY = os.environ.get("LIBRARY_DOCUMENT_DIRECTORY", "")
+    API_RATE_LIMIT = int(os.environ.get("LIBRARY_API_RATE_LIMIT", "120"))
+    API_RATE_WINDOW_SECONDS = int(os.environ.get("LIBRARY_API_RATE_WINDOW_SECONDS", "60"))
     REDIS_URL = os.environ.get("LIBRARY_REDIS_URL", "")
     WEBAUTHN_RP_ID = os.environ.get("LIBRARY_WEBAUTHN_RP_ID", "localhost")
     WEBAUTHN_ORIGIN = os.environ.get("LIBRARY_WEBAUTHN_ORIGIN", "http://localhost:8000")

@@ -5,7 +5,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Blueprint, current_app, jsonify, make_response, render_template
+from flask import Blueprint, current_app, jsonify, make_response, render_template, request
 
 from ..database import MIGRATIONS, connect_db
 from ..repositories.library import schema_version
@@ -77,4 +77,21 @@ def system_health():
         migration_count=len(MIGRATIONS), db_check=db_check, queue=queue_status(),
         backup_count=len(backups), latest_backup=latest, backup_age_hours=age_hours,
     )
+
+
+@ops.get("/staff/api-rate-limits")
+@admin_required
+def api_rate_limits():
+    registry = current_app.extensions["api_rate_limiter"]
+    buckets = registry.snapshot()
+    payload = {
+        "limit": registry.limit,
+        "window_seconds": registry.window_seconds,
+        "buckets": buckets,
+        "allowed": sum(item["allowed"] for item in buckets),
+        "blocked": sum(item["blocked"] for item in buckets),
+    }
+    if request.args.get("format") == "json":
+        return jsonify(payload)
+    return render_template("api-rate-limits.html", **payload)
 
