@@ -748,6 +748,26 @@ details > p {
   font-size: 1.25rem;
 }
 
+.policy-document-list {
+  display: grid;
+  gap: .75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.policy-document-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  padding: .75rem 0;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.policy-document-list small {
+  color: var(--app-muted);
+}
+
 @media (max-width: 780px) {
   .campaign-form-grid,
   .escalation-form-grid { grid-template-columns: 1fr; gap: 0; }

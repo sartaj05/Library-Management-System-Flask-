@@ -1120,6 +1120,31 @@ class LibraryTest(unittest.TestCase):
             ).fetchone()
         self.assertEqual((event["digital_id"], event["member_id"]), (1, 1))
 
+    def test_policy_documents_are_uploaded_and_available_to_matching_members(self):
+        self.add_book_and_members()
+        page = self.client.get("/loan-policies")
+        self.assertEqual(page.status_code, 200)
+        uploaded = self.post("/loan-policies/general/attachments", data={
+            "label": "General borrowing policy", "document": (BytesIO(b"library policy"), "borrowing-policy.pdf"),
+        }, content_type="multipart/form-data")
+        self.assertEqual(uploaded.status_code, 302)
+        staff_page = self.client.get("/loan-policies")
+        self.assertIn("General borrowing policy", staff_page.text)
+        with closing(connect_db(self.database)) as conn:
+            document = conn.execute("SELECT document_id FROM policy_documents").fetchone()
+        download = self.client.get(f"/loan-policies/attachments/{document['document_id']}")
+        self.assertEqual(download.status_code, 200)
+        self.assertEqual(download.data, b"library policy")
+        download.close()
+        reader, _ = self.member_client(1)
+        member_page = reader.get("/member/policies")
+        self.assertEqual(member_page.status_code, 200)
+        self.assertIn("General borrowing policy", member_page.text)
+        member_download = reader.get(f"/member/policies/attachments/{document['document_id']}")
+        self.assertEqual(member_download.status_code, 200)
+        self.assertEqual(member_download.data, b"library policy")
+        member_download.close()
+
     def test_reports_filter_by_date_group_and_keep_excel_cells_literal(self):
         self.add_book_and_members()
         self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001"})

@@ -1111,10 +1111,30 @@ def add_digital_library(conn):
     conn.execute("CREATE INDEX ebook_access_recent ON ebook_access_events(digital_id, accessed_at DESC)")
 
 
+def add_policy_documents(conn):
+    """Track uploaded documents attached to member-type loan policies."""
+    conn.execute("""
+        CREATE TABLE policy_documents (
+            document_id INTEGER PRIMARY KEY,
+            member_type TEXT NOT NULL REFERENCES loan_policies(member_type) ON DELETE CASCADE,
+            label TEXT NOT NULL,
+            original_filename TEXT NOT NULL,
+            stored_filename TEXT NOT NULL UNIQUE,
+            mime_type TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 2097152),
+            sha256 TEXT NOT NULL,
+            uploaded_by INTEGER REFERENCES users(user_id),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
+        )
+    """)
+    conn.execute("CREATE INDEX policy_documents_member_type ON policy_documents(member_type, active, created_at DESC)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_member_password_resets, add_member_saved_searches, add_pickup_notification_details, add_member_localization, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records, add_institution_tenants, add_permission_templates, add_member_deletion_requests, add_offline_circulation_operations, add_notification_campaigns, add_overdue_escalation_rules, add_digital_library,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_member_password_resets, add_member_saved_searches, add_pickup_notification_details, add_member_localization, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records, add_institution_tenants, add_permission_templates, add_member_deletion_requests, add_offline_circulation_operations, add_notification_campaigns, add_overdue_escalation_rules, add_digital_library, add_policy_documents,
 )
 
 

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Library policies</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+</head>
+<body class="public-page portal-page">
+    <div class="public-shell">
+        <header class="public-header"><a class="public-brand" href="{{ url_for('portal.dashboard') }}"><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>MEMBER PORTAL</small></span></a><a href="{{ url_for('portal.dashboard') }}">My account</a></header>
+        <main class="container py-4" id="main-content" tabindex="-1">
+            <a href="{{ url_for('portal.dashboard') }}">← My library account</a>
+            <h1>Library policies</h1>
+            <p class="text-muted">Policies for your {{ g.member.member_type }} membership.</p>
+            {% if policy %}
+            <section class="portal-card" aria-labelledby="policy-summary-heading">
+                <h2 id="policy-summary-heading">Borrowing summary</h2>
+                <p>{{ policy.loan_days }} day loan period · {{ policy.loan_limit }} open loan{{ "s" if policy.loan_limit != 1 }} · {{ policy.renewal_limit }} renewal{{ "s" if policy.renewal_limit != 1 }}</p>
+            </section>
+            {% endif %}
+            <section class="portal-card" aria-labelledby="attachments-heading">
+                <h2 id="attachments-heading">Policy documents</h2>
+                {% if attachments %}<ul class="policy-document-list">{% for attachment in attachments %}<li><a href="{{ url_for('portal.member_policy_attachment', document_id=attachment.document_id) }}">{{ attachment.label }}</a><small>{{ attachment.original_filename }} · {{ (attachment.size_bytes / 1024)|round(1) }} KB</small></li>{% endfor %}</ul>{% else %}<p class="portal-empty">No policy documents have been attached yet.</p>{% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,8 +1,12 @@
+import hashlib
+import mimetypes
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime, timedelta
+from uuid import uuid4
 
-from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, g, redirect, render_template, request, send_file, url_for
+from werkzeug.utils import secure_filename
 
 from .audit import reason_from_form, staff_event
 from .branching import transfer_pending
@@ -11,6 +15,7 @@ from .finance import fines_enabled, payment_token
 from .members import eligibility_error
 from .reservations import refresh_title
 from .staff import admin_required, permission_required
+from ..services.documents import document_directory, document_path
 
 circulation = Blueprint("circulation", __name__)
 
@@ -191,7 +196,80 @@ def policies():
             else:
                 return redirect(url_for("circulation.policies"))
         rules = conn.execute("SELECT * FROM loan_policies ORDER BY member_type").fetchall()
-    return render_template("loan-policies.html", rules=rules, error=error), 400 if error else 200
+        attachments = conn.execute(
+            "SELECT * FROM policy_documents WHERE active = 1 ORDER BY member_type, created_at DESC, document_id DESC"
+        ).fetchall()
+    attachments_by_policy = {}
+    for attachment in attachments:
+        attachments_by_policy.setdefault(attachment["member_type"], []).append(attachment)
+    return render_template(
+        "loan-policies.html", rules=rules, error=error,
+        attachment_error=request.args.get("attachment_error", ""),
+        attachments_by_policy=attachments_by_policy,
+    ), 400 if error else 200
+
+
+ALLOWED_POLICY_EXTENSIONS = {".pdf", ".doc", ".docx", ".txt", ".md", ".png", ".jpg", ".jpeg"}
+MAX_POLICY_DOCUMENT_SIZE = 2 * 1024 * 1024
+
+
+@circulation.post("/loan-policies/<member_type>/attachments")
+@admin_required
+def attach_policy_document(member_type):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        policy_exists = conn.execute(
+            "SELECT 1 FROM loan_policies WHERE member_type = ?", (member_type,)
+        ).fetchone()
+    if not policy_exists:
+        abort(404)
+    upload = request.files.get("document")
+    if upload is None or not upload.filename:
+        return redirect(url_for("circulation.policies", attachment_error="Choose a document to upload."))
+    original_filename = upload.filename.strip()
+    safe_name = secure_filename(original_filename)
+    suffix = "." + safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
+    if not safe_name or suffix not in ALLOWED_POLICY_EXTENSIONS:
+        return redirect(url_for("circulation.policies", attachment_error="Upload a PDF, document, text, or image file."))
+    content = upload.read(MAX_POLICY_DOCUMENT_SIZE + 1)
+    if not content or len(content) > MAX_POLICY_DOCUMENT_SIZE:
+        return redirect(url_for("circulation.policies", attachment_error="Attachments must be between 1 byte and 2 MB."))
+    stored_filename = f"{uuid4().hex}{suffix}"
+    target = document_directory(current_app.config) / stored_filename
+    target.write_bytes(content)
+    try:
+        with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+            conn.execute(
+                """INSERT INTO policy_documents
+                   (member_type, label, original_filename, stored_filename, mime_type, size_bytes, sha256, uploaded_by)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    member_type,
+                    request.form.get("label", "").strip()[:120] or original_filename[:120],
+                    original_filename[:255], stored_filename,
+                    upload.mimetype or mimetypes.guess_type(original_filename)[0] or "application/octet-stream",
+                    len(content), hashlib.sha256(content).hexdigest(), g.staff["user_id"],
+                ),
+            )
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    return redirect(url_for("circulation.policies"))
+
+
+@circulation.get("/loan-policies/attachments/<int:document_id>")
+def policy_attachment(document_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        attachment = conn.execute(
+            "SELECT * FROM policy_documents WHERE document_id = ? AND active = 1", (document_id,)
+        ).fetchone()
+    if attachment is None:
+        abort(404)
+    try:
+        path = document_path(current_app.config, attachment["stored_filename"])
+    except FileNotFoundError:
+        abort(404)
+    return send_file(path, mimetype=attachment["mime_type"], as_attachment=True,
+                     download_name=attachment["original_filename"])
 
 
 

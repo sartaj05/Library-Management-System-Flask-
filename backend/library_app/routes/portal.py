@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 
-from flask import Blueprint, abort, current_app, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, g, redirect, render_template, request, send_file, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .branching import owning_branch
@@ -17,6 +17,7 @@ from .reservations import refresh_title, refresh_waitlists
 from ..i18n import SUPPORTED_LOCALES
 from ..services.email_verification import create_member_email_token, verify_member_email
 from ..services.calendar import reservation_calendar
+from ..services.documents import document_path
 from ..services.mailer import send_email
 from ..services.member_notifications import sync_member_notifications
 from ..services.payments import PaymentProviderError, StripeCheckoutProvider
@@ -226,6 +227,37 @@ def dashboard():
                            open_loan_count=open_loan_count, loan_limit=loan_limit,
                            remaining_loan_slots=max(0, loan_limit - open_loan_count),
                            renewal_limit=renewal_limit)
+
+
+@portal.get("/member/policies")
+def member_policies():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        policy = conn.execute(
+            "SELECT * FROM loan_policies WHERE member_type = ?", (g.member["member_type"],)
+        ).fetchone()
+        attachments = conn.execute(
+            "SELECT * FROM policy_documents WHERE member_type = ? AND active = 1 ORDER BY created_at DESC, document_id DESC",
+            (g.member["member_type"],),
+        ).fetchall()
+    return render_template("member-policies.html", policy=policy, attachments=attachments)
+
+
+@portal.get("/member/policies/attachments/<int:document_id>")
+def member_policy_attachment(document_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        attachment = conn.execute(
+            """SELECT * FROM policy_documents
+               WHERE document_id = ? AND member_type = ? AND active = 1""",
+            (document_id, g.member["member_type"]),
+        ).fetchone()
+    if attachment is None:
+        abort(404)
+    try:
+        path = document_path(current_app.config, attachment["stored_filename"])
+    except FileNotFoundError:
+        abort(404)
+    return send_file(path, mimetype=attachment["mime_type"], as_attachment=True,
+                     download_name=attachment["original_filename"])
 
 
 @portal.route("/member/self-checkout/<int:book_id>", methods=("GET", "POST"))

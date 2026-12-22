@@ -13,6 +13,7 @@
         <h1>Loan rules</h1>
         <p>Changes apply to new checkouts. Set the daily fine to zero to disable it.</p>
         {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+        {% if attachment_error %}<p class="alert alert-danger" role="alert">{{ attachment_error }}</p>{% endif %}
         {% for rule in rules %}
         <section class="card card-body mb-3">
             <h2 class="h5">{{ rule.member_type | capitalize }}</h2>
@@ -31,6 +32,16 @@
                 </div>
                 <button class="btn btn-primary">Save {{ rule.member_type }} rules</button>
             </form>
+            <div class="policy-attachments mt-3">
+                <h3 class="h6">Policy attachments</h3>
+                <form method="post" action="{{ url_for('circulation.attach_policy_document', member_type=rule.member_type) }}" enctype="multipart/form-data" class="form-row align-items-end">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label class="col-sm">Label<input class="form-control" name="label" maxlength="120" placeholder="Borrowing policy PDF"></label>
+                    <label class="col-sm">Document<input class="form-control" type="file" name="document" accept=".pdf,.doc,.docx,.txt,.md,.png,.jpg,.jpeg" required></label>
+                    <div class="col-auto mb-2"><button class="btn btn-outline-secondary">Attach document</button></div>
+                </form>
+                {% if attachments_by_policy.get(rule.member_type) %}<ul>{% for attachment in attachments_by_policy[rule.member_type] %}<li><a href="{{ url_for('circulation.policy_attachment', document_id=attachment.document_id) }}">{{ attachment.label }}</a> <small class="text-muted">{{ attachment.original_filename }} · {{ (attachment.size_bytes / 1024)|round(1) }} KB</small></li>{% endfor %}</ul>{% else %}<p class="text-muted">No attachments for this member type.</p>{% endif %}
+            </div>
         </section>
         {% endfor %}
     </main>
