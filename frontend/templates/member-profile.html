@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ g.locale|default('en') }}">
 <head>
     <script src="{{ url_for('static', filename='theme.js') }}"></script>
     <script src="{{ url_for('static', filename='validation.js') }}" defer></script>
@@ -7,30 +7,78 @@
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>My profile</title>
+    <meta name="theme-color" content="#10283f">
+    <title>My profile · {{ branding.name }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
 </head>
-<body>
-    <main class="container py-4">
-        <a href="{{ url_for('portal.dashboard') }}">My library account</a>
-        <h1>My profile</h1>
-        <p class="text-muted">Update your contact and academic details. Your library ID, member type, and membership expiry are managed by library staff.</p>
-        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
-        {% if message %}<p class="alert alert-success" role="status">{{ message }}{% if verification_url %} <a href="{{ verification_url }}">Verify now (test link)</a>{% endif %}</p>{% endif %}
-        <form method="post" class="col-lg-8 px-0">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <div class="form-row">
-                <label class="form-group col-md-6">Name <input class="form-control" name="name" value="{{ values['name'] or '' }}" maxlength="120" required></label>
-                <label class="form-group col-md-6">Phone (international format) <input class="form-control" name="phone" value="{{ values['phone'] or '' }}" maxlength="32" placeholder="+919876543210"></label>
-                <label class="form-group col-md-6">Email <input class="form-control" name="email" type="email" value="{{ values['email'] or '' }}" maxlength="254">{% if values['email'] %}<small class="form-text {{ 'text-success' if email_verified_at else 'text-warning' }}">{{ 'Verified' if email_verified_at else 'Verification required' }}</small>{% endif %}</label>
-                <label class="form-group col-md-6">School or membership ID <input class="form-control" name="institution_id" value="{{ values['institution_id'] or '' }}" maxlength="64"></label>
-                <label class="form-group col-md-6">Class <input class="form-control" name="class_name" value="{{ values['class_name'] or '' }}" maxlength="80"></label>
-                <label class="form-group col-md-6">Section <input class="form-control" name="section" value="{{ values['section'] or '' }}" maxlength="80"></label>
-                <label class="form-group col-md-6">Department <input class="form-control" name="department" value="{{ values['department'] or '' }}" maxlength="80"></label>
+<body class="public-page portal-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    <div class="public-shell">
+        <header class="public-header">
+            <a class="public-brand" href="{{ url_for('portal.dashboard') }}"><span class="public-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4.75A2.75 2.75 0 0 1 7.75 2H19v17.25A2.75 2.75 0 0 0 16.25 16.5H5V4.75Z"></path><path d="M5 16.5h11.25A2.75 2.75 0 0 1 19 19.25V21H7.75A2.75 2.75 0 0 1 5 18.25V16.5Z"></path><path d="M8.5 6.5h7M8.5 9.5h7"></path></svg></span><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>MEMBER PORTAL</small></span></a>
+            <div class="portal-header-actions"><a href="{{ url_for('catalog.search') }}">Online catalog <span aria-hidden="true">â†—</span></a><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"><span data-theme-icon aria-hidden="true">â˜¾</span><span data-theme-label>Dark</span></button><form method="post" action="{{ url_for('portal.sign_out') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-signout" type="submit">Sign out</button></form></div>
+        </header>
+
+        <main class="portal-main" id="main-content" tabindex="-1">
+            <section class="profile-hero">
+                <div class="profile-avatar" aria-hidden="true">{{ (values['name'] or 'M')[:1]|upper }}</div>
+                <div class="profile-hero-copy">
+                    <span class="portal-eyebrow"><i aria-hidden="true"></i> Account settings</span>
+                    <h1>My profile</h1>
+                    <p>Keep your contact details current so the library can reach you about loans and reservations.</p>
+                </div>
+                <div class="profile-member-status"><span>Membership</span><strong>{{ values['member_type']|capitalize }}</strong><small>Member #{{ g.member['member_id'] }}</small></div>
+            </section>
+
+            <nav class="portal-tabs" aria-label="Member account navigation">
+                <a href="{{ url_for('portal.dashboard') }}">Overview</a>
+                <a href="{{ url_for('portal.reservations') }}">My reservations</a>
+                <a class="is-active" href="{{ url_for('portal.profile') }}" aria-current="page">My profile</a>
+                <a href="{{ url_for('portal.notification_preferences') }}">Email preferences</a>
+            </nav>
+
+            {% if error %}<p class="alert alert-danger" role="alert" tabindex="-1">{{ error }}</p>{% endif %}
+            {% if message %}<p class="alert alert-success" role="status">{{ message }}{% if verification_url %} <a href="{{ verification_url }}">Verify now (test link)</a>{% endif %}</p>{% endif %}
+
+            <div class="profile-layout">
+                <aside class="profile-summary" aria-label="Membership summary">
+                    <span class="portal-section-label">Membership summary</span>
+                    <h2>{{ values['name'] or 'Library member' }}</h2>
+                    <dl>
+                        <div><dt>Member type</dt><dd>{{ values['member_type']|capitalize }}</dd></div>
+                        <div><dt>Membership expires</dt><dd>{{ values['expires_on'] or 'No expiry set' }}</dd></div>
+                        <div><dt>Email status</dt><dd>{{ 'Verified' if email_verified_at else 'Needs verification' if values['email'] else 'Not provided' }}</dd></div>
+                    </dl>
+                    <p>Some membership details are managed by library staff and cannot be edited here.</p>
+                </aside>
+
+                <section class="portal-card profile-form-card" aria-labelledby="profile-details-heading">
+                    <div class="portal-card-heading"><div><span class="portal-section-label">Personal details</span><h2 id="profile-details-heading">Update your information</h2></div><span class="profile-required-note"><span aria-hidden="true">*</span> Required</span></div>
+                    <form method="post" data-validate class="profile-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="profile-form-section">
+                            <h3>Contact information</h3>
+                            <div class="form-row">
+                                <label class="form-group col-md-6">Full name <span aria-hidden="true">*</span><input class="form-control" name="name" value="{{ values['name'] or '' }}" maxlength="120" autocomplete="name" required></label>
+                                <label class="form-group col-md-6">Email address <input class="form-control" name="email" type="email" value="{{ values['email'] or '' }}" maxlength="254" autocomplete="email" aria-describedby="email-help">{% if values['email'] %}<small id="email-help" class="form-text {{ 'text-success' if email_verified_at else 'text-warning' }}">{{ 'Verified email' if email_verified_at else 'Changing this address requires verification' }}</small>{% else %}<small id="email-help" class="form-text">Used for due-date and reservation updates.</small>{% endif %}</label>
+                                <label class="form-group col-md-6">Phone number <input class="form-control" name="phone" value="{{ values['phone'] or '' }}" maxlength="32" placeholder="+919876543210" autocomplete="tel"></label>
+                                <label class="form-group col-md-6">School or membership ID <input class="form-control" name="institution_id" value="{{ values['institution_id'] or '' }}" maxlength="64" autocomplete="organization-title"></label>
+                            </div>
+                        </div>
+                        <div class="profile-form-section">
+                            <h3>Academic details</h3>
+                            <div class="form-row">
+                                <label class="form-group col-md-6">Class <input class="form-control" name="class_name" value="{{ values['class_name'] or '' }}" maxlength="80"></label>
+                                <label class="form-group col-md-6">Section <input class="form-control" name="section" value="{{ values['section'] or '' }}" maxlength="80"></label>
+                                <label class="form-group col-md-6">Department <input class="form-control" name="department" value="{{ values['department'] or '' }}" maxlength="80"></label>
+                            </div>
+                        </div>
+                        <div class="profile-form-actions"><button class="btn btn-primary" type="submit">Save profile</button><a class="btn btn-outline-secondary" href="{{ url_for('portal.dashboard') }}">Cancel</a></div>
+                    </form>
+                </section>
             </div>
-            <button class="btn btn-primary">Save profile</button>
-        </form>
-    </main>
+        </main>
+        <footer class="public-footer"><span>Â© {{ branding.name }}</span><span>Your library, wherever you are.</span></footer>
+    </div>
 </body>
 </html>
