@@ -981,6 +981,29 @@ class LibraryTest(unittest.TestCase):
             data={"csrf_token": reader_csrf},
         ).status_code, 302)
 
+    def test_api_keys_secure_versioned_read_endpoints_and_can_be_revoked(self):
+        self.assertEqual(self.client.get("/staff/api-keys").status_code, 200)
+        created = self.post("/staff/api-keys", data={
+            "name": "Reporting integration", "expires_days": "90",
+            "scopes": ["catalog:read", "stats:read"],
+        })
+        self.assertEqual(created.status_code, 200, created.text)
+        raw_key = re.search(r"lm_live_[A-Za-z0-9_-]+", created.text)[0]
+        with closing(connect_db(self.database)) as conn:
+            api_key = conn.execute("SELECT api_key_id, key_hash, scopes FROM api_keys").fetchone()
+            self.assertNotEqual(api_key["key_hash"], raw_key)
+            self.assertEqual(api_key["scopes"], "catalog:read,stats:read")
+        self.assertEqual(self.client.get("/api/v1/catalog").status_code, 200)
+        self.assertEqual(self.client.get("/api/v1/books").status_code, 401)
+        books = self.client.get("/api/v1/books", headers={"Authorization": f"Bearer {raw_key}"})
+        self.assertEqual(books.status_code, 200, books.text)
+        self.assertEqual(self.client.get("/api/v1/stats", headers={"X-API-Key": raw_key}).status_code, 200)
+        self.assertEqual(self.client.get("/api/v1/members", headers={"X-API-Key": raw_key}).status_code, 403)
+        openapi = self.client.get("/openapi.json").json
+        self.assertEqual(openapi["paths"]["/api/v1/books"]["get"]["security"], [{"ApiKeyBearer": []}])
+        self.assertEqual(self.post(f"/staff/api-keys/{api_key['api_key_id']}/revoke").status_code, 302)
+        self.assertEqual(self.client.get("/api/v1/books", headers={"X-API-Key": raw_key}).status_code, 401)
+
     def test_member_can_save_search_and_favorite_title(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

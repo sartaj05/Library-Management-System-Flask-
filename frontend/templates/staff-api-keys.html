@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>API keys</title>
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('staff.preferences') }}">Staff preferences</a>
+        <h1>API keys</h1>
+        <p class="text-muted">Create read-only integration credentials for the versioned library API. Secrets are hashed and shown only once.</p>
+        {% if created_key %}<div class="alert alert-warning" role="alert"><strong>Copy this API key now.</strong> It will not be shown again.<br><code>{{ created_key }}</code></div>{% endif %}
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+        <section class="card card-body mb-4" aria-labelledby="create-api-key-heading">
+            <h2 id="create-api-key-heading">Create an API key</h2>
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-row">
+                    <label class="form-group col">Key name <input class="form-control" name="name" maxlength="80" placeholder="Reporting integration" required></label>
+                    <label class="form-group col">Expires after
+                        <select class="form-control" name="expires_days"><option value="0">Never</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option></select>
+                    </label>
+                </div>
+                <fieldset class="form-group"><legend>Scopes</legend><div class="form-row">{% for scope, label in api_scopes.items() %}<label class="custom-control custom-checkbox col"><input class="custom-control-input" type="checkbox" name="scopes" value="{{ scope }}" checked><span class="custom-control-label">{{ label }} <small class="text-muted">({{ scope }})</small></span></label>{% endfor %}</div></fieldset>
+                <button class="btn btn-primary" type="submit">Create API key</button>
+            </form>
+        </section>
+        <section class="card card-body" aria-labelledby="existing-api-keys-heading">
+            <h2 id="existing-api-keys-heading">Your API keys</h2>
+            {% if api_keys %}<div class="table-responsive"><table class="table"><caption class="sr-only">API keys owned by you</caption><thead><tr><th scope="col">Name</th><th scope="col">Prefix</th><th scope="col">Scopes</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col">Expiry</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody>{% for item in api_keys %}<tr><td data-label="Name"><strong>{{ item.name }}</strong></td><td data-label="Prefix"><code>{{ item.key_prefix }}…</code></td><td data-label="Scopes">{{ item.scopes.replace(',', ', ') }}</td><td data-label="Created">{{ item.created_at }} UTC</td><td data-label="Last used">{{ item.last_used_at or "Never" }}</td><td data-label="Expiry">{{ item.expires_at or "Never" }}</td><td data-label="Status">{% if item.revoked_at %}Revoked{% elif item.expires_at and item.expires_at < now_iso %}Expired{% else %}Active{% endif %}</td><td data-label="Action">{% if not item.revoked_at %}<form method="post" action="{{ url_for('staff.revoke_api_key', api_key_id=item.api_key_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger" type="submit">Revoke</button></form>{% else %}<span class="text-muted">—</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state"><strong>No API keys yet</strong><span>Create one when an external reporting or catalog integration needs access.</span></div>{% endif %}
+        </section>
+        <p class="mt-4">Read the <a href="{{ url_for('docs.swagger_ui') }}">API documentation</a> for endpoint and scope details.</p>
+    </main>
+</body>
+</html>

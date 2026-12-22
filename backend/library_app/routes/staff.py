@@ -16,6 +16,7 @@ from ..database import connect_db, create_tables
 from ..i18n import SUPPORTED_LOCALES, SUPPORTED_TIMEZONES, local_datetime, translate
 from ..security import LoginRateLimiter
 from ..security_mfa import new_secret, provisioning_uri, verify_totp
+from ..services.api_keys import API_SCOPES, create_api_key
 from ..services.mailer import send_email
 from ..services.login_alerts import record_suspicious_login
 from ..services.sessions import issue_session, revoke_session, session_hash, validate_session
@@ -25,7 +26,7 @@ ROLES = ("admin", "librarian")
 PERMISSIONS = ("circulation", "inventory", "finance", "reports")
 DEFAULT_PERMISSIONS = {"admin": set(PERMISSIONS), "librarian": {"circulation", "inventory"}}
 ADMIN_ENDPOINTS = {"remove_book"}
-PUBLIC_ENDPOINTS = {"static", "core.health", "core.manifest", "core.service_worker", "core.offline", "catalog.search", "api_v1.catalog", "portal.sign_in", "portal.verify_email", "portal.request_password_reset", "portal.complete_password_reset", "portal.stripe_webhook", "staff.login", "staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "staff.passkey_auth_options", "staff.passkey_auth_verify", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics", "ops.queuez", "ops.preflight", "docs.openapi_json", "docs.swagger_ui"}
+PUBLIC_ENDPOINTS = {"static", "core.health", "core.manifest", "core.service_worker", "core.offline", "catalog.search", "api_v1.catalog", "api_v1.books", "api_v1.members", "api_v1.history", "api_v1.stats", "portal.sign_in", "portal.verify_email", "portal.request_password_reset", "portal.complete_password_reset", "portal.stripe_webhook", "staff.login", "staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "staff.passkey_auth_options", "staff.passkey_auth_verify", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics", "ops.queuez", "ops.preflight", "docs.openapi_json", "docs.swagger_ui"}
 CSRF_EXEMPT_ENDPOINTS = {"staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "staff.passkey_auth_options", "staff.passkey_auth_verify", "portal.stripe_webhook"}
 
 
@@ -637,6 +638,41 @@ def revoke_other_sessions():
             (g.staff["user_id"], current),
         )
     return redirect(url_for("staff.sessions"))
+
+
+@staff.route("/staff/api-keys", methods=("GET", "POST"))
+def api_keys():
+    created_key = None
+    error = None
+    if request.method == "POST":
+        try:
+            with closing(staff_db()) as conn, conn:
+                created_key, _ = create_api_key(
+                    conn, g.staff["user_id"], request.form.get("name", ""),
+                    request.form.getlist("scopes"), request.form.get("expires_days", 0),
+                )
+        except ValueError as exc:
+            error = str(exc)
+    with closing(staff_db()) as conn:
+        records = conn.execute(
+            """SELECT api_key_id, name, key_prefix, scopes, created_at, last_used_at, expires_at, revoked_at
+               FROM api_keys WHERE staff_id = ? ORDER BY revoked_at IS NULL DESC, created_at DESC""",
+            (g.staff["user_id"],),
+        ).fetchall()
+    return render_template("staff-api-keys.html", api_keys=records, api_scopes=API_SCOPES,
+                           created_key=created_key, error=error, now_iso=_utc_now().isoformat())
+
+
+@staff.post("/staff/api-keys/<int:api_key_id>/revoke")
+def revoke_api_key(api_key_id):
+    with closing(staff_db()) as conn, conn:
+        changed = conn.execute(
+            "UPDATE api_keys SET revoked_at = CURRENT_TIMESTAMP WHERE api_key_id = ? AND staff_id = ? AND revoked_at IS NULL",
+            (api_key_id, g.staff["user_id"]),
+        )
+        if not changed.rowcount:
+            abort(404)
+    return redirect(url_for("staff.api_keys"))
 
 
 @staff.get("/staff/login-alerts")

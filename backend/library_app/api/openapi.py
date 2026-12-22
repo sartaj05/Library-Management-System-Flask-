@@ -24,6 +24,8 @@ def build_openapi(app):
                 "summary": rule.endpoint.replace(".", " ").replace("_", " ").title(),
                 "responses": {"200": {"description": "Successful response"}, "400": {"description": "Invalid request"}, "401": {"description": "Authentication required"}},
             }
+            if rule.endpoint in {"api_v1.books", "api_v1.members", "api_v1.history", "api_v1.stats"}:
+                item[method.lower()]["security"] = [{"ApiKeyBearer": []}]
             parameters = []
             for name in rule.arguments:
                 parameters.append({"name": name, "in": "path", "required": True, "schema": {"type": "string"}})
@@ -37,6 +39,15 @@ def build_openapi(app):
             "description": "HTTP routes for the institutional library management system.",
         },
         "servers": [{"url": "/"}],
+        "components": {
+            "securitySchemes": {
+                "ApiKeyBearer": {
+                    "type": "http",
+                    "scheme": "bearer",
+                    "description": "Use a staff API key created from Staff preferences → API keys.",
+                }
+            }
+        },
         "paths": paths,
     }
 
