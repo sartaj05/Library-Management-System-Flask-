@@ -5,7 +5,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='print.css') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Barcode labels</title>
+    <title>QR and barcode labels</title>
     <style>
         body { font: 14px system-ui, sans-serif; margin: 1rem; }
         .labels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -18,7 +18,7 @@
 <body>
     <header class="screen">
         <a href="{{ url_for('core.index') }}">Dashboard</a>
-        <h1>Barcode labels</h1>
+        <h1>QR and barcode labels</h1>
         <a href="{{ url_for('labels.print_labels', kind='copy') }}">Inventory labels</a>
         <a href="{{ url_for('labels.print_labels', kind='member') }}">Member cards</a>
         <button type="button" onclick="window.print()">Print this page</button>
@@ -29,6 +29,7 @@
         {% for record in records %}
         <article>
             <p><strong>{{ record.name }}</strong></p>
+            <img src="{{ url_for('labels.qr_code', kind=kind, item_id=record.id) }}" alt="QR code {{ label_code(kind, record.id) }}">
             <img src="{{ url_for('labels.barcode', kind=kind, item_id=record.id) }}" alt="Barcode {{ label_code(kind, record.id) }}">
             <p>{{ label_code(kind, record.id) }} ? {{ record.reference }}</p>
         </article>

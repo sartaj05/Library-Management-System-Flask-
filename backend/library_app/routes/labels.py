@@ -2,7 +2,10 @@ import re
 from contextlib import closing
 
 from flask import Blueprint, Response, abort, current_app, render_template, request
+from reportlab.graphics import renderSVG
 from reportlab.graphics.barcode import createBarcodeDrawing
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 
 from ..database import connect_db
 
@@ -56,3 +59,15 @@ def barcode(kind, item_id):
         abort(404)
     drawing = createBarcodeDrawing("Code128", value=label_code(kind, item_id), barWidth=0.8, barHeight=28)
     return Response(drawing.asString("svg"), mimetype="image/svg+xml")
+
+
+@labels.get("/labels/<kind>/<int:item_id>.qr.svg")
+def qr_code(kind, item_id):
+    if kind not in PREFIXES or not 0 < item_id < 10**18:
+        abort(404)
+    drawing = Drawing(96, 96)
+    qr = QrCodeWidget(label_code(kind, item_id))
+    qr.barWidth = 88
+    qr.barHeight = 88
+    drawing.add(qr)
+    return Response(renderSVG.drawToString(drawing), mimetype="image/svg+xml")
