@@ -1049,6 +1049,35 @@ class LibraryTest(unittest.TestCase):
             ("activity", 1), ("attention", 1), ("summary", 0), ("quick_actions", 0)
         ])
 
+    def test_data_retention_controls_preview_and_apply_anonymization(self):
+        self.add_book_and_members()
+        self.assertEqual(self.post("/members/1/archive").status_code, 302)
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE members SET deactivated_at = datetime('now', '-31 days') WHERE member_id = 1")
+        saved = self.post("/members/privacy/retention", data={
+            "action": "save", "member_inactive_days": "30", "frequency": "manual", "enabled": "on",
+        })
+        self.assertEqual(saved.status_code, 200, saved.text)
+        controls = self.client.get("/members/privacy/retention")
+        self.assertEqual(controls.status_code, 200, controls.text)
+        self.assertIn("1 record(s) currently match", controls.text)
+        preview = self.post("/members/privacy/retention", data={"action": "preview"})
+        self.assertEqual(preview.status_code, 200, preview.text)
+        with closing(connect_db(self.database)) as conn:
+            run = conn.execute("SELECT mode, candidate_count FROM retention_runs ORDER BY run_id DESC LIMIT 1").fetchone()
+        self.assertEqual((run["mode"], run["candidate_count"]), ("preview", 1))
+        applied = self.post("/members/privacy/retention", data={
+            "action": "apply", "confirmation": "APPLY RETENTION",
+        })
+        self.assertEqual(applied.status_code, 200, applied.text)
+        self.assertIn("Retention applied: 1 member(s) anonymized", applied.text)
+        with closing(connect_db(self.database)) as conn:
+            member = conn.execute("SELECT active, anonymized_at FROM members WHERE member_id = 1").fetchone()
+            run = conn.execute("SELECT mode, anonymized_count FROM retention_runs ORDER BY run_id DESC LIMIT 1").fetchone()
+        self.assertEqual(member["active"], 0)
+        self.assertIsNotNone(member["anonymized_at"])
+        self.assertEqual((run["mode"], run["anonymized_count"]), ("apply", 1))
+
     def test_member_can_save_search_and_favorite_title(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

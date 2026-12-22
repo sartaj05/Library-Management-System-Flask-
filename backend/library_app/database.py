@@ -1209,10 +1209,40 @@ def add_dashboard_widgets(conn):
     conn.execute("CREATE INDEX dashboard_widgets_order ON staff_dashboard_widgets(staff_id, visible, position)")
 
 
+def add_retention_controls(conn):
+    """Persist member retention policy settings and execution history."""
+    conn.execute("""
+        CREATE TABLE retention_policies (
+            policy_id INTEGER PRIMARY KEY CHECK (policy_id = 1),
+            member_inactive_days INTEGER NOT NULL DEFAULT 1095 CHECK (member_inactive_days BETWEEN 1 AND 3650),
+            enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+            frequency TEXT NOT NULL DEFAULT 'manual' CHECK (frequency IN ('manual', 'daily', 'weekly')),
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_by INTEGER REFERENCES users(user_id),
+            last_run_at TEXT
+        )
+    """)
+    conn.execute("INSERT INTO retention_policies (policy_id) VALUES (1) ON CONFLICT(policy_id) DO NOTHING")
+    conn.execute("""
+        CREATE TABLE retention_runs (
+            run_id INTEGER PRIMARY KEY,
+            policy_id INTEGER NOT NULL REFERENCES retention_policies(policy_id),
+            mode TEXT NOT NULL CHECK (mode IN ('preview', 'apply')),
+            retention_days INTEGER NOT NULL,
+            candidate_count INTEGER NOT NULL DEFAULT 0,
+            anonymized_count INTEGER NOT NULL DEFAULT 0,
+            started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            completed_at TEXT,
+            actor_id INTEGER REFERENCES users(user_id)
+        )
+    """)
+    conn.execute("CREATE INDEX retention_runs_recent ON retention_runs(started_at DESC)")
+
+
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_member_password_resets, add_member_saved_searches, add_pickup_notification_details, add_member_localization, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records, add_institution_tenants, add_permission_templates, add_member_deletion_requests, add_offline_circulation_operations, add_notification_campaigns, add_overdue_escalation_rules, add_digital_library, add_policy_documents, add_auth_sessions, add_suspicious_login_alerts, add_api_keys, add_dashboard_widgets,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_member_password_resets, add_member_saved_searches, add_pickup_notification_details, add_member_localization, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records, add_institution_tenants, add_permission_templates, add_member_deletion_requests, add_offline_circulation_operations, add_notification_campaigns, add_overdue_escalation_rules, add_digital_library, add_policy_documents, add_auth_sessions, add_suspicious_login_alerts, add_api_keys, add_dashboard_widgets, add_retention_controls,
 )
 
 

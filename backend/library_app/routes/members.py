@@ -10,7 +10,8 @@ from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_te
 from werkzeug.security import generate_password_hash
 
 from ..database import connect_db
-from ..services.privacy import anonymize_inactive_members, anonymize_member
+from ..services.privacy import anonymize_member
+from ..services.retention import apply_retention as run_retention, candidate_ids, get_policy, preview_retention
 from .staff import admin_required
 
 members = Blueprint("member_profiles", __name__)
@@ -247,10 +248,61 @@ def anonymize_member_route(member_id):
 @members.post("/members/privacy/apply-retention")
 @admin_required
 def apply_retention():
-    count = anonymize_inactive_members(
-        current_app.config["DATABASE"], current_app.config["MEMBER_RETENTION_DAYS"], g.staff["user_id"]
-    )
-    return jsonify(message="Member retention policy applied.", anonymized=count)
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        policy = get_policy(conn)
+        result = run_retention(conn, policy["member_inactive_days"], g.staff["user_id"])
+    return jsonify(message="Member retention policy applied.", anonymized=result["anonymized_count"])
+
+
+@members.route("/members/privacy/retention", methods=("GET", "POST"))
+@admin_required
+def retention_controls():
+    message = None
+    error = None
+    run_result = None
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        policy = get_policy(conn)
+        if request.method == "POST":
+            action = request.form.get("action", "")
+            if action == "save":
+                try:
+                    days = int(request.form.get("member_inactive_days", ""))
+                except ValueError:
+                    days = 0
+                frequency = request.form.get("frequency", "manual")
+                if not 1 <= days <= 3650 or frequency not in {"manual", "daily", "weekly"}:
+                    error = "Choose 1 to 3650 inactive days and a valid run frequency."
+                else:
+                    conn.execute(
+                        """UPDATE retention_policies
+                           SET member_inactive_days = ?, enabled = ?, frequency = ?,
+                               updated_at = CURRENT_TIMESTAMP, updated_by = ?
+                           WHERE policy_id = 1""",
+                        (days, int(request.form.get("enabled") == "on"), frequency, g.staff["user_id"]),
+                    )
+                    message = "Retention policy saved."
+            elif action == "preview":
+                run_result = preview_retention(conn, policy["member_inactive_days"], g.staff["user_id"])
+                message = f"Preview complete: {run_result['candidate_count']} member(s) match the policy."
+            elif action == "apply":
+                if request.form.get("confirmation") != "APPLY RETENTION":
+                    error = "Type APPLY RETENTION to confirm this irreversible operation."
+                elif not policy["enabled"]:
+                    error = "Enable the retention policy before applying it."
+                else:
+                    run_result = run_retention(conn, policy["member_inactive_days"], g.staff["user_id"])
+                    message = f"Retention applied: {run_result['anonymized_count']} member(s) anonymized."
+            else:
+                error = "Choose a valid retention action."
+        policy = get_policy(conn)
+        candidate_count = len(candidate_ids(conn, policy["member_inactive_days"]))
+        runs = conn.execute(
+            """SELECT r.*, u.username AS actor_name FROM retention_runs r
+               LEFT JOIN users u ON u.user_id = r.actor_id
+               ORDER BY r.started_at DESC, r.run_id DESC LIMIT 20"""
+        ).fetchall()
+    return render_template("retention-controls.html", policy=policy, candidate_count=candidate_count,
+                           runs=runs, message=message, error=error, run_result=run_result)
 
 
 @members.get("/members/privacy/deletion-requests")
