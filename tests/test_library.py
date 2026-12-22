@@ -600,6 +600,40 @@ class LibraryTest(unittest.TestCase):
             404,
         )
 
+    def test_member_password_reset_is_one_time_and_revokes_sessions(self):
+        self.add_book_and_members()
+        self.assertEqual(self.post("/members/1/portal-password", data={"password": "old-member-password"}).status_code, 302)
+        visitor = app.test_client()
+        page = visitor.get("/member/password-reset")
+        csrf = re.search(r'name="csrf_token" value="([^"]+)', page.text)[1]
+        response = visitor.post(
+            "/member/password-reset",
+            data={"csrf_token": csrf, "identity": "one@example.test"},
+        )
+        self.assertEqual(response.status_code, 200)
+        reset_url = re.search(r'href="(http[^\"]+/member/password-reset/[^"]+)"', response.text)[1]
+        token = reset_url.rsplit("/", 1)[-1]
+        self.assertEqual(visitor.get(reset_url).status_code, 200)
+        reset_csrf = re.search(r'name="csrf_token" value="([^"]+)', visitor.get(reset_url).text)[1]
+        complete = visitor.post(reset_url, data={
+            "csrf_token": reset_csrf,
+            "password": "new-member-password",
+            "password_confirmation": "new-member-password",
+        })
+        self.assertEqual(complete.status_code, 200)
+        self.assertIn("Your member password has been changed", complete.text)
+        replay = app.test_client()
+        replay_page = replay.get("/member/password-reset")
+        replay_csrf = re.search(r'name="csrf_token" value="([^"]+)', replay_page.text)[1]
+        self.assertEqual(replay.post(reset_url, data={"csrf_token": replay_csrf, "password": "another-password", "password_confirmation": "another-password"}).status_code, 410)
+        self.assertEqual(visitor.get(f"/member/password-reset/{token}").status_code, 410)
+
+        fresh = app.test_client()
+        login_page = fresh.get("/member/sign-in")
+        login_csrf = re.search(r'name="csrf_token" value="([^"]+)', login_page.text)[1]
+        self.assertEqual(fresh.post("/member/sign-in", data={"csrf_token": login_csrf, "kind": "library", "identity": "1", "password": "old-member-password"}).status_code, 401)
+        self.assertEqual(fresh.post("/member/sign-in", data={"csrf_token": login_csrf, "kind": "library", "identity": "1", "password": "new-member-password"}).status_code, 302)
+
     def test_member_can_edit_own_profile_without_changing_staff_fields(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

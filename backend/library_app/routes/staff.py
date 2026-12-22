@@ -23,7 +23,7 @@ ROLES = ("admin", "librarian")
 PERMISSIONS = ("circulation", "inventory", "finance", "reports")
 DEFAULT_PERMISSIONS = {"admin": set(PERMISSIONS), "librarian": {"circulation", "inventory"}}
 ADMIN_ENDPOINTS = {"remove_book"}
-PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "api_v1.catalog", "portal.sign_in", "portal.verify_email", "portal.stripe_webhook", "staff.login", "staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "staff.passkey_auth_options", "staff.passkey_auth_verify", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics", "ops.queuez", "ops.preflight", "docs.openapi_json", "docs.swagger_ui"}
+PUBLIC_ENDPOINTS = {"static", "core.health", "catalog.search", "api_v1.catalog", "portal.sign_in", "portal.verify_email", "portal.request_password_reset", "portal.complete_password_reset", "portal.stripe_webhook", "staff.login", "staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "staff.passkey_auth_options", "staff.passkey_auth_verify", "integration.start", "integration.callback", "ops.livez", "ops.readyz", "ops.metrics", "ops.queuez", "ops.preflight", "docs.openapi_json", "docs.swagger_ui"}
 CSRF_EXEMPT_ENDPOINTS = {"staff.sign_in", "staff.mfa_verify", "staff.accept_invitation", "staff.request_password_reset", "staff.complete_password_reset", "staff.passkey_auth_options", "staff.passkey_auth_verify", "portal.stripe_webhook"}
 
 

@@ -1,7 +1,9 @@
+import hashlib
 import os
+import secrets
 import sqlite3
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -18,6 +20,14 @@ from ..services.member_notifications import sync_member_notifications
 from ..services.payments import PaymentProviderError, StripeCheckoutProvider
 
 portal = Blueprint("portal", __name__)
+
+
+def _member_reset_hash(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _member_reset_expiry():
+    return (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
 
 
 @portal.route("/member/sign-in", methods=("GET", "POST"))
@@ -49,6 +59,81 @@ def sign_in():
     if reserve_book and 0 < reserve_book < 10**18:
         return redirect(url_for("portal.reserve", book_id=reserve_book, branch_id=request.args.get("branch_id", type=int)))
     return redirect(url_for("portal.dashboard"))
+
+
+@portal.route("/member/password-reset", methods=("GET", "POST"))
+def request_password_reset():
+    if request.method == "GET":
+        return render_template("member-password-reset.html", mode="request")
+
+    identity = request.form.get("identity", "").strip()
+    token = secrets.token_urlsafe(32)
+    member = None
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        member = conn.execute(
+            """SELECT member_id, email FROM members
+               WHERE active = 1 AND (
+                   LOWER(email) = LOWER(?) OR CAST(member_id AS TEXT) = ? OR institution_id = ?
+               )""",
+            (identity, identity, identity),
+        ).fetchone()
+        if member:
+            conn.execute(
+                "INSERT INTO member_password_resets (token_hash, member_id, expires_at) VALUES (?, ?, ?)",
+                (_member_reset_hash(token), member["member_id"], _member_reset_expiry()),
+            )
+
+    if member and member["email"] and os.environ.get("LIBRARY_SMTP_HOST") and os.environ.get("LIBRARY_SMTP_FROM"):
+        link = url_for("portal.complete_password_reset", token=token, _external=True)
+        send_email(member["email"], "Library member password reset", f"Reset your library password here: {link}\nThis link expires in one hour.")
+
+    reset_url = None
+    if member and current_app.testing:
+        reset_url = url_for("portal.complete_password_reset", token=token, _external=True)
+    return render_template("member-password-reset.html", mode="sent", reset_url=reset_url)
+
+
+@portal.route("/member/password-reset/<token>", methods=("GET", "POST"))
+def complete_password_reset(token):
+    if not 32 <= len(token) <= 128:
+        return render_template("member-password-reset.html", mode="invalid"), 410
+    token_hash = _member_reset_hash(token)
+    if request.method == "GET":
+        with closing(connect_db(current_app.config["DATABASE"])) as conn:
+            reset = conn.execute(
+                "SELECT 1 FROM member_password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP",
+                (token_hash,),
+            ).fetchone()
+        if reset is None:
+            return render_template("member-password-reset.html", mode="invalid"), 410
+        return render_template("member-password-reset.html", mode="reset", token=token)
+
+    password = request.form.get("password", "")
+    confirmation = request.form.get("password_confirmation", "")
+    if not isinstance(password, str) or not 12 <= len(password) <= 256:
+        return render_template("member-password-reset.html", mode="reset", token=token, error="Choose a password of 12 to 256 characters."), 400
+    if password != confirmation:
+        return render_template("member-password-reset.html", mode="reset", token=token, error="The passwords do not match."), 400
+
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        reset = conn.execute(
+            "SELECT member_id FROM member_password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP",
+            (token_hash,),
+        ).fetchone()
+        if reset is None:
+            return render_template("member-password-reset.html", mode="invalid"), 410
+        changed = conn.execute(
+            "UPDATE member_credentials SET password_hash = ?, session_version = session_version + 1 WHERE member_id = ?",
+            (generate_password_hash(password), reset["member_id"]),
+        )
+        if not changed.rowcount:
+            conn.execute(
+                "INSERT INTO member_credentials (member_id, password_hash) VALUES (?, ?)",
+                (reset["member_id"], generate_password_hash(password)),
+            )
+        conn.execute("UPDATE member_password_resets SET used_at = CURRENT_TIMESTAMP WHERE token_hash = ?", (token_hash,))
+    session.clear()
+    return render_template("member-password-reset.html", mode="complete")
 
 
 @portal.get("/member")
