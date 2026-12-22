@@ -509,6 +509,35 @@
   text-decoration: underline;
 }
 
+.catalog-pagination-pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.catalog-pagination-pages a,
+.catalog-pagination-pages > span {
+  display: grid;
+  min-width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.catalog-pagination-pages a:hover {
+  border-color: var(--app-border);
+  background: #fff;
+  text-decoration: none;
+}
+
+.catalog-pagination-pages > span {
+  border-color: var(--catalog-primary);
+  color: #fff;
+  background: var(--catalog-primary);
+}
+
 .public-footer {
   display: flex;
   width: min(calc(100% - 48px), 1180px);

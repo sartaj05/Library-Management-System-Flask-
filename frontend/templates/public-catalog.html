@@ -93,9 +93,14 @@
                 </div>
                 {% if page > 1 or more %}
                 <nav class="catalog-pagination" aria-label="Catalog pages">
-                    {% if page > 1 %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page-1, branch_id=selected) }}">← Previous page</a>{% endif %}
-                    <span>Page {{ page }}</span>
-                    {% if more %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page+1, branch_id=selected) }}">Next page →</a>{% endif %}
+                    {% if page > 1 %}<a rel="prev" href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page-1, branch_id=selected) }}">Previous</a>{% endif %}
+                    <span class="catalog-pagination-pages">
+                        {% if page > 2 %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page-2, branch_id=selected) }}">{{ page - 2 }}</a>{% endif %}
+                        {% if page > 1 %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page-1, branch_id=selected) }}">{{ page - 1 }}</a>{% endif %}
+                        <span aria-current="page">{{ page }}</span>
+                        {% if more %}<a href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page+1, branch_id=selected) }}">{{ page + 1 }}</a>{% endif %}
+                    </span>
+                    {% if more %}<a rel="next" href="{{ url_for('catalog.search', q=q, author=author, subject=subject, availability=availability, sort=sort, page=page+1, branch_id=selected) }}">Next</a>{% endif %}
                 </nav>
                 {% endif %}
             </section>
