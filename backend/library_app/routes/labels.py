@@ -11,7 +11,7 @@ from ..database import connect_db
 
 labels = Blueprint("labels", __name__)
 PREFIXES = {"copy": "LIB-C", "member": "LIB-M"}
-PAGE_SIZE = 48
+PAGE_SIZES = (48, 96, 192, 500)
 
 
 def label_code(kind, item_id):
@@ -31,26 +31,54 @@ def print_labels():
     page = request.args.get("page", 1, type=int)
     item = request.args.get("item", type=int)
     book_id = request.args.get("book_id", type=int)
-    if kind not in PREFIXES or page < 1 or page > 100000:
+    start_id = request.args.get("start_id", type=int)
+    end_id = request.args.get("end_id", type=int)
+    batch_size = request.args.get("batch_size", 48, type=int)
+    if kind not in PREFIXES or page < 1 or page > 100000 or batch_size not in PAGE_SIZES:
         abort(400)
+    if start_id is not None and start_id < 1 or end_id is not None and end_id < 1 or start_id and end_id and start_id > end_id:
+        abort(400, "Choose a valid label ID range.")
     if kind == "copy":
-        query = """
+        filters = ["c.status <> 'withdrawn'"]
+        params = []
+        if item is not None:
+            filters.append("c.copy_id = ?")
+            params.append(item)
+        if book_id is not None:
+            filters.append("b.book_id = ?")
+            params.append(book_id)
+        if start_id is not None:
+            filters.append("c.copy_id >= ?")
+            params.append(start_id)
+        if end_id is not None:
+            filters.append("c.copy_id <= ?")
+            params.append(end_id)
+        query = f"""
             SELECT c.copy_id AS id, c.accession AS reference, b.title AS name
             FROM book_copies c JOIN books b USING (book_id)
-            WHERE c.status <> 'withdrawn' AND (? IS NULL OR c.copy_id = ?)
-            AND (? IS NULL OR b.book_id = ?) ORDER BY c.copy_id
+            WHERE {' AND '.join(filters)} ORDER BY c.copy_id
         """
-        params = (item, item, book_id, book_id)
     else:
-        query = """
+        filters = ["active = 1"]
+        params = []
+        if item is not None:
+            filters.append("member_id = ?")
+            params.append(item)
+        if start_id is not None:
+            filters.append("member_id >= ?")
+            params.append(start_id)
+        if end_id is not None:
+            filters.append("member_id <= ?")
+            params.append(end_id)
+        query = f"""
             SELECT member_id AS id, COALESCE(institution_id, CAST(member_id AS TEXT)) AS reference, name
-            FROM members WHERE active = 1 AND (? IS NULL OR member_id = ?) ORDER BY member_id
+            FROM members WHERE {' AND '.join(filters)} ORDER BY member_id
         """
-        params = (item, item)
     with closing(connect_db(current_app.config["DATABASE"])) as conn:
-        records = conn.execute(query + " LIMIT ? OFFSET ?", (*params, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE)).fetchall()
-    return render_template("labels.html", records=records[:PAGE_SIZE], more=len(records) > PAGE_SIZE,
-                           kind=kind, page=page, item=item, book_id=book_id, label_code=label_code)
+        records = conn.execute(query + " LIMIT ? OFFSET ?", (*params, batch_size + 1, (page - 1) * batch_size)).fetchall()
+    return render_template("labels.html", records=records[:batch_size], more=len(records) > batch_size,
+                           kind=kind, page=page, item=item, book_id=book_id, start_id=start_id, end_id=end_id,
+                           batch_size=batch_size, label_code=label_code)
 
 
 @labels.get("/labels/<kind>/<int:item_id>.svg")

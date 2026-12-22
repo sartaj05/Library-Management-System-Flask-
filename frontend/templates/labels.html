@@ -21,9 +21,16 @@
         <h1>QR and barcode labels</h1>
         <a href="{{ url_for('labels.print_labels', kind='copy') }}">Inventory labels</a>
         <a href="{{ url_for('labels.print_labels', kind='member') }}">Member cards</a>
+        <form method="get" class="label-batch-form">
+            <label>Type<select name="kind"><option value="copy"{% if kind == 'copy' %} selected{% endif %}>Copies</option><option value="member"{% if kind == 'member' %} selected{% endif %}>Members</option></select></label>
+            <label>From ID<input name="start_id" type="number" min="1" value="{{ start_id or '' }}"></label>
+            <label>To ID<input name="end_id" type="number" min="1" value="{{ end_id or '' }}"></label>
+            <label>Batch size<select name="batch_size"><option{% if batch_size == 48 %} selected{% endif %}>48</option><option{% if batch_size == 96 %} selected{% endif %}>96</option><option{% if batch_size == 192 %} selected{% endif %}>192</option><option{% if batch_size == 500 %} selected{% endif %}>500</option></select></label>
+            <button type="submit">Generate batch</button>
+        </form>
         <button type="button" onclick="window.print()">Print this page</button>
-        {% if page > 1 %}<a href="{{ url_for('labels.print_labels', kind=kind, item=item, book_id=book_id, page=page-1) }}">Previous page</a>{% endif %}
-        {% if more %}<a href="{{ url_for('labels.print_labels', kind=kind, item=item, book_id=book_id, page=page+1) }}">Next page</a>{% endif %}
+        {% if page > 1 %}<a href="{{ url_for('labels.print_labels', kind=kind, item=item, book_id=book_id, start_id=start_id, end_id=end_id, batch_size=batch_size, page=page-1) }}">Previous page</a>{% endif %}
+        {% if more %}<a href="{{ url_for('labels.print_labels', kind=kind, item=item, book_id=book_id, start_id=start_id, end_id=end_id, batch_size=batch_size, page=page+1) }}">Next page</a>{% endif %}
     </header>
     <main class="labels">
         {% for record in records %}

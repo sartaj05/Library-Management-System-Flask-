@@ -478,6 +478,9 @@ class LibraryTest(unittest.TestCase):
     def test_barcode_scan_and_print(self):
         self.add_book_and_members()
         self.assertIn("LIB-C-1", self.client.get("/labels?book_id=1").text)
+        batch = self.client.get("/labels?kind=copy&start_id=1&end_id=2&batch_size=48")
+        self.assertIn("Generate batch", batch.text)
+        self.assertIn("LIB-C-2", batch.text)
         self.assertIn("LIB-M-1", self.client.get("/labels?kind=member&item=1").text)
         self.assertEqual(self.client.get("/labels/copy/1.svg").mimetype, "image/svg+xml")
         qr = self.client.get("/labels/copy/1.qr.svg")
