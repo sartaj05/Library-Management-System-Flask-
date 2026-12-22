@@ -244,6 +244,26 @@
   margin-top: 17px;
 }
 
+.catalog-search-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-top: 15px;
+  color: var(--app-muted);
+  font-size: .68rem;
+  font-weight: 700;
+}
+
+.catalog-search-foot a {
+  color: var(--catalog-primary);
+  text-decoration: none;
+}
+
+.catalog-search-foot a:hover {
+  text-decoration: underline;
+}
+
 .catalog-results-section {
   margin-top: 55px;
 }

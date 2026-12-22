@@ -55,6 +55,11 @@
                         <label>Availability<select name="availability"><option value="all"{% if availability == "all" %} selected{% endif %}>All titles</option><option value="available"{% if availability == "available" %} selected{% endif %}>Available now</option><option value="unavailable"{% if availability == "unavailable" %} selected{% endif %}>Unavailable</option></select></label>
                         <label>Sort<select name="sort"><option value="title"{% if sort == "title" %} selected{% endif %}>Title</option><option value="author"{% if sort == "author" %} selected{% endif %}>Author</option><option value="availability"{% if sort == "availability" %} selected{% endif %}>Availability</option></select></label>
                     </div>
+                    {% set active_filters = (1 if q else 0) + (1 if author else 0) + (1 if subject else 0) + (1 if availability != "all" else 0) + (1 if selected else 0) %}
+                    <div class="catalog-search-foot" aria-live="polite">
+                        <span>{{ active_filters }} active filter{% if active_filters != 1 %}s{% endif %}</span>
+                        {% if active_filters %}<a href="{{ url_for('catalog.search') }}">Clear filters</a>{% endif %}
+                    </div>
                 </form>
             </section>
 
