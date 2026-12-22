@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Circulation kiosk</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='camera-scanner.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='kiosk.css') }}">
+    {% include "staff_head.html" %}
+</head>
+<body class="kiosk-page">
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-4 kiosk-main" tabindex="-1">
+        <header class="kiosk-header">
+            <div>
+                <span class="kiosk-kicker"><i aria-hidden="true"></i> Fast circulation station</span>
+                <h1>Circulation kiosk</h1>
+                <p>Scan a member and copy to check out, or scan a copy to return it.</p>
+            </div>
+            <div class="kiosk-header-actions">
+                <button class="btn btn-outline-secondary" type="button" data-kiosk-fullscreen>Enter fullscreen</button>
+                <a class="btn btn-outline-primary" href="{{ url_for('core.index') }}">Exit kiosk</a>
+            </div>
+        </header>
+
+        <div class="kiosk-layout">
+            <section class="kiosk-workspace" aria-label="Circulation actions">
+                <div class="kiosk-tabs" role="tablist" aria-label="Circulation mode">
+                    <button class="kiosk-tab is-active" type="button" role="tab" id="kiosk-checkout-tab" aria-controls="kiosk-checkout-panel" aria-selected="true" data-kiosk-tab="checkout">Check out</button>
+                    <button class="kiosk-tab" type="button" role="tab" id="kiosk-return-tab" aria-controls="kiosk-return-panel" aria-selected="false" data-kiosk-tab="return">Return</button>
+                </div>
+
+                <section class="kiosk-panel is-active" id="kiosk-checkout-panel" role="tabpanel" aria-labelledby="kiosk-checkout-tab" data-kiosk-panel="checkout">
+                    <div class="kiosk-panel-heading"><div><span class="kiosk-step">Step 1 of 2</span><h2>Check out a copy</h2></div><span class="kiosk-shortcut">Enter advances</span></div>
+                    <form class="kiosk-form" data-kiosk-checkout data-offline-circulation>
+                        <div class="kiosk-form-grid">
+                            <div class="kiosk-field kiosk-field-member">
+                                <label for="kiosk-member-reference">Member identification</label>
+                                <select id="kiosk-member-lookup" aria-label="Member identification method"><option value="member_id">Library ID</option><option value="member_label">Member card barcode</option><option value="institution_id">School or membership ID</option></select>
+                                <div class="kiosk-input-wrap"><input id="kiosk-member-reference" type="text" autocomplete="off" required placeholder="Scan or enter member ID"><button class="btn btn-outline-secondary" type="button" data-camera-scan="#kiosk-member-reference">Camera</button></div>
+                                <small>Scan a LIB-M card or enter the member identifier.</small>
+                            </div>
+                            <div class="kiosk-field kiosk-field-copy">
+                                <label for="kiosk-copy-reference">Copy identification</label>
+                                <select id="kiosk-copy-lookup" aria-label="Copy identification method"><option value="accession">Copy accession</option><option value="copy_label">Copy barcode</option></select>
+                                <div class="kiosk-input-wrap"><input id="kiosk-copy-reference" type="text" autocomplete="off" required placeholder="Scan or enter copy accession"><button class="btn btn-outline-secondary" type="button" data-camera-scan="#kiosk-copy-reference">Camera</button></div>
+                                <small>Scan a LIB-C label or enter the accession number.</small>
+                            </div>
+                        </div>
+                        <div class="kiosk-form-actions"><button class="btn btn-primary kiosk-submit" type="submit">Complete checkout</button></div>
+                    </form>
+                </section>
+
+                <section class="kiosk-panel" id="kiosk-return-panel" role="tabpanel" aria-labelledby="kiosk-return-tab" data-kiosk-panel="return" hidden>
+                    <div class="kiosk-panel-heading"><div><span class="kiosk-step">One scan</span><h2>Return a copy</h2></div><span class="kiosk-shortcut">No member lookup needed</span></div>
+                    <form class="kiosk-form" data-kiosk-return>
+                        <div class="kiosk-field">
+                            <label for="kiosk-return-reference">Copy or loan identification</label>
+                            <select id="kiosk-return-lookup" aria-label="Return lookup method"><option value="accession">Copy accession</option><option value="copy_label">Copy barcode</option><option value="borrow_id">Loan ID</option></select>
+                            <div class="kiosk-input-wrap"><input id="kiosk-return-reference" type="text" autocomplete="off" required placeholder="Scan or enter copy accession"><button class="btn btn-outline-secondary" type="button" data-camera-scan="#kiosk-return-reference">Camera</button></div>
+                            <small>Returns use the open loan attached to this copy.</small>
+                        </div>
+                        <div class="kiosk-form-actions"><button class="btn btn-primary kiosk-submit" type="submit">Complete return</button></div>
+                    </form>
+                </section>
+
+                <div class="kiosk-status" data-kiosk-status role="status" aria-live="polite">Ready for the next circulation transaction.</div>
+            </section>
+
+            <aside class="kiosk-side-card" aria-labelledby="kiosk-help-heading">
+                <span class="kiosk-kicker"><i aria-hidden="true"></i> Station guide</span>
+                <h2 id="kiosk-help-heading">Keep the line moving</h2>
+                <ol class="kiosk-guide-list">
+                    <li><span>1</span><div><strong>Choose an action</strong><small>Use Check out or Return above.</small></div></li>
+                    <li><span>2</span><div><strong>Scan the barcode</strong><small>USB scanners work like keyboard entry. Camera is optional.</small></div></li>
+                    <li><span>3</span><div><strong>Confirm the result</strong><small>The station clears after a successful transaction.</small></div></li>
+                </ol>
+                <div class="kiosk-privacy-note"><strong>Privacy reminder</strong><span>Do not leave member identifiers visible when the station is unattended.</span></div>
+            </aside>
+        </div>
+
+        <section class="kiosk-activity" aria-labelledby="kiosk-activity-heading">
+            <div class="kiosk-activity-heading"><div><span class="kiosk-kicker"><i aria-hidden="true"></i> This station</span><h2 id="kiosk-activity-heading">Recent activity</h2></div><button class="btn btn-sm btn-outline-secondary" type="button" data-kiosk-clear>Clear activity</button></div>
+            <div class="kiosk-activity-list" data-kiosk-activity><div class="kiosk-activity-empty">Completed transactions will appear here during this session.</div></div>
+        </section>
+    </main>
+    <script src="{{ url_for('static', filename='camera-scanner.js') }}"></script>
+    <script src="{{ url_for('static', filename='kiosk.js') }}"></script>
+</body>
+</html>

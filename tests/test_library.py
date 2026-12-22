@@ -609,6 +609,24 @@ class LibraryTest(unittest.TestCase):
             self.assertIn("camera-scanner.js", page.text)
             self.assertIn("camera-scanner.css", page.text)
 
+    def test_circulation_kiosk_is_protected_and_ready_for_checkout_and_return(self):
+        visitor = app.test_client()
+        self.assertEqual(visitor.get("/circulation/kiosk", headers={"Accept": "text/html"}).status_code, 302)
+        page = self.client.get("/circulation/kiosk")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Circulation kiosk", page.text)
+        self.assertIn('data-kiosk-checkout', page.text)
+        self.assertIn('data-kiosk-return', page.text)
+        self.assertIn("kiosk.js", page.text)
+        self.assertIn("camera-scanner.js", page.text)
+        self.assertIn("Enter fullscreen", page.text)
+
+        self.add_book_and_members()
+        checkout = self.post("/borrow", json={"member_id": 1, "accession": "BOOK-1-001"})
+        self.assertEqual(checkout.status_code, 201, checkout.text)
+        returned = self.post("/return", json={"accession": "BOOK-1-001"})
+        self.assertEqual(returned.status_code, 200, returned.text)
+
     def test_overdue_reminders_track_and_deduplicate_delivery(self):
         self.add_book_and_members()
         first = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]

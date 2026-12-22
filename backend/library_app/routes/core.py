@@ -254,6 +254,12 @@ def returnbook():
     return render_template("return-book.html")
 
 
+@core.get("/circulation/kiosk")
+@permission_required("circulation")
+def circulation_kiosk():
+    return render_template("circulation-kiosk.html")
+
+
 @core.route("/history")
 def history():
     return render_template("view-borrowing-history.html")
