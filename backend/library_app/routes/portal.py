@@ -18,6 +18,7 @@ from ..i18n import SUPPORTED_LOCALES
 from ..services.email_verification import create_member_email_token, verify_member_email
 from ..services.calendar import reservation_calendar
 from ..services.documents import document_path
+from ..services.sessions import issue_session, revoke_session, session_hash
 from ..services.mailer import send_email
 from ..services.member_notifications import sync_member_notifications
 from ..services.payments import PaymentProviderError, StripeCheckoutProvider
@@ -67,6 +68,10 @@ def sign_in():
     session.permanent = True
     session["member_id"] = member["member_id"]
     session["member_version"] = member["session_version"]
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        session["auth_session"] = issue_session(
+            conn, "member", member["member_id"], member["session_version"], request.user_agent.string, request.remote_addr
+        )
     reserve_book = request.args.get("reserve", type=int)
     if reserve_book and 0 < reserve_book < 10**18:
         return redirect(url_for("portal.reserve", book_id=reserve_book, branch_id=request.args.get("branch_id", type=int)))
@@ -240,6 +245,40 @@ def member_policies():
             (g.member["member_type"],),
         ).fetchall()
     return render_template("member-policies.html", policy=policy, attachments=attachments)
+
+
+@portal.get("/member/sessions")
+def member_sessions():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        records = conn.execute(
+            """SELECT session_hash, user_agent, ip_address, created_at, last_seen_at, revoked_at
+               FROM auth_sessions WHERE principal_type = 'member' AND member_id = ?
+               ORDER BY revoked_at IS NULL DESC, last_seen_at DESC""",
+            (g.member["member_id"],),
+        ).fetchall()
+    return render_template("member-sessions.html", sessions=records,
+                           current_hash=session_hash(session.get("auth_session", "")))
+
+
+@portal.post("/member/sessions/<session_id>/revoke")
+def revoke_member_session(session_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        revoke_session(conn, session_id, "member", g.member["member_id"])
+    if session_hash(session.get("auth_session", "")) == session_id:
+        session.clear()
+        return redirect(url_for("portal.sign_in"))
+    return redirect(url_for("portal.member_sessions"))
+
+
+@portal.post("/member/sessions/revoke-others")
+def revoke_other_member_sessions():
+    current = session_hash(session.get("auth_session", ""))
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute(
+            "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE principal_type = 'member' AND member_id = ? AND session_hash <> ? AND revoked_at IS NULL",
+            (g.member["member_id"], current),
+        )
+    return redirect(url_for("portal.member_sessions"))
 
 
 @portal.get("/member/policies/attachments/<int:document_id>")
@@ -672,6 +711,9 @@ def password():
 
 @portal.post("/member/sign-out")
 def sign_out():
+    if g.member and session.get("auth_session"):
+        with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+            revoke_session(conn, session["auth_session"], "member", g.member["member_id"])
     session.clear()
     return redirect(url_for("portal.sign_in"))
 

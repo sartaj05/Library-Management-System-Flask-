@@ -16,6 +16,7 @@ from openpyxl import Workbook, load_workbook
 from backend.library_app.app import app
 from backend.library_app.database import add_staff_roles, connect_db, create_tables
 from backend.library_app.services.maintenance import write_snapshot
+from backend.library_app.services.sessions import session_hash
 from backend.library_app.routes.reminders import deliver_reminders
 from backend.library_app.routes.reservations import deliver_ready_holds
 
@@ -910,6 +911,29 @@ class LibraryTest(unittest.TestCase):
         login_csrf = re.search(r'name="csrf_token" value="([^"]+)', login_page.text)[1]
         self.assertEqual(fresh.post("/member/sign-in", data={"csrf_token": login_csrf, "kind": "library", "identity": "1", "password": "old-member-password"}).status_code, 401)
         self.assertEqual(fresh.post("/member/sign-in", data={"csrf_token": login_csrf, "kind": "library", "identity": "1", "password": "new-member-password"}).status_code, 302)
+
+    def test_staff_and_member_can_manage_registered_device_sessions(self):
+        staff_sessions = self.client.get("/staff/sessions")
+        self.assertEqual(staff_sessions.status_code, 200)
+        self.assertIn("This browser", staff_sessions.text)
+        with self.client.session_transaction() as browser_session:
+            first_hash = session_hash(browser_session["auth_session"])
+        second = app.test_client()
+        page = second.get("/")
+        csrf = re.search(r'name="csrf-token" content="([^"]+)', page.text)[1]
+        self.assertEqual(second.post("/loginuser", json={"email": "admin@example.test", "password": "long-demo-password"}, headers={"X-CSRF-Token": csrf}).status_code, 200)
+        with second.session_transaction() as browser_session:
+            second_hash = session_hash(browser_session["auth_session"])
+        self.assertEqual(second.get("/index").status_code, 200)
+        self.assertEqual(self.post(f"/staff/sessions/{second_hash}/revoke").status_code, 302)
+        self.assertEqual(second.get("/index").status_code, 401)
+        self.assertEqual(self.client.get("/index").status_code, 200)
+        self.assertNotEqual(first_hash, second_hash)
+        self.add_book_and_members()
+        reader, _ = self.member_client(1)
+        member_sessions = reader.get("/member/sessions")
+        self.assertEqual(member_sessions.status_code, 200)
+        self.assertIn("This browser", member_sessions.text)
 
     def test_member_can_save_search_and_favorite_title(self):
         self.add_book_and_members()

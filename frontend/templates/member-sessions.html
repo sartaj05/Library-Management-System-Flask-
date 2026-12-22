@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Devices and sessions</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+</head>
+<body class="public-page portal-page">
+    <div class="public-shell">
+        <header class="public-header"><a class="public-brand" href="{{ url_for('portal.dashboard') }}"><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>MEMBER PORTAL</small></span></a><a href="{{ url_for('portal.dashboard') }}">My account</a></header>
+        <main class="container py-4" id="main-content" tabindex="-1">
+            <p><a href="{{ url_for('portal.dashboard') }}">← My library account</a></p>
+            <div class="d-flex justify-content-between align-items-start flex-wrap mb-3"><div><p class="eyebrow">ACCOUNT SECURITY</p><h1>Devices and sessions</h1><p class="text-muted">Review where your member account is signed in.</p></div><form method="post" action="{{ url_for('portal.revoke_other_member_sessions') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-danger" type="submit">Sign out other devices</button></form></div>
+            <div class="table-responsive is-stackable"><table class="table"><thead><tr><th>Device</th><th>IP address</th><th>Created</th><th>Last active</th><th>Status</th><th>Action</th></tr></thead><tbody>
+                {% for item in sessions %}<tr><td data-label="Device"><strong>{{ "This browser" if item.session_hash == current_hash else "Signed-in browser" }}</strong><small class="d-block text-muted">{{ item.user_agent or "Unknown browser" }}</small></td><td data-label="IP address">{{ item.ip_address or "Unknown" }}</td><td data-label="Created">{{ item.created_at }} UTC</td><td data-label="Last active">{{ item.last_seen_at }} UTC</td><td data-label="Status">{% if item.revoked_at %}<span class="status-pill status-failed">Revoked</span>{% elif item.session_hash == current_hash %}<span class="status-pill status-sent">Current</span>{% else %}<span class="status-pill status-empty">Active</span>{% endif %}</td><td data-label="Action">{% if not item.revoked_at %}<form method="post" action="{{ url_for('portal.revoke_member_session', session_id=item.session_hash) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary" type="submit">Revoke</button></form>{% else %}<span class="text-muted">—</span>{% endif %}</td></tr>
+                {% else %}<tr><td colspan="6" class="empty-state-cell"><div class="empty-state"><strong>No sessions recorded</strong><span>New sign-ins will appear here.</span></div></td></tr>{% endfor %}
+            </tbody></table></div>
+        </main>
+    </div>
+</body>
+</html>

@@ -17,6 +17,7 @@ from ..i18n import SUPPORTED_LOCALES, SUPPORTED_TIMEZONES, local_datetime, trans
 from ..security import LoginRateLimiter
 from ..security_mfa import new_secret, provisioning_uri, verify_totp
 from ..services.mailer import send_email
+from ..services.sessions import issue_session, revoke_session, session_hash, validate_session
 
 staff = Blueprint("staff", __name__)
 ROLES = ("admin", "librarian")
@@ -114,6 +115,11 @@ def protect_staff_routes():
             ).fetchone()
         if g.staff is None:
             session.clear()
+        elif session.get("auth_session"):
+            with closing(staff_db()) as conn:
+                if not validate_session(conn, session["auth_session"], "staff", g.staff["user_id"]):
+                    g.staff = None
+                    session.clear()
 
     g.locale = g.staff["locale"] if g.staff else current_app.config.get("DEFAULT_LOCALE", "en")
     g.timezone = g.staff["timezone"] if g.staff else current_app.config.get("DEFAULT_TIMEZONE", "UTC")
@@ -136,6 +142,11 @@ def protect_staff_routes():
             session.clear()
         else:
             g.locale = g.member["locale"]
+            if session.get("auth_session"):
+                with closing(staff_db()) as conn:
+                    if not validate_session(conn, session["auth_session"], "member", g.member["member_id"]):
+                        g.member = None
+                        session.clear()
 
     if request.endpoint not in PUBLIC_ENDPOINTS and (g.member if is_portal else g.staff) is None:
         if request.method == "GET" and request.accept_mimetypes.best == "text/html":
@@ -255,6 +266,10 @@ def sign_in():
         return jsonify(message="MFA verification required.", mfa_required=True), 202
     session["staff_id"] = user["user_id"]
     session["staff_version"] = user["session_version"]
+    with closing(staff_db()) as conn, conn:
+        session["auth_session"] = issue_session(
+            conn, "staff", user["user_id"], user["session_version"], request.user_agent.string, request.remote_addr
+        )
     csrf_token()
     return jsonify(message="Signed in.")
 
@@ -277,6 +292,10 @@ def mfa_verify():
     session.permanent = True
     session["staff_id"] = user["user_id"]
     session["staff_version"] = user["session_version"]
+    with closing(staff_db()) as conn, conn:
+        session["auth_session"] = issue_session(
+            conn, "staff", user["user_id"], user["session_version"], request.user_agent.string, request.remote_addr
+        )
     csrf_token()
     return jsonify(message="Signed in.")
 
@@ -579,8 +598,45 @@ def revoke_sessions(staff_id):
     return jsonify(message="All sessions for this staff account were revoked.")
 
 
+@staff.get("/staff/sessions")
+def sessions():
+    with closing(staff_db()) as conn:
+        records = conn.execute(
+            """SELECT session_hash, user_agent, ip_address, created_at, last_seen_at, revoked_at
+               FROM auth_sessions WHERE principal_type = 'staff' AND staff_id = ?
+               ORDER BY revoked_at IS NULL DESC, last_seen_at DESC""",
+            (g.staff["user_id"],),
+        ).fetchall()
+    return render_template("staff-sessions.html", sessions=records,
+                           current_hash=session_hash(session.get("auth_session", "")))
+
+
+@staff.post("/staff/sessions/<session_id>/revoke")
+def revoke_own_session(session_id):
+    with closing(staff_db()) as conn, conn:
+        revoke_session(conn, session_id, "staff", g.staff["user_id"])
+    if session_hash(session.get("auth_session", "")) == session_id:
+        session.clear()
+        return redirect(url_for("staff.login"))
+    return redirect(url_for("staff.sessions"))
+
+
+@staff.post("/staff/sessions/revoke-others")
+def revoke_other_sessions():
+    current = session_hash(session.get("auth_session", ""))
+    with closing(staff_db()) as conn, conn:
+        conn.execute(
+            "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE principal_type = 'staff' AND staff_id = ? AND session_hash <> ? AND revoked_at IS NULL",
+            (g.staff["user_id"], current),
+        )
+    return redirect(url_for("staff.sessions"))
+
+
 @staff.post("/logout")
 def sign_out():
+    if g.staff and session.get("auth_session"):
+        with closing(staff_db()) as conn, conn:
+            revoke_session(conn, session["auth_session"], "staff", g.staff["user_id"])
     session.clear()
     return redirect(url_for("staff.login"))
 
@@ -770,6 +826,10 @@ def passkey_auth_verify():
     session.permanent = True
     session["staff_id"] = user["user_id"]
     session["staff_version"] = user["session_version"]
+    with closing(staff_db()) as conn, conn:
+        session["auth_session"] = issue_session(
+            conn, "staff", user["user_id"], user["session_version"], request.user_agent.string, request.remote_addr
+        )
     csrf_token()
     return jsonify(message="Signed in.")
 

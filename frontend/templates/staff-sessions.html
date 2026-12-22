@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Device and session management</title>
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <p><a href="{{ url_for('staff.preferences') }}">← Staff preferences</a></p>
+        <div class="d-flex justify-content-between align-items-start flex-wrap mb-3">
+            <div><p class="eyebrow">ACCOUNT SECURITY</p><h1>Devices and sessions</h1><p class="text-muted">Review browsers that have accessed your staff account and revoke anything unfamiliar.</p></div>
+            <form method="post" action="{{ url_for('staff.revoke_other_sessions') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-danger" type="submit">Sign out other devices</button></form>
+        </div>
+        <div class="table-responsive is-stackable">
+            <table class="table">
+                <thead><tr><th>Device</th><th>IP address</th><th>Created</th><th>Last active</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                {% for item in sessions %}
+                    <tr>
+                        <td data-label="Device"><strong>{{ "This browser" if item.session_hash == current_hash else "Signed-in browser" }}</strong><small class="d-block text-muted">{{ item.user_agent or "Unknown browser" }}</small></td>
+                        <td data-label="IP address">{{ item.ip_address or "Unknown" }}</td>
+                        <td data-label="Created">{{ item.created_at }} UTC</td>
+                        <td data-label="Last active">{{ item.last_seen_at }} UTC</td>
+                        <td data-label="Status">{% if item.revoked_at %}<span class="status-pill status-failed">Revoked</span>{% elif item.session_hash == current_hash %}<span class="status-pill status-sent">Current</span>{% else %}<span class="status-pill status-empty">Active</span>{% endif %}</td>
+                        <td data-label="Action">{% if not item.revoked_at %}<form method="post" action="{{ url_for('staff.revoke_own_session', session_id=item.session_hash) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary" type="submit">Revoke</button></form>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                    </tr>
+                {% else %}<tr><td colspan="6" class="empty-state-cell"><div class="empty-state"><strong>No sessions recorded</strong><span>New sign-ins will appear here.</span></div></td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </main>
+</body>
+</html>
