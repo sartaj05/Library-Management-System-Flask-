@@ -563,6 +563,43 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(reader.post(f"/member/loans/{one}/renew", data={"csrf_token": csrf}).status_code, 409)
         self.assertIn("Member renewed", self.client.get(f"/loans/{one}").text)
 
+    def test_member_notification_inbox_syncs_and_isolates_read_state(self):
+        self.add_book_and_members()
+        loan_id = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute(
+                "UPDATE borrowing SET due_date = date('now', 'localtime', '-2 days') WHERE borrow_id = ?",
+                (loan_id,),
+            )
+
+        reader, csrf = self.member_client(1)
+        inbox = reader.get("/member/inbox")
+        self.assertEqual(inbox.status_code, 200)
+        self.assertIn("Notification inbox", inbox.text)
+        self.assertIn("Loan overdue", inbox.text)
+        with closing(connect_db(self.database)) as conn:
+            notification = conn.execute(
+                "SELECT notification_id FROM member_notifications WHERE member_id = 1 AND kind = 'overdue'"
+            ).fetchone()
+        self.assertIsNotNone(notification)
+        self.assertEqual(
+            reader.post(
+                f"/member/inbox/{notification['notification_id']}/read",
+                data={"csrf_token": csrf},
+            ).status_code,
+            302,
+        )
+        self.assertIn("Unread updates</span><strong>0", reader.get("/member/inbox").text)
+
+        second_reader, second_csrf = self.member_client(2)
+        self.assertEqual(
+            second_reader.post(
+                f"/member/inbox/{notification['notification_id']}/read",
+                data={"csrf_token": second_csrf},
+            ).status_code,
+            404,
+        )
+
     def test_member_can_edit_own_profile_without_changing_staff_fields(self):
         self.add_book_and_members()
         reader, csrf = self.member_client(1)

@@ -14,6 +14,7 @@ from .members import eligibility_error, save_member
 from .reservations import refresh_title, refresh_waitlists
 from ..services.email_verification import create_member_email_token, verify_member_email
 from ..services.mailer import send_email
+from ..services.member_notifications import sync_member_notifications
 from ..services.payments import PaymentProviderError, StripeCheckoutProvider
 
 portal = Blueprint("portal", __name__)
@@ -52,7 +53,8 @@ def sign_in():
 
 @portal.get("/member")
 def dashboard():
-    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        sync_member_notifications(conn, g.member["member_id"])
         loans = conn.execute("""
             SELECT l.*, COALESCE(b.title, '(Archived title)') AS title, c.accession,
                    f.balance_cents, f.waived_at, rr.request_id AS renewal_request_id,
@@ -68,8 +70,12 @@ def dashboard():
             SELECT p.* FROM fine_payments p JOIN borrowing l USING (borrow_id)
             WHERE l.member_id = ? ORDER BY p.payment_id DESC
         """, (g.member["member_id"],)).fetchall()
+        unread_count = conn.execute(
+            "SELECT COUNT(*) FROM member_notifications WHERE member_id = ? AND read_at IS NULL",
+            (g.member["member_id"],),
+        ).fetchone()[0]
     return render_template("portal.html", loans=loans, balance=total, receipts=receipts, today=date.today().isoformat(),
-                           eligible=not eligibility_error(g.member))
+                           eligible=not eligibility_error(g.member), unread_count=unread_count)
 
 
 def _complete_online_payment(conn, payment_session, provider_session):
@@ -237,6 +243,41 @@ def notification_preferences():
     return render_template("portal-notification-preferences.html", preferences=preferences or {
         "email_due_soon": 1, "email_overdue": 1, "email_hold_ready": 1, "sms_enabled": 0, "whatsapp_enabled": 0,
     })
+
+
+@portal.get("/member/inbox")
+def member_inbox():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        sync_member_notifications(conn, g.member["member_id"])
+        notifications = conn.execute(
+            """SELECT * FROM member_notifications
+               WHERE member_id = ? ORDER BY read_at IS NULL DESC, created_at DESC, notification_id DESC""",
+            (g.member["member_id"],),
+        ).fetchall()
+        unread_count = sum(1 for item in notifications if item["read_at"] is None)
+    return render_template("member-inbox.html", notifications=notifications, unread_count=unread_count)
+
+
+@portal.post("/member/inbox/<int:notification_id>/read")
+def mark_notification_read(notification_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        changed = conn.execute(
+            "UPDATE member_notifications SET read_at = CURRENT_TIMESTAMP WHERE notification_id = ? AND member_id = ?",
+            (notification_id, g.member["member_id"]),
+        )
+        if not changed.rowcount:
+            abort(404)
+    return redirect(url_for("portal.member_inbox"))
+
+
+@portal.post("/member/inbox/read-all")
+def mark_all_notifications_read():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute(
+            "UPDATE member_notifications SET read_at = CURRENT_TIMESTAMP WHERE member_id = ? AND read_at IS NULL",
+            (g.member["member_id"],),
+        )
+    return redirect(url_for("portal.member_inbox"))
 
 
 @portal.get("/member/verify-email/<token>")

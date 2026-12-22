@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
+    <script src="{{ url_for('static', filename='loading.js') }}" defer></script>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10283f">
+    <title>Notification inbox · {{ branding.name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='accessibility.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='member-inbox.css') }}">
+</head>
+<body class="public-page portal-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
+    <div class="public-shell">
+        <a class="skip-link" href="#main-content">Skip to main content</a>
+        <header class="public-header">
+            <a class="public-brand" href="{{ url_for('portal.dashboard') }}"><span class="public-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4.75A2.75 2.75 0 0 1 7.75 2H19v17.25A2.75 2.75 0 0 0 16.25 16.5H5V4.75Z"></path><path d="M5 16.5h11.25A2.75 2.75 0 0 1 19 19.25V21H7.75A2.75 2.75 0 0 1 5 18.25V16.5Z"></path><path d="M8.5 6.5h7M8.5 9.5h7"></path></svg></span><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>MEMBER PORTAL</small></span></a>
+            <div class="portal-header-actions"><a href="{{ url_for('catalog.search') }}">Online catalog <span aria-hidden="true">â†—</span></a><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"><span data-theme-icon aria-hidden="true">â˜¾</span><span data-theme-label>Dark</span></button><form method="post" action="{{ url_for('portal.sign_out') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-signout" type="submit">Sign out</button></form></div>
+        </header>
+
+        <main class="portal-main" id="main-content" tabindex="-1">
+            <section class="member-inbox-hero">
+                <div><span class="portal-eyebrow"><i aria-hidden="true"></i> Member updates</span><h1>Notification inbox</h1><p>Important updates about your loans, reservations, and account balance.</p></div>
+                <div class="member-inbox-count"><span>Unread updates</span><strong>{{ unread_count }}</strong></div>
+            </section>
+
+            <nav class="portal-tabs" aria-label="Member account navigation">
+                <a href="{{ url_for('portal.dashboard') }}">Overview</a>
+                <a class="is-active" href="{{ url_for('portal.member_inbox') }}" aria-current="page">Inbox</a>
+                <a href="{{ url_for('portal.reservations') }}">My reservations</a>
+                <a href="{{ url_for('portal.profile') }}">My profile</a>
+                <a href="{{ url_for('portal.notification_preferences') }}">Email preferences</a>
+            </nav>
+
+            <div class="member-inbox-toolbar"><div><h2>Your updates</h2><p>Unread notifications appear first.</p></div>{% if unread_count %}<form method="post" action="{{ url_for('portal.mark_all_notifications_read') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-primary" type="submit">Mark all as read</button></form>{% endif %}</div>
+            <div class="member-inbox-list" aria-live="polite">
+                {% for item in notifications %}
+                <article class="member-notification{% if item.read_at %} is-read{% endif %}">
+                    <span class="member-notification-icon" aria-hidden="true">{{ '!' if item.kind == 'overdue' else '$' if item.kind == 'fine' else '✓' }}</span>
+                    <div><span class="member-notification-kind">{{ item.kind|replace('_', ' ') }}</span><h3>{{ item.title }}</h3><p>{{ item.message }}</p><time datetime="{{ item.created_at }}">{{ item.created_at }}</time></div>
+                    <div class="member-notification-actions">{% if item.target_url %}<a href="{{ item.target_url }}">View details</a>{% endif %}{% if item.read_at %}<span class="member-notification-read">Read</span>{% else %}<form method="post" action="{{ url_for('portal.mark_notification_read', notification_id=item.notification_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-primary" type="submit">Mark as read</button></form>{% endif %}</div>
+                </article>
+                {% else %}
+                <div class="empty-state" role="status"><span class="empty-state-icon" aria-hidden="true">✓</span><strong>You are all caught up</strong><p>New loan, reservation, and account updates will appear here.</p></div>
+                {% endfor %}
+            </div>
+        </main>
+        <footer class="public-footer"><span>Â© {{ branding.name }}</span><span>Your library, wherever you are.</span></footer>
+    </div>
+</body>
+</html>

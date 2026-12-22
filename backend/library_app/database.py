@@ -733,6 +733,24 @@ def add_notification_channels(conn):
     conn.execute("ALTER TABLE notification_delivery_log ADD COLUMN channel TEXT NOT NULL DEFAULT 'email' CHECK (channel IN ('email', 'sms', 'whatsapp'))")
 
 
+def add_member_notification_inbox(conn):
+    conn.execute("""
+        CREATE TABLE member_notifications (
+            notification_id INTEGER PRIMARY KEY,
+            member_id INTEGER NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            target_url TEXT NOT NULL DEFAULT '',
+            source_key TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            read_at TEXT,
+            UNIQUE(member_id, source_key)
+        )
+    """)
+    conn.execute("CREATE INDEX member_notifications_inbox ON member_notifications(member_id, read_at, created_at DESC)")
+
+
 def add_webhooks(conn):
     conn.execute("""
         CREATE TABLE webhook_subscriptions (
@@ -858,7 +876,7 @@ def add_authority_records(conn):
 MIGRATIONS = (
     add_staff_roles, add_book_copies, add_circulation_history, add_loan_policies, add_import_batches,
     add_member_profiles, add_reminders, add_staff_audit, add_catalog_metadata, add_member_portal,
-    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records,
+    add_reservations, add_report_inventory_dates, add_stocktaking, add_fine_payments, add_acquisitions, add_semesters, add_institutional_identities, add_branches, add_login_security, add_staff_mfa, add_staff_permissions, add_staff_account_tokens, add_notification_system, add_privacy_controls, add_catalog_fts, add_book_cover_metadata, add_branch_access, add_member_email_verification, add_renewal_requests, add_fine_penalty_policies, add_online_payment_sessions, add_report_schedules, add_export_jobs, add_staff_localization, add_institution_branding, add_member_notification_preferences, add_member_messaging, add_notification_channels, add_member_notification_inbox, add_webhooks, add_passkeys_and_alerts, add_catalog_merge_history, add_authority_records,
 )
 
 

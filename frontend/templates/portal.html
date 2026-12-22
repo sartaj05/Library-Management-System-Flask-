@@ -33,6 +33,7 @@
 
             <nav class="portal-tabs" aria-label="Member account navigation">
                 <a class="is-active" href="{{ url_for('portal.dashboard') }}">Overview</a>
+                <a href="{{ url_for('portal.member_inbox') }}">Inbox{% if unread_count %}<span class="portal-nav-count">{{ unread_count }}</span>{% endif %}</a>
                 <a href="{{ url_for('portal.reservations') }}">My reservations</a>
                 <a href="{{ url_for('portal.profile') }}">My profile</a>
                 <a href="{{ url_for('portal.notification_preferences') }}">Email preferences</a>
