@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale|default('en') }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Backups and restore</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='backup.css') }}">
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <a href="{{ url_for('core.index') }}">Dashboard</a>
+        <div class="backup-heading"><div><span class="backup-kicker">Data protection</span><h1>Backups &amp; restore</h1><p>Verified database snapshots protect circulation history and member records.</p></div><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="backup"><button class="btn btn-primary" type="submit">Create backup now</button></form></div>
+        {% if message %}<p class="alert alert-success" role="status">{{ message }}</p>{% endif %}
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+        <section class="backup-card" aria-labelledby="backup-list-heading"><div class="backup-card-heading"><div><span class="backup-kicker">Snapshot library</span><h2 id="backup-list-heading">Available backups</h2></div><small>{{ backup_directory }}</small></div>{% if backups %}<div class="backup-list">{% for item in backups %}<article class="backup-row"><div><strong>{{ item.name }}</strong><small>{{ item.size }} bytes · {{ item.modified.strftime('%Y-%m-%d %H:%M UTC') }}</small></div><form method="post" action="{{ url_for('backup.stage_restore') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="filename" value="{{ item.name }}"><label>Type RESTORE to stage<input name="confirmation" autocomplete="off" required pattern="RESTORE" placeholder="RESTORE"></label><button class="btn btn-outline-secondary" type="submit">Stage restore</button></form></article>{% endfor %}</div>{% else %}<div class="backup-empty">No snapshots yet. Create the first verified backup now.</div>{% endif %}</section>
+        <p class="backup-note"><strong>Safety note:</strong> restore creates a verified copy in the <code>restored</code> folder. It never overwrites the live database from this screen.</p>
+    </main>
+</body>
+</html>

@@ -310,6 +310,23 @@ class LibraryTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             write_snapshot(snapshot, recovered)
 
+    def test_staff_backup_ui_creates_and_stages_verified_snapshot(self):
+        self.add_book_and_members()
+        backup_dir = self.database.parent / "ui-backups"
+        app.config["BACKUP_DIRECTORY"] = backup_dir
+        self.addCleanup(lambda: app.config.pop("BACKUP_DIRECTORY", None))
+        self.assertEqual(self.client.get("/staff/backups").status_code, 200)
+        created = self.post("/staff/backups", data={"action": "backup"})
+        self.assertEqual(created.status_code, 200)
+        self.assertIn("Backup created", created.text)
+        backup = next(backup_dir.glob("library-*.sqlite3"))
+        rejected = self.post("/staff/backups/restore", data={"filename": backup.name, "confirmation": "NO"})
+        self.assertEqual(rejected.status_code, 400)
+        staged = self.post("/staff/backups/restore", data={"filename": backup.name, "confirmation": "RESTORE"})
+        self.assertEqual(staged.status_code, 200)
+        self.assertIn("live database was not replaced", staged.text)
+        self.assertTrue(list((backup_dir / "restored").glob("*.sqlite3")))
+
     def test_public_health_and_protected_chart(self):
         client = app.test_client()
         self.assertEqual(client.get("/healthz").status_code, 204)

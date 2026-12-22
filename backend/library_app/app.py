@@ -35,6 +35,7 @@ from .routes.branding import branding
 from .routes.webhooks import webhooks
 from .routes.alerts import alerts
 from .routes.authorities import authority
+from .routes.backup import backup
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,7 +62,7 @@ def create_app(config=None):
     register_integration(application)
     for blueprint in (
         catalog, audit, branches, acquisitions, finance, circulation, imports,
-        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs, api_v1, branding, webhooks, alerts, authority,
+        labels, members, portal, reminders, reports, holds, stock, semesters, core, ops, docs, api_v1, branding, webhooks, alerts, authority, backup,
     ):
         application.register_blueprint(blueprint)
     @application.context_processor
