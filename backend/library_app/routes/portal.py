@@ -377,6 +377,11 @@ def profile():
     error = None
     verification_url = None
     message = None
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        deletion_request = conn.execute(
+            "SELECT * FROM member_deletion_requests WHERE member_id = ? ORDER BY request_id DESC LIMIT 1",
+            (g.member["member_id"],),
+        ).fetchone()
     if request.method == "POST":
         values = {field: request.form.get(field, "").strip() for field in editable_fields}
         values.update({
@@ -407,7 +412,24 @@ def profile():
             else:
                 return redirect(url_for("portal.dashboard"))
     return render_template("member-profile.html", values=values, error=error, message=message,
-                           verification_url=verification_url, email_verified_at=g.member["email_verified_at"]), 400 if error else 200
+                           verification_url=verification_url, email_verified_at=g.member["email_verified_at"],
+                           deletion_request=deletion_request), 400 if error else 200
+
+
+@portal.post("/member/account-deletion")
+def request_account_deletion():
+    if request.form.get("confirmation", "").strip().upper() != "DELETE MY ACCOUNT":
+        abort(400, "Type DELETE MY ACCOUNT to confirm your request.")
+    reason = request.form.get("reason", "").strip()
+    if len(reason) > 500:
+        abort(400, "Keep the deletion reason under 500 characters.")
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute(
+            """INSERT OR IGNORE INTO member_deletion_requests (member_id, reason)
+               VALUES (?, ?)""",
+            (g.member["member_id"], reason),
+        )
+    return redirect(url_for("portal.profile"))
 
 
 @portal.route("/member/notifications", methods=("GET", "POST"))

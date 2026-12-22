@@ -251,3 +251,57 @@ def apply_retention():
         current_app.config["DATABASE"], current_app.config["MEMBER_RETENTION_DAYS"], g.staff["user_id"]
     )
     return jsonify(message="Member retention policy applied.", anonymized=count)
+
+
+@members.get("/members/privacy/deletion-requests")
+@admin_required
+def deletion_requests():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        requests = conn.execute("""
+            SELECT r.*, m.name, m.email, m.member_type, m.active, m.anonymized_at,
+                   u.username AS reviewer
+            FROM member_deletion_requests r
+            JOIN members m USING (member_id)
+            LEFT JOIN users u ON u.user_id = r.reviewed_by
+            ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, r.requested_at DESC
+        """).fetchall()
+    return render_template("member-deletion-requests.html", requests=requests)
+
+
+@members.post("/members/privacy/deletion-requests/<int:request_id>/<action>")
+@admin_required
+def review_deletion_request(request_id, action):
+    if action not in ("approve", "reject"):
+        abort(400)
+    review_note = request.form.get("review_note", "").strip()
+    if len(review_note) > 500:
+        abort(400, "Keep the review note under 500 characters.")
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        deletion = conn.execute(
+            "SELECT * FROM member_deletion_requests WHERE request_id = ? AND status = 'pending'",
+            (request_id,),
+        ).fetchone()
+        if deletion is None:
+            abort(404)
+        if action == "approve":
+            if not anonymize_member(conn, deletion["member_id"], g.staff["user_id"], "member self-service deletion"):
+                abort(404)
+            conn.execute(
+                """UPDATE member_deletion_requests
+                   SET status = 'completed', reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP,
+                       review_note = ?, completed_at = CURRENT_TIMESTAMP
+                   WHERE request_id = ?""",
+                (g.staff["user_id"], review_note, request_id),
+            )
+            result = "approved and anonymized"
+        else:
+            conn.execute(
+                """UPDATE member_deletion_requests
+                   SET status = 'rejected', reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP, review_note = ?
+                   WHERE request_id = ?""",
+                (g.staff["user_id"], review_note, request_id),
+            )
+            result = "rejected"
+        from .audit import staff_event
+        staff_event(conn, "Member deletion request reviewed", "privacy", request_id, result)
+    return redirect(url_for("member_profiles.deletion_requests"))

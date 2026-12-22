@@ -293,6 +293,30 @@ class LibraryTest(unittest.TestCase):
             permissions = {row["permission"] for row in conn.execute("SELECT permission FROM staff_permissions WHERE staff_id = 1")}
         self.assertEqual(permissions, {"circulation", "reports"})
 
+    def test_member_can_request_account_deletion_for_staff_review(self):
+        self.add_book_and_members()
+        reader, csrf = self.member_client(1)
+        requested = reader.post(
+            "/member/account-deletion",
+            data={"csrf_token": csrf, "confirmation": "DELETE MY ACCOUNT", "reason": "No longer enrolled"},
+        )
+        self.assertEqual(requested.status_code, 302, requested.text)
+        self.assertIn("awaiting library review", reader.get("/member/profile").text)
+        queue = self.client.get("/members/privacy/deletion-requests")
+        self.assertEqual(queue.status_code, 200)
+        with closing(connect_db(self.database)) as conn:
+            deletion = conn.execute("SELECT * FROM member_deletion_requests WHERE member_id = 1").fetchone()
+            request_id = deletion["request_id"]
+            self.assertEqual(deletion["status"], "pending")
+        approved = self.post(f"/members/privacy/deletion-requests/{request_id}/approve", data={"review_note": "Approved"})
+        self.assertEqual(approved.status_code, 302, approved.text)
+        with closing(connect_db(self.database)) as conn:
+            deletion = conn.execute("SELECT status FROM member_deletion_requests WHERE request_id = ?", (request_id,)).fetchone()
+            member = conn.execute("SELECT active, anonymized_at FROM members WHERE member_id = 1").fetchone()
+        self.assertEqual(deletion["status"], "completed")
+        self.assertEqual(member["active"], 0)
+        self.assertIsNotNone(member["anonymized_at"])
+
     def test_school_ids_expiry_and_deactivation_preserve_loans(self):
         self.add_book_and_members()
         fields = {"name": "Student", "institution_id": "001A", "member_type": "student",

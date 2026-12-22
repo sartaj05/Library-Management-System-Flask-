@@ -81,6 +81,11 @@
                     </form>
                 </section>
             </div>
+            <section class="portal-card" aria-labelledby="delete-account-heading">
+                <div class="portal-card-heading"><div><span class="portal-section-label">Privacy controls</span><h2 id="delete-account-heading">Request account deletion</h2></div></div>
+                {% if deletion_request and deletion_request.status == 'pending' %}<p class="alert alert-warning" role="status">Your deletion request was submitted on {{ deletion_request.requested_at }} and is awaiting library review.</p>{% elif deletion_request and deletion_request.status == 'completed' %}<p class="alert alert-success" role="status">Your account deletion request was completed. Personal details have been anonymized while circulation history is retained.</p>{% elif deletion_request and deletion_request.status == 'rejected' %}<p class="alert alert-info" role="status">Your previous request was not approved. You may submit a new request if needed.</p>{% endif %}
+                {% if not deletion_request or deletion_request.status == 'rejected' %}<p>Request removal of your personal details. A library administrator will review the request; loan history is retained in anonymized form for reporting.</p><form method="post" action="{{ url_for('portal.request_account_deletion') }}" data-confirm="Submit an account deletion request? Your personal details will be anonymized after staff approval."><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Reason (optional)<textarea class="form-control" name="reason" maxlength="500" rows="3"></textarea></label><label>Type <code>DELETE MY ACCOUNT</code> to confirm<input class="form-control" name="confirmation" autocomplete="off" required></label><button class="btn btn-outline-danger" type="submit">Request account deletion</button></form>{% endif %}
+            </section>
         </main>
         <footer class="public-footer"><span>Â© {{ branding.name }}</span><span>Your library, wherever you are.</span></footer>
     </div>
