@@ -4,17 +4,62 @@
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Production alerts</title>
-    </head>
+    <title>Notification center</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='notifications.css') }}">
+</head>
 <body>
     {% include "staff_nav.html" %}
     <main id="main-content" class="container py-3" tabindex="-1">
         <a href="{{ url_for('core.index') }}">Dashboard</a>
-        <h1>Production alerts</h1>
-        <p>Unhandled application exceptions are recorded here with their request ID for incident review.</p>
-        <div class="table-responsive"><table class="table"><thead><tr><th>Time</th><th>Severity</th><th>Kind</th><th>Message</th><th>Details</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>{% for item in alerts %}<tr><td>{{ item.created_at }}</td><td>{{ item.severity|capitalize }}</td><td>{{ item.kind }}</td><td>{{ item.message }}</td><td><code>{{ item.details }}</code></td><td>{{ "Acknowledged" if item.acknowledged_at else "Open" }}</td><td>{% if not item.acknowledged_at %}<form method="post" action="{{ url_for('alerts.acknowledge', alert_id=item.alert_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-primary">Acknowledge</button></form>{% endif %}</td></tr>{% else %}<tr><td colspan="7">No production alerts.</td></tr>{% endfor %}</tbody>
-        </table></div>
+        <div class="page-heading">
+            <div>
+                <span class="dashboard-eyebrow"><i aria-hidden="true"></i> Notification center</span>
+                <h1>Operational notifications</h1>
+                <p>Review application incidents and keep the staff workspace clear.</p>
+            </div>
+            <a class="btn btn-outline-primary" href="{{ url_for('alerts.history', status='open') }}">View open alerts{% if open_count %} ({{ open_count }}){% endif %}</a>
+        </div>
+
+        <div class="notification-summary-grid" aria-label="Notification summary">
+            <div class="notification-summary-card"><span>Total notifications</span><strong>{{ total }}</strong></div>
+            <div class="notification-summary-card"><span>Open</span><strong>{{ open_count }}</strong></div>
+            <div class="notification-summary-card"><span>Acknowledged</span><strong>{{ total - open_count }}</strong></div>
+        </div>
+
+        <nav class="notification-tabs" aria-label="Notification status filters">
+            <a class="{% if status == 'all' %}is-active{% endif %}" href="{{ url_for('alerts.history', status='all') }}" {% if status == 'all' %}aria-current="page"{% endif %}>All</a>
+            <a class="{% if status == 'open' %}is-active{% endif %}" href="{{ url_for('alerts.history', status='open') }}" {% if status == 'open' %}aria-current="page"{% endif %}>Open</a>
+            <a class="{% if status == 'acknowledged' %}is-active{% endif %}" href="{{ url_for('alerts.history', status='acknowledged') }}" {% if status == 'acknowledged' %}aria-current="page"{% endif %}>Acknowledged</a>
+        </nav>
+
+        <div class="notification-list">
+            {% for item in alerts %}
+            <article class="notification-card{% if item.acknowledged_at %} is-acknowledged{% endif %}">
+                <div class="notification-card-head">
+                    <div>
+                        <span class="notification-severity">{{ item.severity|capitalize }}</span>
+                        <h2>{{ item.message }}</h2>
+                        <p>{{ item.created_at }} · {{ item.kind }}</p>
+                    </div>
+                    <strong>{{ "Acknowledged" if item.acknowledged_at else "Open" }}</strong>
+                </div>
+                {% if item.details %}<pre class="notification-details">{{ item.details }}</pre>{% endif %}
+                {% if not item.acknowledged_at %}
+                <form method="post" action="{{ url_for('alerts.acknowledge', alert_id=item.alert_id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-outline-primary" type="submit">Acknowledge notification</button>
+                </form>
+                {% endif %}
+            </article>
+            {% else %}
+            <div class="empty-state" role="status">
+                <span class="empty-state-icon" aria-hidden="true">✓</span>
+                <strong>No notifications in this view</strong>
+                <p>Everything is clear for the selected status filter.</p>
+            </div>
+            {% endfor %}
+        </div>
     </main>
 </body>
 </html>

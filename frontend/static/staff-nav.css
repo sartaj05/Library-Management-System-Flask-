@@ -176,6 +176,22 @@
   text-decoration: none;
 }
 
+.staff-nav-badge {
+  display: inline-grid;
+  min-width: 17px;
+  height: 17px;
+  margin-left: 5px;
+  padding: 0 4px;
+  place-items: center;
+  border-radius: 999px;
+  color: #173044;
+  background: var(--library-accent, #ffbf47);
+  font-size: .55rem;
+  font-weight: 850;
+  line-height: 1;
+  vertical-align: 1px;
+}
+
 .staff-nav-account {
   display: flex;
   align-items: center;

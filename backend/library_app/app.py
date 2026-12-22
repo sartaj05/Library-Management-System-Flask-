@@ -1,8 +1,10 @@
 from pathlib import Path
+from contextlib import closing
 
-from flask import Flask
+from flask import Flask, g
 
 from .config import default_config
+from .database import connect_db
 from .branding import get_branding
 from .errors import register_error_handlers
 from .observability.logging import register_request_logging
@@ -65,6 +67,16 @@ def create_app(config=None):
     @application.context_processor
     def institution_branding():
         return {"branding": get_branding(application.config["DATABASE"])}
+
+    @application.context_processor
+    def staff_notification_center():
+        if not getattr(g, "staff", None) or g.staff["role"] != "admin":
+            return {"open_alert_count": 0}
+        with closing(connect_db(application.config["DATABASE"])) as conn:
+            open_alert_count = conn.execute(
+                "SELECT COUNT(*) FROM system_alerts WHERE acknowledged_at IS NULL"
+            ).fetchone()[0]
+        return {"open_alert_count": open_alert_count}
     return application
 
 
