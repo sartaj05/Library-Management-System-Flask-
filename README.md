@@ -61,7 +61,9 @@ docker compose -p library-school-a run --build --rm web python -m flask --app ap
 docker compose -p library-school-a up --build -d
 ```
 
-The web container runs Waitress. For a native installation, set `LIBRARY_SECRET_KEY`, `LIBRARY_DATABASE`, and `LIBRARY_SECURE_COOKIE=1` and run `python serve.py` behind the same private HTTPS proxy. The default native listener is `127.0.0.1:8000`. The interfaces use Bootstrap and chart assets from CDNs.
+The web container runs Waitress. For a native installation, set `LIBRARY_SECRET_KEY`, `LIBRARY_DATABASE`, and `LIBRARY_SECURE_COOKIE=1` and run `python serve.py` behind the same private HTTPS proxy. The default native listener is `127.0.0.1:8000`. Frontend assets are served locally with no runtime CDN dependency.
+
+For the production release checklist, required environment variables, reverse-proxy guidance, and recovery steps, see [`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 ### Back up and restore
 

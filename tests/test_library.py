@@ -595,11 +595,25 @@ class LibraryTest(unittest.TestCase):
 
     def test_deployment_preflight_reports_ready_and_production_failures(self):
         self.assertEqual(self.client.get("/preflight").status_code, 200)
+        response = self.client.get("/healthz")
+        self.assertEqual(response.headers["Cross-Origin-Opener-Policy"], "same-origin")
+        self.assertEqual(response.headers["Cross-Origin-Resource-Policy"], "same-origin")
+        self.assertEqual(response.headers["X-Permitted-Cross-Domain-Policies"], "none")
         from backend.library_app.services.preflight import run_preflight
         result = run_preflight({**app.config, "ENVIRONMENT": "production", "SECRET_KEY": "short", "SESSION_COOKIE_SECURE": False, "WEBAUTHN_ORIGIN": "http://localhost:8000"})
         self.assertEqual(result["status"], "not_ready")
         failed = {item["name"] for item in result["checks"] if not item["ok"]}
-        self.assertTrue({"secret_key", "secure_cookie", "backup_key", "webauthn_origin"}.issubset(failed))
+        self.assertTrue({"secret_key", "secure_cookie", "backup_key", "webauthn_origin", "trusted_hosts"}.issubset(failed))
+
+    def test_production_server_blocks_failed_preflight(self):
+        from backend.library_app.serve import production_preflight_error
+        failed_result = {
+            "checks": [{"name": "secret_key", "ok": False, "blocking": True, "message": "missing"}]
+        }
+        with patch("backend.library_app.serve.run_preflight", return_value=failed_result):
+            message = production_preflight_error({"ENVIRONMENT": "production"})
+        self.assertEqual(message, "Production preflight failed: secret_key: missing")
+        self.assertIsNone(production_preflight_error({"ENVIRONMENT": "development"}))
 
     def test_online_catalog_shows_public_metadata_and_shelf_only(self):
         self.add_book_and_members()

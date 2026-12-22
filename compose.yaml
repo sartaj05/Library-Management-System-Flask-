@@ -2,8 +2,13 @@ services:
   web:
     build: .
     environment:
+      LIBRARY_ENV: "${LIBRARY_ENV:-production}"
       LIBRARY_DATABASE: "${LIBRARY_DATABASE:-/data/${LIBRARY_DATABASE_FILE:-library.db}}"
       LIBRARY_SECRET_KEY: "${LIBRARY_SECRET_KEY:?Set LIBRARY_SECRET_KEY in the deployment environment}"
+      LIBRARY_BACKUP_KEY: "${LIBRARY_BACKUP_KEY:?Generate a Fernet key for encrypted backups}"
+      LIBRARY_TRUSTED_HOSTS: "${LIBRARY_TRUSTED_HOSTS:?Set the public host names served by this deployment}"
+      LIBRARY_WEBAUTHN_RP_ID: "${LIBRARY_WEBAUTHN_RP_ID:?Set the public WebAuthn relying-party host}"
+      LIBRARY_WEBAUTHN_ORIGIN: "${LIBRARY_WEBAUTHN_ORIGIN:?Set the public HTTPS WebAuthn origin}"
       LIBRARY_SECURE_COOKIE: "${LIBRARY_SECURE_COOKIE:-1}"
       LIBRARY_HOST: "0.0.0.0"
       LIBRARY_OIDC_ISSUER: "${LIBRARY_OIDC_ISSUER:-}"

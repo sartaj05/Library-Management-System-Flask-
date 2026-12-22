@@ -39,6 +39,14 @@ def run_preflight(config):
     origin_is_https = urlsplit(origin).scheme == "https"
     check("webauthn_origin", not production or origin_is_https, origin or "WebAuthn origin is missing", blocking=production)
 
+    trusted_hosts = config.get("TRUSTED_HOSTS") or []
+    check(
+        "trusted_hosts",
+        not production or bool(trusted_hosts),
+        "configured" if trusted_hosts else "LIBRARY_TRUSTED_HOSTS is missing",
+        blocking=production,
+    )
+
     redis = queue_status()
     check("redis", not redis["configured"] or redis["available"], "disabled" if not redis["configured"] else ("available" if redis["available"] else "configured but unavailable"), blocking=False)
 

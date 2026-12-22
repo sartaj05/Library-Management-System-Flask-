@@ -19,6 +19,11 @@ class BaseConfig:
     REDIS_URL = os.environ.get("LIBRARY_REDIS_URL", "")
     WEBAUTHN_RP_ID = os.environ.get("LIBRARY_WEBAUTHN_RP_ID", "localhost")
     WEBAUTHN_ORIGIN = os.environ.get("LIBRARY_WEBAUTHN_ORIGIN", "http://localhost:8000")
+    TRUSTED_HOSTS = [
+        host.strip()
+        for host in os.environ.get("LIBRARY_TRUSTED_HOSTS", "").split(",")
+        if host.strip()
+    ] or None
 
 
 class DevelopmentConfig(BaseConfig):
@@ -43,6 +48,7 @@ class ProductionConfig(BaseConfig):
     TESTING = False
     SESSION_COOKIE_SECURE = True
     FORCE_HTTPS_HEADERS = True
+    PREFERRED_URL_SCHEME = "https"
 
 
 CONFIG_CLASSES = {
