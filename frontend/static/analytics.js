@@ -1,6 +1,12 @@
 function makeAnalyticsChart(id, type, labels, values, label, colors) {
   const canvas = document.getElementById(id);
   if (!canvas || !window.LibraryCharts) return;
+  const frame = canvas.closest('.analytics-chart-frame') || canvas.parentElement;
+  if (!values.length || values.every((value) => Number(value) === 0)) {
+    canvas.hidden = true;
+    frame.innerHTML = '<div class="analytics-chart-empty"><strong>No chart data yet</strong><span>Activity will appear here as the library is used.</span></div>';
+    return;
+  }
   window.LibraryCharts.draw(canvas, type, labels, values, label, colors);
 }
 
