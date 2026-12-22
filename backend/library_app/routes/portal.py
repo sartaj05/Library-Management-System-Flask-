@@ -164,6 +164,12 @@ def dashboard():
             SELECT p.* FROM fine_payments p JOIN borrowing l USING (borrow_id)
             WHERE l.member_id = ? ORDER BY p.payment_id DESC
         """, (g.member["member_id"],)).fetchall()
+        payment_sessions = conn.execute("""
+            SELECT s.*, l.borrow_id, COALESCE(b.title, '(Archived title)') AS title
+            FROM online_payment_sessions s JOIN borrowing l USING (borrow_id)
+            LEFT JOIN books b USING (book_id)
+            WHERE s.member_id = ? ORDER BY s.created_at DESC LIMIT 10
+        """, (g.member["member_id"],)).fetchall()
         unread_count = conn.execute(
             "SELECT COUNT(*) FROM member_notifications WHERE member_id = ? AND read_at IS NULL",
             (g.member["member_id"],),
@@ -202,7 +208,8 @@ def dashboard():
                 ORDER BY available DESC, b.title LIMIT 6""",
             recommendation_params,
         ).fetchall()
-    return render_template("portal.html", loans=loans, balance=total, receipts=receipts, today=date.today().isoformat(),
+    return render_template("portal.html", loans=loans, balance=total, receipts=receipts,
+                           payment_sessions=payment_sessions, today=date.today().isoformat(),
                            eligible=not eligibility_error(g.member), unread_count=unread_count,
                            recommendations=recommendations, recommendation_subjects=subjects)
 
@@ -321,7 +328,14 @@ def payment_return(provider_session_id):
     except PaymentProviderError as exc:
         return render_template("portal-payment.html", error=str(exc)), 502
     if not settled:
-        return render_template("portal-payment.html", error="Payment was not completed. Your fine remains outstanding."), 400
+        status = "expired" if provider_session.get("status") == "expired" else "failed"
+        with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+            conn.execute(
+                "UPDATE online_payment_sessions SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE provider_session_id = ? AND status = 'pending'",
+                (status, provider_session_id),
+            )
+        return render_template("portal-payment.html", status=status,
+                               error="Payment was not completed. Your fine remains outstanding."), 400
     return redirect(url_for("portal.dashboard"))
 
 

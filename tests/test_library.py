@@ -155,6 +155,7 @@ class LibraryTest(unittest.TestCase):
             checkout = reader.post(f"/member/payments/{loan_id}/checkout", data={"csrf_token": csrf})
             self.assertEqual(checkout.status_code, 302)
             self.assertIn("checkout.example.test", checkout.location)
+            self.assertIn("Pending", reader.get("/member").text)
             settled = reader.get("/member/payments/checkout/return/cs_test")
         self.assertEqual(settled.status_code, 302)
         with closing(connect_db(self.database)) as conn:
@@ -162,6 +163,7 @@ class LibraryTest(unittest.TestCase):
             session = conn.execute("SELECT status, provider_payment_id FROM online_payment_sessions WHERE provider_session_id = 'cs_test'").fetchone()
         self.assertEqual(fine["balance_cents"], 0)
         self.assertEqual((session["status"], session["provider_payment_id"]), ("paid", "pi_test"))
+        self.assertIn("Paid", reader.get("/member").text)
 
     def test_custom_report_schedule_renders_due_file(self):
         self.assertEqual(self.client.get("/report-schedules").status_code, 200)

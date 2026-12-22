@@ -291,6 +291,64 @@
   font-size: .72rem;
 }
 
+.portal-payment-status-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.portal-payment-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 13px 14px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-canvas);
+}
+
+.portal-payment-status-row > div {
+  display: grid;
+  gap: 4px;
+}
+
+.portal-payment-status-row strong {
+  color: var(--app-ink);
+  font-size: .75rem;
+}
+
+.portal-payment-status-row small {
+  color: var(--app-muted);
+  font-size: .65rem;
+}
+
+.portal-payment-badge,
+.portal-payment-status {
+  display: inline-block;
+  width: max-content;
+  padding: 5px 9px;
+  border-radius: 99px;
+  font-size: .65rem;
+  font-weight: 800;
+}
+
+.portal-payment-pending {
+  color: #7a5411;
+  background: #fff1c9;
+}
+
+.portal-payment-paid {
+  color: #126044;
+  background: #d9f5e9;
+}
+
+.portal-payment-failed,
+.portal-payment-expired {
+  color: #8a351f;
+  background: #ffe5dc;
+}
+
 .portal-password-card {
   display: grid;
   grid-template-columns: .8fr 1.2fr;
