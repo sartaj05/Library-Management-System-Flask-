@@ -605,6 +605,25 @@ class LibraryTest(unittest.TestCase):
         failed = {item["name"] for item in result["checks"] if not item["ok"]}
         self.assertTrue({"secret_key", "secure_cookie", "backup_key", "webauthn_origin", "trusted_hosts"}.issubset(failed))
 
+    def test_admin_can_manage_institution_workspaces(self):
+        page = self.client.get("/staff/institutions")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Institution workspaces", page.text)
+        created = self.post(
+            "/staff/institutions",
+            data={"code": "north-campus", "name": "North Campus", "locale": "en", "timezone": "Asia/Kolkata"},
+        )
+        self.assertEqual(created.status_code, 302, created.text)
+        with closing(connect_db(self.database)) as conn:
+            tenant = conn.execute("SELECT * FROM institutions WHERE code = 'north-campus'").fetchone()
+            self.assertEqual(tenant["name"], "North Campus")
+            self.assertEqual(tenant["active"], 0)
+            institution_id = tenant["institution_id"]
+        toggled = self.post(f"/staff/institutions/{institution_id}/toggle")
+        self.assertEqual(toggled.status_code, 302)
+        with closing(connect_db(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT active FROM institutions WHERE code = 'north-campus'").fetchone()[0], 1)
+
     def test_production_server_blocks_failed_preflight(self):
         from backend.library_app.serve import production_preflight_error
         failed_result = {

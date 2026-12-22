@@ -14,6 +14,7 @@ class ProjectStructureTest(unittest.TestCase):
             "frontend/playwright.config.js",
             "frontend/tests/e2e/library.spec.js",
             "DEPLOYMENT.md",
+            "frontend/templates/institutions.html",
         ):
             self.assertTrue((self.root / relative).is_file(), relative)
         self.assertFalse((self.root / "library_app").exists())

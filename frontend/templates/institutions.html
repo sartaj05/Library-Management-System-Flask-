@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Institution workspaces</title>
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <div class="page-heading">
+            <div><span class="dashboard-eyebrow"><i aria-hidden="true"></i> Administration</span><h1>Institution workspaces</h1><p>Register the institutions served by this library deployment and control their lifecycle.</p></div>
+        </div>
+        <div class="alert alert-info" role="note"><strong>Tenant boundary:</strong> this registry controls workspace identity and status. Use a dedicated database and deployment per institution when data isolation is required.</div>
+        <section class="card card-body mb-4" aria-labelledby="create-institution-heading">
+            <h2 id="create-institution-heading">Add institution</h2>
+            <form method="post" class="form-row">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="form-group col">Code <input class="form-control" name="code" pattern="[a-z0-9][a-z0-9-]{1,31}" maxlength="32" placeholder="north-campus" required></label>
+                <label class="form-group col">Institution name <input class="form-control" name="name" maxlength="120" required></label>
+                <label class="form-group col">Language <select class="form-control" name="locale"><option value="en">English</option><option value="hi">Hindi</option><option value="es">Spanish</option></select></label>
+                <label class="form-group col">Timezone <input class="form-control" name="timezone" value="UTC" maxlength="64" required></label>
+                <div class="form-group col-auto align-self-end"><button class="btn btn-primary">Create workspace</button></div>
+            </form>
+        </section>
+        <section class="card card-body" aria-labelledby="institution-list-heading">
+            <div class="d-flex justify-content-between align-items-center mb-3"><h2 id="institution-list-heading">Registered institutions</h2><span class="badge badge-light">{{ institutions|length }} total</span></div>
+            {% if institutions %}
+            <div class="table-responsive"><table class="table"><thead><tr><th>Code</th><th>Name</th><th>Language</th><th>Timezone</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            {% for institution in institutions %}<tr><th scope="row"><code>{{ institution.code }}</code></th><td>{{ institution.name }}</td><td>{{ institution.locale|upper }}</td><td>{{ institution.timezone }}</td><td><span class="badge {{ 'badge-success' if institution.active else 'badge-secondary' }}">{{ 'Active' if institution.active else 'Inactive' }}</span></td><td><form method="post" action="{{ url_for('tenants.toggle', institution_id=institution.institution_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm {{ 'btn-outline-danger' if institution.active else 'btn-outline-success' }}">{{ 'Deactivate' if institution.active else 'Activate' }}</button></form></td></tr>{% endfor %}
+            </tbody></table></div>
+            {% else %}<div class="empty-state" role="status"><strong>No institutions registered.</strong><p>Create the first institution workspace above.</p></div>{% endif %}
+        </section>
+    </main>
+</body>
+</html>
