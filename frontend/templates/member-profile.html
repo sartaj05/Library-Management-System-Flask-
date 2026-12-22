@@ -12,10 +12,12 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='confirm.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='accessibility.css') }}">
     <script src="{{ url_for('static', filename='confirm.js') }}" defer></script>
 </head>
 <body class="public-page portal-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
     <div class="public-shell">
+        <a class="skip-link" href="#main-content">Skip to main content</a>
         <header class="public-header">
             <a class="public-brand" href="{{ url_for('portal.dashboard') }}"><span class="public-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4.75A2.75 2.75 0 0 1 7.75 2H19v17.25A2.75 2.75 0 0 0 16.25 16.5H5V4.75Z"></path><path d="M5 16.5h11.25A2.75 2.75 0 0 1 19 19.25V21H7.75A2.75 2.75 0 0 1 5 18.25V16.5Z"></path><path d="M8.5 6.5h7M8.5 9.5h7"></path></svg></span><span class="public-brand-copy"><strong>{{ branding.name }}</strong><small>MEMBER PORTAL</small></span></a>
             <div class="portal-header-actions"><a href="{{ url_for('catalog.search') }}">Online catalog <span aria-hidden="true">â†—</span></a><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"><span data-theme-icon aria-hidden="true">â˜¾</span><span data-theme-label>Dark</span></button><form method="post" action="{{ url_for('portal.sign_out') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-signout" type="submit">Sign out</button></form></div>

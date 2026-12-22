@@ -11,10 +11,12 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='confirm.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='accessibility.css') }}">
     <script src="{{ url_for('static', filename='confirm.js') }}" defer></script>
 </head>
 <body>
-    <main class="container py-4">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <main class="container py-4" id="main-content" tabindex="-1">
         <a href="{{ url_for('portal.dashboard') }}">My library account</a>
         <a class="ml-3" href="{{ url_for('catalog.search') }}">Online catalog</a>
         <h1>My reservations</h1>

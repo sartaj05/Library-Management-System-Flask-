@@ -11,9 +11,11 @@
     <title>Member sign in</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='login.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='accessibility.css') }}">
 </head>
 <body class="login-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
     <div class="login-shell">
+        <a class="skip-link" href="#main-content">Skip to sign in form</a>
         <section class="login-showcase" aria-label="Member library account">
             <div class="showcase-glow showcase-glow-one" aria-hidden="true"></div>
             <div class="showcase-glow showcase-glow-two" aria-hidden="true"></div>
@@ -34,7 +36,7 @@
             <footer class="showcase-footer"><span><i aria-hidden="true"></i> Private member access</span><span>Every shelf has a story</span></footer>
         </section>
 
-        <main class="login-panel">
+        <main class="login-panel" id="main-content" tabindex="-1">
             <div class="login-panel-inner">
                 <div class="login-panel-header">
                     <span class="login-kicker">MEMBER ACCESS</span>

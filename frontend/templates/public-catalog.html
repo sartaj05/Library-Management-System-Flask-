@@ -9,6 +9,7 @@
     <title>Library catalog</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='catalog.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='accessibility.css') }}">
 </head>
 <body class="public-page catalog-page" style="--brand-primary: {{ branding.primary_color }}; --brand-accent: {{ branding.accent_color }};">
     <div class="public-shell">
@@ -25,7 +26,8 @@
             </nav>
         </header>
 
-        <main class="catalog-main">
+        <a class="skip-link" href="#main-content">Skip to main content</a>
+        <main class="catalog-main" id="main-content" tabindex="-1">
             <section class="catalog-hero">
                 <span class="catalog-eyebrow"><i aria-hidden="true"></i> Explore the collection</span>
                 <h1>Library catalog</h1>
