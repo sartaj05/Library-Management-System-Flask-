@@ -6,23 +6,22 @@ const itemsPerPage = 10;
 async function addBook(event) {
     event.preventDefault(); // Prevent default form submission
     const form = event.currentTarget;
-    window.LibraryLoading?.start(form);
     const title = document.getElementById("bookTitle").value;
     const author = document.getElementById("bookAuthor").value;
     const availableCopies = document.getElementById("availableCopies").value;
 
     // Validate form inputs
     if (title.trim() === "" || author.trim() === "" || availableCopies.trim() === "") {
-        alert("All fields are required.");
+        window.LibraryValidation?.summary(form, "Complete the required book fields before saving.");
         return;
     }
 
     if (isNaN(availableCopies) || availableCopies <= 0) {
-        alert("Available copies must be a positive number.");
+        window.LibraryValidation?.show(document.getElementById("availableCopies"), "Enter at least one available copy.");
         return;
     }
 
-  
+    window.LibraryLoading?.start(form);
     try {
         let response = await staffFetch('/addbook', {
             method: 'POST',
@@ -33,11 +32,11 @@ async function addBook(event) {
             throw new Error(result.error || 'An unknown error occurred');
         }
         const result = await response.json();
-        alert('Book added successfully!');
+        window.LibraryValidation?.summary(form, "Book added successfully.");
         fetchBooks(); // Refresh the book list after adding
     } catch (error) {
         console.error('Error adding book:', error);
-        alert(error.message);
+        window.LibraryValidation?.summary(form, error.message);
     } finally {
         window.LibraryLoading?.stop(form);
     }

@@ -27,13 +27,13 @@ async function handleLogin(event) {
     }
 
     // Success: Show success message and redirect if needed
-    alert(result.message || 'Login successfully!');
+    window.LibraryValidation?.summary(form, result.message || 'Login successful.');
     document.getElementById("loginForm").reset(); // Clear the form fields
     // Redirect to the main page or dashboard after successful login
     window.location.href = "/index";
   } catch (error) {
     console.error(error);
-    alert(error.message || 'Failed to log in');
+    window.LibraryValidation?.summary(form, error.message || 'Failed to log in');
   } finally {
     window.LibraryLoading?.stop(form);
   }

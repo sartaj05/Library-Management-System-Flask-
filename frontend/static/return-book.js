@@ -11,14 +11,14 @@ async function returnBook(event) {
             body: JSON.stringify({ [mode]: reference })
         });
         const body = await response.json();
-        alert(body.message || body.error);
+        window.LibraryValidation?.summary(form, body.message || body.error || 'Return request complete.');
         if (response.ok) {
             form.querySelector("#returnReference").value = "";
             form.querySelector("#returnReference").focus();
             await loadFees();
         }
     } catch (error) {
-        alert('Unable to return the book. Please try again.');
+        window.LibraryValidation?.summary(form, 'Unable to return the book. Please try again.');
     } finally {
         window.LibraryLoading?.stop(form);
     }

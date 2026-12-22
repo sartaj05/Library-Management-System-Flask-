@@ -18,16 +18,17 @@ async function borrowBook(event) {
 
       if (response.ok) {
           const loan = await response.json();
-          alert('Book borrowed. Due ' + loan.due_date + '.');
+          window.LibraryValidation?.summary(form, 'Book borrowed. Due ' + loan.due_date + '.');
           loadBorrowHistory(); // Refresh the borrow history table
           document.getElementById("memberId").value = "";
           document.getElementById("accession").value = "";
           document.getElementById("memberId").focus();
       } else {
-          alert((await response.json()).message);
+          window.LibraryValidation?.summary(form, (await response.json()).message || 'Unable to borrow this book.');
       }
   } catch (error) {
       console.error("Error:", error);
+      window.LibraryValidation?.summary(form, "Unable to borrow this book. Please try again.");
   } finally {
       window.LibraryLoading?.stop(form);
   }

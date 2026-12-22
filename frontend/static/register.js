@@ -7,13 +7,13 @@ async function addMember(event) {
     try {
         const response = await staffFetch('/addmember', { method: 'POST', body: new FormData(form) });
         const result = await response.json();
-        alert(result.message || result.error);
+        window.LibraryValidation?.summary(form, result.message || result.error || "Unable to save the member.");
         if (response.ok) {
             form.reset();
             await fetchMembers();
         }
     } catch {
-        alert('Unable to save the member.');
+        window.LibraryValidation?.summary(form, 'Unable to save the member.');
     } finally {
         window.LibraryLoading?.stop(form);
     }

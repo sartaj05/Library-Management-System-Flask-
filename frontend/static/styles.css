@@ -74,6 +74,31 @@ button.is-loading::after {
   transform: translate(-50%, -50%);
 }
 
+.field-error {
+  display: block;
+  margin-top: 6px;
+  color: #b34d55;
+  font-size: .72rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.field-invalid {
+  border-color: #c45d65 !important;
+  box-shadow: 0 0 0 3px rgba(196, 93, 101, .12) !important;
+}
+
+.validation-summary {
+  margin: 0 0 16px;
+  padding: 11px 13px;
+  border: 1px solid #efcaca;
+  border-radius: 10px;
+  color: #9e4148;
+  background: #fff5f5;
+  font-size: .78rem;
+  line-height: 1.45;
+}
+
 @keyframes library-spinner {
   to { transform: translate(-50%, -50%) rotate(360deg); }
 }
