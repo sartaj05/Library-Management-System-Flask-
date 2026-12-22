@@ -490,6 +490,12 @@ dd {
   box-shadow: var(--app-shadow);
 }
 
+.chart-canvas {
+  display: block;
+  width: 100%;
+  height: 260px;
+}
+
 /* Accessibility and legacy utility compatibility. */
 .skip-link {
   position: absolute;

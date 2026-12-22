@@ -1,11 +1,7 @@
 function makeAnalyticsChart(id, type, labels, values, label, colors) {
   const canvas = document.getElementById(id);
-  if (!canvas || !window.Chart) return;
-  new Chart(canvas, {
-    type,
-    data: { labels, datasets: [{ label, data: values, backgroundColor: colors || 'rgba(33, 115, 70, .65)', borderColor: '#217346', borderWidth: 1 }] },
-    options: { responsive: true, plugins: { legend: { display: type === 'doughnut' } }, scales: type === 'doughnut' ? {} : { y: { beginAtZero: true, ticks: { precision: 0 } } } }
-  });
+  if (!canvas || !window.LibraryCharts) return;
+  window.LibraryCharts.draw(canvas, type, labels, values, label, colors);
 }
 
 async function loadDashboardAnalytics() {

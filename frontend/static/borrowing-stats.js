@@ -12,45 +12,8 @@ async function loadBorrowingStats() {
       const counts = data.counts;
 
       // Create the chart
-      const ctx = document.getElementById('borrowingStatsChart').getContext('2d');
-      new Chart(ctx, {
-          type: 'line',
-          data: {
-              labels: months,
-              datasets: [{
-                  label: 'Books Borrowed',
-                  data: counts,
-                  borderColor: 'rgba(75, 192, 192, 1)',
-                  backgroundColor: 'rgba(75, 192, 192, 0.2)',
-                  borderWidth: 2,
-                  fill: true
-              }]
-          },
-          options: {
-              responsive: true,
-              scales: {
-                  x: {
-                      title: {
-                          display: true,
-                          text: 'Month'
-                      }
-                  },
-                  y: {
-                      beginAtZero: true,
-                      title: {
-                          display: true,
-                          text: 'Number of Books Borrowed'
-                      }
-                  }
-              },
-              plugins: {
-                  legend: {
-                      display: true,
-                      position: 'top'
-                  }
-              }
-          }
-      });
+      const canvas = document.getElementById('borrowingStatsChart');
+      if (window.LibraryCharts) window.LibraryCharts.draw(canvas, 'line', months, counts, 'Books borrowed');
   } catch (error) {
       console.error('Error loading borrowing stats:', error);
   }
