@@ -7,6 +7,7 @@ from flask import Blueprint, current_app, g, redirect, render_template, request,
 
 from ..database import connect_db
 from ..services.campaigns import create_campaign as create_campaign_record, recent_campaigns
+from ..services.escalations import deliver_overdue_escalations
 from ..services.mailer import send_email
 from ..services.messaging import send_message
 from ..services.notifications import TEMPLATES, send_notification, send_text_notification
@@ -162,6 +163,7 @@ def deliver_reminders(path=None, today=None, deliver=send_email):
                     "UPDATE reminder_deliveries SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE notice_key = ?",
                     (status, key),
                 )
+    deliver_overdue_escalations(path, today, deliver)
     return sent, failed
 
 
@@ -264,3 +266,67 @@ def create_campaign_route():
     except ValueError as exc:
         return redirect(url_for("reminders.campaigns", invalid=1, error=str(exc)))
     return redirect(url_for("reminders.campaigns", created=1, campaign_id=campaign_id))
+
+
+@reminders.get("/overdue/escalations")
+@admin_required
+def escalation_rules():
+    with closing(connect_db(current_app.config["DATABASE"])) as conn:
+        rules = conn.execute("""
+            SELECT r.*, u.username AS creator
+            FROM overdue_escalation_rules r
+            LEFT JOIN users u ON u.user_id = r.created_by
+            ORDER BY r.enabled DESC, r.min_days_overdue, r.rule_id
+        """).fetchall()
+        deliveries = conn.execute("""
+            SELECT d.*, r.name AS rule_name, l.due_date, m.name AS member_name
+            FROM overdue_escalation_deliveries d
+            JOIN overdue_escalation_rules r USING (rule_id)
+            JOIN borrowing l USING (borrow_id)
+            JOIN members m USING (member_id)
+            ORDER BY d.updated_at DESC, d.escalation_id DESC
+            LIMIT 30
+        """).fetchall()
+    return render_template(
+        "overdue-escalations.html",
+        rules=rules,
+        deliveries=deliveries,
+        created=request.args.get("created") == "1",
+        invalid=request.args.get("invalid") == "1",
+        error=request.args.get("error", ""),
+    )
+
+
+@reminders.post("/overdue/escalations")
+@admin_required
+def create_escalation_rule():
+    name = request.form.get("name", "").strip()
+    email = request.form.get("recipient_email", "").strip().lower()
+    try:
+        min_days = int(request.form.get("min_days_overdue", ""))
+        repeat_days = int(request.form.get("repeat_days", ""))
+    except (TypeError, ValueError):
+        min_days = repeat_days = -1
+    if not 1 <= len(name) <= 100 or "@" not in email or not 1 <= min_days <= 365 or not 0 <= repeat_days <= 365:
+        return redirect(url_for("reminders.escalation_rules", invalid=1, error="Enter a valid name, email, and day range."))
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        conn.execute(
+            """INSERT INTO overdue_escalation_rules
+               (name, min_days_overdue, repeat_days, recipient_email, created_by)
+               VALUES (?, ?, ?, ?, ?)""",
+            (name, min_days, repeat_days, email, g.staff["user_id"]),
+        )
+    return redirect(url_for("reminders.escalation_rules", created=1))
+
+
+@reminders.post("/overdue/escalations/<int:rule_id>/toggle")
+@admin_required
+def toggle_escalation_rule(rule_id):
+    with closing(connect_db(current_app.config["DATABASE"])) as conn, conn:
+        changed = conn.execute(
+            "UPDATE overdue_escalation_rules SET enabled = CASE enabled WHEN 1 THEN 0 ELSE 1 END, updated_at = CURRENT_TIMESTAMP WHERE rule_id = ?",
+            (rule_id,),
+        )
+    if not changed.rowcount:
+        return redirect(url_for("reminders.escalation_rules", invalid=1, error="Escalation rule not found."))
+    return redirect(url_for("reminders.escalation_rules"))

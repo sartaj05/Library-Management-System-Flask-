@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="{{ g.locale }}">
+<head>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Overdue escalations</title>
+</head>
+<body>
+    {% include "staff_nav.html" %}
+    <main id="main-content" class="container py-3" tabindex="-1">
+        <p><a href="{{ url_for('reminders.queue') }}">← Overdue reminders</a></p>
+        <div class="d-flex justify-content-between align-items-start flex-wrap mb-3">
+            <div>
+                <p class="eyebrow">AUTOMATION</p>
+                <h1>Overdue escalation rules</h1>
+                <p class="text-muted">Notify a staff inbox when an active loan reaches a defined overdue threshold.</p>
+            </div>
+            <a class="btn btn-outline-secondary" href="{{ url_for('reminders.queue') }}">Back to reminders</a>
+        </div>
+        {% if created %}<p class="alert alert-success" role="status">Escalation rule saved. The next reminder run will evaluate it.</p>{% endif %}
+        {% if invalid %}<p class="alert alert-danger" role="alert">{{ error or "Check the escalation rule values and try again." }}</p>{% endif %}
+        <section class="card card-body escalation-composer mb-4" aria-labelledby="rule-heading">
+            <div class="card-header">
+                <h2 id="rule-heading">Add a rule</h2>
+                <p class="text-muted">Set repeat days to 0 to send once at the threshold. Otherwise, reminders repeat on that schedule.</p>
+            </div>
+            <form method="post" action="{{ url_for('reminders.create_escalation_rule') }}" data-loading-form>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="escalation-form-grid">
+                    <label class="form-group">Rule name
+                        <input class="form-control" type="text" name="name" maxlength="100" placeholder="First escalation" required>
+                    </label>
+                    <label class="form-group">Days overdue to trigger
+                        <input class="form-control" type="number" name="min_days_overdue" min="1" max="365" value="7" required>
+                    </label>
+                    <label class="form-group">Repeat every (days)
+                        <input class="form-control" type="number" name="repeat_days" min="0" max="365" value="0" required>
+                    </label>
+                    <label class="form-group">Staff recipient email
+                        <input class="form-control" type="email" name="recipient_email" maxlength="254" placeholder="desk@example.org" required>
+                    </label>
+                </div>
+                <button class="btn btn-primary" type="submit">Save escalation rule</button>
+            </form>
+        </section>
+        <section aria-labelledby="rules-heading" class="mb-4">
+            <h2 id="rules-heading">Configured rules</h2>
+            <div class="table-responsive is-stackable">
+                <table class="table">
+                    <thead><tr><th>Rule</th><th>Trigger</th><th>Repeat</th><th>Recipient</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                    {% for rule in rules %}
+                        <tr>
+                            <td data-label="Rule"><strong>{{ rule.name }}</strong><small class="d-block text-muted">Added {{ rule.created_at }} UTC</small></td>
+                            <td data-label="Trigger">{{ rule.min_days_overdue }} day{% if rule.min_days_overdue != 1 %}s{% endif %} overdue</td>
+                            <td data-label="Repeat">{% if rule.repeat_days %}Every {{ rule.repeat_days }} days{% else %}Once{% endif %}</td>
+                            <td data-label="Recipient">{{ rule.recipient_email }}</td>
+                            <td data-label="Status"><span class="status-pill status-{{ 'sent' if rule.enabled else 'empty' }}">{{ 'Enabled' if rule.enabled else 'Paused' }}</span></td>
+                            <td data-label="Action"><form method="post" action="{{ url_for('reminders.toggle_escalation_rule', rule_id=rule.rule_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-secondary" type="submit">{{ 'Pause' if rule.enabled else 'Enable' }}</button></form></td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="6" class="empty-state-cell"><div class="empty-state"><strong>No escalation rules</strong><span>Rules can alert staff without changing member reminders.</span></div></td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <section aria-labelledby="delivery-heading">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 id="delivery-heading">Recent escalation deliveries</h2>
+                <span class="text-muted">Latest 30 attempts</span>
+            </div>
+            <div class="table-responsive is-stackable">
+                <table class="table">
+                    <thead><tr><th>Rule</th><th>Member</th><th>Due date</th><th>Recipient</th><th>Status</th><th>Updated</th></tr></thead>
+                    <tbody>
+                    {% for delivery in deliveries %}
+                        <tr><td data-label="Rule">{{ delivery.rule_name }}</td><td data-label="Member">{{ delivery.member_name }}</td><td data-label="Due date">{{ delivery.due_date }}</td><td data-label="Recipient">{{ delivery.recipient_email }}</td><td data-label="Status">{{ delivery.status|title }}{% if delivery.error %}<small class="d-block text-danger">{{ delivery.error }}</small>{% endif %}</td><td data-label="Updated">{{ delivery.updated_at }} UTC</td></tr>
+                    {% else %}
+                        <tr><td colspan="6" class="empty-state-cell"><div class="empty-state"><strong>No escalations delivered</strong><span>Delivery attempts will appear after an overdue loan meets a rule.</span></div></td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

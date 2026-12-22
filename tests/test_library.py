@@ -578,6 +578,33 @@ class LibraryTest(unittest.TestCase):
             ("Science WhatsApp", "whatsapp", "sent", 2, 2),
         ])
 
+    def test_overdue_escalation_rules_trigger_once_and_repeat_on_schedule(self):
+        self.add_book_and_members()
+        loan = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]
+        today = date.today()
+        with closing(connect_db(self.database)) as conn, conn:
+            conn.execute("UPDATE borrowing SET due_date = ? WHERE borrow_id = ?", ((today - timedelta(days=2)).isoformat(), loan))
+        self.assertEqual(self.client.get("/overdue/escalations").status_code, 200)
+        created = self.post("/overdue/escalations", data={
+            "name": "Service desk escalation", "min_days_overdue": "2", "repeat_days": "3",
+            "recipient_email": "desk@example.test",
+        })
+        self.assertEqual(created.status_code, 302)
+        with patch("backend.library_app.routes.reminders.send_email") as send:
+            self.assertEqual(deliver_reminders(self.database, today, send), (0, 0))
+            self.assertEqual(send.call_count, 1)
+            self.assertEqual(deliver_reminders(self.database, today, send), (0, 0))
+            self.assertEqual(send.call_count, 1)
+            self.assertEqual(deliver_reminders(self.database, today + timedelta(days=3), send), (0, 0))
+            self.assertEqual(send.call_count, 2)
+            self.assertIn("Days overdue: 2", send.call_args_list[0].args[2])
+            self.assertIn("Days overdue: 5", send.call_args_list[1].args[2])
+        with closing(connect_db(self.database)) as conn:
+            deliveries = conn.execute(
+                "SELECT status, period FROM overdue_escalation_deliveries ORDER BY period"
+            ).fetchall()
+        self.assertEqual([(row["status"], row["period"]) for row in deliveries], [("sent", 0), ("sent", 1)])
+
     def test_staff_audit_keeps_fines_and_lost_copies_out_of_circulation(self):
         self.add_book_and_members()
         loan = self.post("/borrow", json={"member_id": 1, "book_id": 1}).json["borrow_id"]

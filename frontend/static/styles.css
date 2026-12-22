@@ -731,8 +731,26 @@ details > p {
 .status-failed { color: #a12828; background: #ffe1e1; }
 .status-empty { color: var(--app-muted); }
 
+.escalation-form-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.escalation-composer .card-header {
+  padding: 0 0 1rem;
+  border-bottom: 1px solid var(--app-border);
+  background: transparent;
+}
+
+.escalation-composer .card-header h2 {
+  margin: 0 0 .35rem;
+  font-size: 1.25rem;
+}
+
 @media (max-width: 780px) {
-  .campaign-form-grid { grid-template-columns: 1fr; gap: 0; }
+  .campaign-form-grid,
+  .escalation-form-grid { grid-template-columns: 1fr; gap: 0; }
 }
 
 .text-muted {

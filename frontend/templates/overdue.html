@@ -11,6 +11,7 @@
     <main id="main-content" class="container py-3" tabindex="-1">
         <a href="{{ url_for('core.index') }}">Dashboard</a>
         <h1>Overdue loans</h1>
+        {% if g.staff.role == "admin" %}<p><a class="btn btn-outline-secondary" href="{{ url_for('reminders.escalation_rules') }}">Configure automated escalations</a></p>{% endif %}
         <link rel="stylesheet" href="{{ url_for('static', filename='responsive-tables.css') }}">
         <div class="table-responsive is-stackable"><table class="table">
             <thead><tr><th>Loan</th><th>Book</th><th>Member</th><th>Email</th><th>Due date</th></tr></thead>
